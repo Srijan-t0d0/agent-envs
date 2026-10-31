@@ -1,0 +1,30 @@
+[project]
+name = "agent-envs"
+version = "0.1.0"
+description = "Agent environments with verifiable tasks: a helpdesk world first, operated through MCP."
+requires-python = ">=3.12"
+dependencies = []
+
+[dependency-groups]
+dev = ["pytest==9.2.0", "ruff==0.17.3", "mypy==2.4.1", "ty==0.0.95"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/caseops"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ty.environment]
+python-version = "3.12"
+
+[tool.ty.rules]
+all = "error"
+
+[tool.mypy]
+python_version = "3.12"
+files = ["src", "tests"]
+strict = true

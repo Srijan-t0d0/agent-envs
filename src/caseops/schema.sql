@@ -1,0 +1,1 @@
+-- CaseOps world schema: customers, orders, tickets, refunds, audit.
