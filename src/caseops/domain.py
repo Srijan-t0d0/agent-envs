@@ -221,3 +221,53 @@ def merge_tickets(
             ).fetchone()
         )
     return result
+
+
+def search_tickets(
+    connection: sqlite3.Connection,
+    *,
+    text: str | None = None,
+    status: str | None = None,
+    customer_id: int | None = None,
+    limit: int = 20,
+    cursor: str | None = None,
+) -> dict[str, object]:
+    """Return one page of matching tickets in id order, plus the next cursor."""
+    allowed_statuses = ("open", "pending", "closed", "merged")
+    if status is not None and status not in allowed_statuses:
+        raise InvalidValue(
+            f"Invalid status: {status!r}",
+            f"use one of: {', '.join(allowed_statuses)}",
+        )
+    if not 1 <= limit <= 50:
+        raise InvalidValue("Invalid limit", "use a limit from 1 to 50")
+    if cursor is not None and not (cursor.isascii() and cursor.isdigit()):
+        raise InvalidValue("Invalid cursor", "pass the next_cursor token unchanged")
+    if text is not None and not text.strip():
+        raise InvalidValue(
+            "Empty search text", "use text containing non-space characters"
+        )
+
+    conditions = ["id > ?"]
+    params: list[object] = [int(cursor) if cursor is not None else 0]
+    if text is not None:
+        escaped = text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        conditions.append("(subject LIKE ? ESCAPE '\\' OR body LIKE ? ESCAPE '\\')")
+        params.extend([f"%{escaped}%", f"%{escaped}%"])
+    if status is not None:
+        conditions.append("status = ?")
+        params.append(status)
+    if customer_id is not None:
+        conditions.append("customer_id = ?")
+        params.append(customer_id)
+    params.append(limit + 1)
+    rows = connection.execute(
+        "SELECT id, customer_id, order_id, subject, status, priority, category, created_at "
+        f"FROM tickets WHERE {' AND '.join(conditions)} ORDER BY id LIMIT ?",
+        params,
+    ).fetchall()
+    tickets = [dict(row) for row in rows[:limit]]
+    return {
+        "tickets": tickets,
+        "next_cursor": str(tickets[-1]["id"]) if len(rows) > limit else None,
+    }

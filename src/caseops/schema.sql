@@ -32,6 +32,8 @@ CREATE TABLE tickets (
     FOREIGN KEY (order_id, customer_id) REFERENCES orders(id, customer_id)
 ) STRICT;
 
+CREATE INDEX tickets_by_customer ON tickets (customer_id, id);
+
 CREATE TABLE refunds (
     id INTEGER PRIMARY KEY,
     order_id INTEGER NOT NULL REFERENCES orders(id),
