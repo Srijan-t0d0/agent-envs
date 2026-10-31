@@ -48,3 +48,9 @@ CREATE TABLE audit (
     after TEXT NOT NULL CHECK (json_valid(after)),
     at TEXT NOT NULL
 ) STRICT;
+
+
+CREATE TABLE world_meta (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+) STRICT;
