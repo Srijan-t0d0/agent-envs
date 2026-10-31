@@ -26,3 +26,19 @@ class InvalidValue(DomainError):
 
 class NoChange(DomainError):
     code = "no_change"
+
+
+class OverRefund(DomainError):
+    code = "over_refund"
+
+
+class OverLimit(DomainError):
+    code = "over_limit"
+
+
+class CannotMerge(DomainError):
+    code = "cannot_merge"
+
+
+class NoOrder(DomainError):
+    code = "no_order"
