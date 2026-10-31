@@ -6,7 +6,13 @@ requires-python = ">=3.12"
 dependencies = []
 
 [dependency-groups]
-dev = ["pytest==9.2.0", "ruff==0.17.3", "mypy==2.4.1", "ty==0.0.95"]
+dev = [
+    "pytest==9.2.0",
+    "ruff==0.17.3",
+    "mypy==2.4.1",
+    "ty==0.0.95",
+    "hypothesis==6.170.14",
+]
 
 [build-system]
 requires = ["hatchling"]
