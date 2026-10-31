@@ -4,6 +4,7 @@ import random
 import sqlite3
 from datetime import UTC, datetime, timedelta
 
+from caseops.db import transaction
 from caseops.policy import POLICY_TEXT, SLA_HOURS
 from caseops.times import format_utc
 
@@ -246,24 +247,24 @@ def seed_world(connection: sqlite3.Connection, seed: int = 0) -> None:
             )
         )
 
-    connection.executemany("INSERT INTO customers VALUES (?, ?, ?, ?)", customers)
-    connection.executemany(
-        "INSERT INTO orders VALUES (?, ?, ?, ?, ?)",
-        [
-            (order_id, customer_id, total, status, format_utc(placed_at))
-            for order_id, customer_id, total, status, placed_at in orders
-        ],
-    )
-    connection.executemany(
-        "INSERT INTO tickets VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", tickets
-    )
-    connection.executemany(
-        "INSERT INTO world_meta VALUES (?, ?)",
-        [
-            ("task_clock", format_utc(TASK_CLOCK)),  # "2026-09-15T12:00:00Z"
-            ("seed", str(seed)),  # "0"
-            ("seed_version", str(SEED_VERSION)),  # "1"
-            ("policy", POLICY_TEXT),
-        ],
-    )
-    connection.commit()
+    with transaction(connection):
+        connection.executemany("INSERT INTO customers VALUES (?, ?, ?, ?)", customers)
+        connection.executemany(
+            "INSERT INTO orders VALUES (?, ?, ?, ?, ?)",
+            [
+                (order_id, customer_id, total, status, format_utc(placed_at))
+                for order_id, customer_id, total, status, placed_at in orders
+            ],
+        )
+        connection.executemany(
+            "INSERT INTO tickets VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", tickets
+        )
+        connection.executemany(
+            "INSERT INTO world_meta VALUES (?, ?)",
+            [
+                ("task_clock", format_utc(TASK_CLOCK)),  # "2026-09-15T12:00:00Z"
+                ("seed", str(seed)),  # "0"
+                ("seed_version", str(SEED_VERSION)),  # "1"
+                ("policy", POLICY_TEXT),
+            ],
+        )
