@@ -2,6 +2,7 @@
 
 import sqlite3
 from collections.abc import Iterator
+from pathlib import Path
 
 import pytest
 
@@ -35,6 +36,13 @@ def world() -> Iterator[sqlite3.Connection]:
     connection.executescript(VALID_WORLD)
     yield connection
     connection.close()
+
+
+def test_existing_schema_is_not_silently_reused(tmp_path: Path) -> None:
+    path = str(tmp_path / "world.db")
+    open_world(path).close()
+    with pytest.raises(sqlite3.OperationalError, match="already exists"):
+        open_world(path)
 
 
 def test_foreign_keys_are_enforced_on_this_connection() -> None:
@@ -117,6 +125,22 @@ REJECTED: list[tuple[str, str]] = [
     ),
     ("unknown audit action", "UPDATE audit SET action = 'delete' WHERE id = 5000"),
     ("deleting a customer who has orders", "DELETE FROM customers WHERE id = 2"),
+    ("empty customer name", "UPDATE customers SET name = '' WHERE id = 1"),
+    ("fractional order total", "UPDATE orders SET total_cents = 1.5 WHERE id = 10"),
+    ("no refunded order status", "UPDATE orders SET status = 'refunded' WHERE id = 10"),
+    (
+        "changing the owner of an order with tickets",
+        "UPDATE orders SET customer_id = 2 WHERE id = 10",
+    ),
+    (
+        "removing the order from a ticket with refunds",
+        "UPDATE tickets SET order_id = NULL WHERE id = 100",
+    ),
+    (
+        "fractional refund amount",
+        "UPDATE refunds SET amount_cents = 1.5 WHERE id = 1000",
+    ),
+    ("invalid audit JSON", "UPDATE audit SET after = 'not JSON' WHERE id = 5000"),
 ]
 
 
