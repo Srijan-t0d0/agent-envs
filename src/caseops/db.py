@@ -8,11 +8,17 @@ from pathlib import Path
 SCHEMA = Path(__file__).with_name("schema.sql")
 
 
-def open_world(path: str = ":memory:") -> sqlite3.Connection:
-    """Connect, turn on foreign keys, return rows by column name, apply SCHEMA."""
+def connect(path: str) -> sqlite3.Connection:
+    """Connect to an existing world: foreign keys on, rows by column name."""
     connection = sqlite3.connect(path, autocommit=True)
     connection.execute("PRAGMA foreign_keys = ON")
     connection.row_factory = sqlite3.Row
+    return connection
+
+
+def open_world(path: str = ":memory:") -> sqlite3.Connection:
+    """Connect, turn on foreign keys, return rows by column name, apply SCHEMA."""
+    connection = connect(path)
     connection.executescript(SCHEMA.read_text(encoding="utf-8"))
     return connection
 

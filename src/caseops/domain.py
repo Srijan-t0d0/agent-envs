@@ -271,3 +271,41 @@ def search_tickets(
         "tickets": tickets,
         "next_cursor": str(tickets[-1]["id"]) if len(rows) > limit else None,
     }
+
+
+def get_ticket(connection: sqlite3.Connection, ticket_id: int) -> dict[str, object]:
+    """Return a ticket with its customer, its order and its audit history."""
+    ticket = connection.execute(
+        "SELECT * FROM tickets WHERE id = ?", (ticket_id,)
+    ).fetchone()
+    if ticket is None:
+        raise NotFound(
+            f"Ticket {ticket_id} does not exist", "search_tickets to find the id"
+        )
+    customer = connection.execute(
+        "SELECT * FROM customers WHERE id = ?", (ticket["customer_id"],)
+    ).fetchone()
+    order = connection.execute(
+        "SELECT orders.*, "
+        "(SELECT COALESCE(SUM(amount_cents), 0) FROM refunds WHERE order_id = orders.id) "
+        "AS refunded_cents FROM orders WHERE id = ?",
+        (ticket["order_id"],),
+    ).fetchone()
+    audit = connection.execute(
+        "SELECT action, before, after, at FROM audit WHERE ticket_id = ? ORDER BY at, id",
+        (ticket_id,),
+    ).fetchall()
+    return {
+        **dict(ticket),
+        "customer": dict(customer),
+        "order": dict(order) if order is not None else None,
+        "audit": [
+            {
+                "action": row["action"],
+                "before": json.loads(row["before"]),
+                "after": json.loads(row["after"]),
+                "at": row["at"],
+            }
+            for row in audit
+        ],
+    }
