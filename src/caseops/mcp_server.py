@@ -88,4 +88,4 @@ def build_server(world_path: str) -> MCPServer:
 
 
 if __name__ == "__main__":
-    build_server(sys.argv[1]).run(transport="streamable-http")
+    build_server(sys.argv[1]).run(transport="streamable-http", host="0.0.0.0")

@@ -3,9 +3,7 @@ name = "agent-envs"
 version = "0.1.0"
 description = "Agent environments with verifiable tasks: a helpdesk world first, operated through MCP."
 requires-python = ">=3.12"
-dependencies = [
-    "mcp==2.3.0",
-]
+dependencies = ["mcp==2.3.0"]
 
 [dependency-groups]
 dev = [
@@ -36,3 +34,7 @@ all = "error"
 python_version = "3.12"
 files = ["src", "tests"]
 strict = true
+
+
+[tool.ty.src]
+exclude = ["evals"]

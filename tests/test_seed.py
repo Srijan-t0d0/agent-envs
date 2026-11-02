@@ -6,6 +6,7 @@ import re
 import sqlite3
 import subprocess
 import sys
+from contextlib import closing
 from datetime import timedelta
 from pathlib import Path
 
@@ -175,6 +176,23 @@ def test_seed_is_committed(tmp_path: Path) -> None:
     with sqlite3.connect(path) as reopened:
         assert reopened.execute("SELECT count(*) FROM tickets").fetchone()[0] == 200
         assert reopened.execute("SELECT count(*) FROM world_meta").fetchone()[0] == 4
+
+
+def test_seed_from_command_line(tmp_path: Path) -> None:
+    path = tmp_path / "world.sqlite"
+    subprocess.run([sys.executable, "-m", "caseops.seed", str(path)], check=True)
+    assert path.is_file()
+    with closing(sqlite3.connect(path)) as connection:
+        assert (
+            connection.execute("SELECT count(*) FROM tickets").fetchone()[0]
+            == TICKET_COUNT
+        )
+        assert (
+            connection.execute(
+                "SELECT value FROM world_meta WHERE key = 'seed'"
+            ).fetchone()[0]
+            == "0"
+        )
 
 
 def test_same_seed_gives_identical_world() -> None:

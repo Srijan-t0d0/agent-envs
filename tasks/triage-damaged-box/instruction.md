@@ -1,0 +1,1 @@
+The box arrived crushed. Find the ticket and triage it by the support policy, using the caseops tools. Change nothing else.

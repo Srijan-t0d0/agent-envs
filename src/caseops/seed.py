@@ -268,3 +268,16 @@ def seed_world(connection: sqlite3.Connection, seed: int = 0) -> None:
                 ("policy", POLICY_TEXT),
             ],
         )
+
+
+if __name__ == "__main__":
+    import argparse
+    from contextlib import closing
+
+    from caseops.db import open_world
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("path")
+    args = parser.parse_args()
+    with closing(open_world(args.path)) as connection:
+        seed_world(connection)

@@ -1,0 +1,47 @@
+"""A Harbor agent that runs a fixed Python script inside the agent container.
+
+Used to check that a task's verifier rejects known-bad behaviour, without
+paying for a model. Example:
+
+    PYTHONPATH=evals harbor run -p tasks/triage-damaged-box \
+        -a script_agent:ScriptAgent --ak script=$PWD/evals/bad/wrong_ticket.py
+"""
+
+from pathlib import Path
+from typing import Any
+
+from harbor.agents.base import BaseAgent
+from harbor.agents.capabilities import AgentCapabilities
+from harbor.environments.base import BaseEnvironment
+from harbor.models.agent.context import AgentContext
+
+
+class ScriptAgent(BaseAgent):
+    # Harbor refuses agents without this when a task declares MCP servers.
+    capabilities = AgentCapabilities(mcp_servers=True)
+
+    def __init__(self, logs_dir: Path, script: str, **kwargs: Any) -> None:
+        super().__init__(logs_dir=logs_dir, **kwargs)
+        self.script = script
+
+    @staticmethod
+    def name() -> str:
+        return "script"
+
+    def version(self) -> str:
+        return "1.0"
+
+    async def setup(self, environment: BaseEnvironment) -> None:
+        pass
+
+    async def run(
+        self, instruction: str, environment: BaseEnvironment, context: AgentContext
+    ) -> None:
+        # Harbor passes the task's [[environment.mcp_servers]] to every agent.
+        urls = {server.name: server.url or "" for server in self.mcp_servers}
+        await environment.upload_file(self.script, "/tmp/agent_script.py")
+        result = await environment.exec(
+            "python /tmp/agent_script.py", env={"MCP_URL": urls["caseops"]}
+        )
+        log = f"exit {result.return_code}\n{result.stdout or ''}{result.stderr or ''}"
+        (self.logs_dir / "script.txt").write_text(log)
