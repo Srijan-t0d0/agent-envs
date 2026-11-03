@@ -6,13 +6,13 @@ ENV UV_NO_DEV=1 UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy
 # Dependencies first: this layer is reused until uv.lock changes.
 RUN --mount=type=cache,target=/root/.cache/uv \
     --mount=type=bind,source=uv.lock,target=uv.lock \
-    --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
-    uv sync --locked --no-install-project
+    uv sync --frozen --no-install-workspace --package caseops
 
-# Then the package itself.
+# Then the world package only. The harness is not installed in this image.
 COPY pyproject.toml uv.lock ./
-COPY src ./src
-RUN --mount=type=cache,target=/root/.cache/uv uv sync --locked
+COPY packages/harness/pyproject.toml ./packages/harness/
+COPY packages/caseops ./packages/caseops
+RUN --mount=type=cache,target=/root/.cache/uv uv sync --locked --package caseops
 ENV PATH="/app/.venv/bin:$PATH"
 
 # Bake the seeded world into the image. Every container starts from this file.

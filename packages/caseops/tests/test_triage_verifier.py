@@ -11,7 +11,7 @@ from caseops.domain import update_ticket
 from caseops.seed import seed_world
 
 VERIFY = (
-    Path(__file__).resolve().parents[1] / "tasks/triage-damaged-box/tests/verify.py"
+    Path(__file__).resolve().parents[3] / "tasks/triage-damaged-box/tests/verify.py"
 )
 grade = runpy.run_path(str(VERIFY))["grade"]
 

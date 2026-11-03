@@ -1,9 +1,5 @@
-[project]
-name = "agent-envs"
-version = "0.1.0"
-description = "Agent environments with verifiable tasks: a helpdesk world first, operated through MCP."
-requires-python = ">=3.12"
-dependencies = ["mcp==2.3.0"]
+[tool.uv.workspace]
+members = ["packages/*"]
 
 [dependency-groups]
 dev = [
@@ -14,15 +10,8 @@ dev = [
     "hypothesis==6.170.14",
 ]
 
-[build-system]
-requires = ["hatchling"]
-build-backend = "hatchling.build"
-
-[tool.hatch.build.targets.wheel]
-packages = ["src/caseops"]
-
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+testpaths = ["packages/caseops/tests", "packages/harness/tests"]
 
 [tool.ty.environment]
 python-version = "3.12"
@@ -30,11 +19,13 @@ python-version = "3.12"
 [tool.ty.rules]
 all = "error"
 
-[tool.mypy]
-python_version = "3.12"
-files = ["src", "tests"]
-strict = true
-
-
 [tool.ty.src]
 exclude = ["evals"]
+
+[tool.mypy]
+python_version = "3.12"
+files = ["packages/caseops/src", "packages/caseops/tests", "packages/harness/src", "packages/harness/tests"]
+strict = true
+
+[tool.ruff]
+src = ["packages/*/src"]
