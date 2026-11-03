@@ -27,5 +27,8 @@ python_version = "3.12"
 files = ["packages/caseops/src", "packages/caseops/tests", "packages/harness/src", "packages/harness/tests"]
 strict = true
 
+[tool.pyright]
+extraPaths = ["packages/caseops/src", "packages/harness/src"]
+
 [tool.ruff]
 src = ["packages/*/src"]
