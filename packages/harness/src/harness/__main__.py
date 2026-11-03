@@ -1,0 +1,72 @@
+"""Run one episode: python -m harness TASK_FILE --mcp-url URL --model MODEL --log PATH."""
+
+import argparse
+import asyncio
+import os
+import sys
+from pathlib import Path
+
+import httpx
+from mcp import Client
+
+from harness.loop import run_episode
+from harness.openrouter import OpenRouterProvider, ProviderError
+
+
+async def main() -> int:
+    parser = argparse.ArgumentParser(prog="python -m harness")
+    parser.add_argument("task", type=Path, help="a file holding the task instruction")
+    parser.add_argument("--mcp-url", default="http://localhost:18019/mcp")
+    parser.add_argument("--model", default="deepseek/deepseek-v4.1-flash")
+    parser.add_argument("--log", type=Path, default=Path("runs/episode.jsonl"))
+    parser.add_argument("--max-turns", type=int, default=20)
+    parser.add_argument("--sort", choices=["price", "throughput", "latency"])
+    parser.add_argument(
+        "--only", help="pin one host, e.g. open-inference; no fallbacks"
+    )
+    args = parser.parse_args()
+
+    args.log.parent.mkdir(parents=True, exist_ok=True)
+    key = os.environ.get("OPENROUTER_API_KEY", "")
+    if not key:
+        raise SystemExit(
+            "OPENROUTER_API_KEY is not set (try: uv run --env-file .env ...)"
+        )
+    headers = {"Authorization": f"Bearer {key}"}
+    async with (
+        httpx.AsyncClient(
+            base_url="https://openrouter.ai/api/v1", headers=headers, timeout=120
+        ) as http,
+        Client(args.mcp_url) as client,
+    ):
+        routing: dict[str, object] | None = None
+        if args.only:
+            routing = {"only": [args.only], "allow_fallbacks": False}
+        elif args.sort:
+            routing = {"sort": args.sort}
+        provider = OpenRouterProvider(http, args.model, routing=routing)
+        try:  # catch it inside: anything raised out of Client comes out wrapped
+            episode = await run_episode(
+                provider,
+                client,
+                args.task.read_text(),
+                log_path=args.log,
+                max_turns=args.max_turns,
+            )
+        except ProviderError as error:
+            print(f"model call failed: {error}", file=sys.stderr)
+            return 1
+    usage = [call["usage"] for call in provider.calls]
+    cost = sum(u.get("cost", 0) for u in usage)
+    tokens = sum(u.get("prompt_tokens", 0) for u in usage)
+    cached = sum(
+        (u.get("prompt_tokens_details") or {}).get("cached_tokens", 0) for u in usage
+    )
+    print("providers:", [call["provider"] for call in provider.calls])
+    print(f"stop={episode.stop} turns={episode.turns} cost=${cost:.5f}")
+    print(f"input tokens={tokens} cached={cached}")
+    print(f"answer: {episode.answer}")
+    return 0
+
+
+raise SystemExit(asyncio.run(main()))
