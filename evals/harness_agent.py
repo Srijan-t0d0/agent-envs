@@ -1,0 +1,131 @@
+"""Run the local harness wheel inside a Harbor agent container."""
+
+import asyncio
+import json
+import os
+import shlex
+import subprocess
+import tempfile
+from pathlib import Path
+from typing import Any
+
+from harbor.agents.base import BaseAgent
+from harbor.agents.capabilities import AgentCapabilities
+from harbor.environments.base import BaseEnvironment
+from harbor.models.agent.context import AgentContext
+
+
+class HarnessAgent(BaseAgent):
+    capabilities = AgentCapabilities(mcp_servers=True)
+
+    def __init__(
+        self,
+        logs_dir: Path,
+        only: str | None = None,
+        max_turns: int | str = 20,
+        **kwargs: Any,
+    ) -> None:
+        super().__init__(logs_dir=logs_dir, **kwargs)
+        self.only = only
+        self.max_turns = int(max_turns)
+        if self.max_turns < 1:
+            raise ValueError("max_turns must be at least 1")
+
+    @staticmethod
+    def name() -> str:
+        return "harness"
+
+    def version(self) -> str:
+        return "0.1.0"
+
+    async def setup(self, environment: BaseEnvironment) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            folder = Path(directory)
+            build = await asyncio.to_thread(
+                subprocess.run,
+                [
+                    "uv",
+                    "build",
+                    "--package",
+                    "harness",
+                    "--wheel",
+                    "--out-dir",
+                    str(folder),
+                ],
+                cwd=Path(__file__).resolve().parents[1],
+                capture_output=True,
+                text=True,
+            )
+            if build.returncode != 0:
+                raise RuntimeError(
+                    f"harness build failed (exit {build.returncode}): "
+                    f"{build.stdout or ''}{build.stderr or ''}"
+                )
+            wheel = next(folder.glob("harness-*.whl"))
+            destination = f"/tmp/{wheel.name}"
+            await environment.upload_file(wheel, destination)
+            result = await environment.exec(
+                shlex.join(["python", "-m", "pip", "install", destination])
+            )
+            if result.return_code != 0:
+                raise RuntimeError(
+                    f"harness install failed (exit {result.return_code}): "
+                    f"{result.stdout or ''}{result.stderr or ''}"
+                )
+
+    async def run(
+        self, instruction: str, environment: BaseEnvironment, context: AgentContext
+    ) -> None:
+        if not self.model_name:
+            raise ValueError("model_name is required")
+        urls = {server.name: server.url or "" for server in self.mcp_servers}
+        if not urls.get("caseops"):
+            raise ValueError("task must declare a caseops MCP server with a URL")
+        key = (
+            self.extra_env.get("OPENROUTER_API_KEY") or os.environ["OPENROUTER_API_KEY"]
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            task = Path(directory) / "instruction.md"
+            task.write_text(instruction)
+            await environment.upload_file(task, "/tmp/instruction.md")
+        command = [
+            "python",
+            "-m",
+            "harness",
+            "/tmp/instruction.md",
+            "--mcp-url",
+            urls["caseops"],
+            "--model",
+            self.model_name,
+            "--max-turns",
+            str(self.max_turns),
+            "--log",
+            "/logs/agent/episode.jsonl",
+            "--summary",
+            "/logs/agent/summary.json",
+        ]
+        if self.only:
+            command.extend(["--only", self.only])
+        result = await environment.exec(
+            shlex.join(command), env={"OPENROUTER_API_KEY": key}
+        )
+        log = f"exit {result.return_code}\n{result.stdout or ''}{result.stderr or ''}"
+        (self.logs_dir / "harness.txt").write_text(log)
+        if result.return_code != 0:
+            raise RuntimeError(
+                f"harness failed (exit {result.return_code}); see harness.txt"
+            )
+
+    def populate_context_post_run(self, context: AgentContext) -> None:
+        path = self.logs_dir / "summary.json"
+        if not path.exists():
+            return
+        summary = json.loads(path.read_text())
+        context.n_input_tokens = summary["input_tokens"]
+        context.n_cache_tokens = summary["cached_tokens"]
+        context.n_output_tokens = summary["output_tokens"]
+        context.cost_usd = summary["cost_usd"]
+        context.metadata = {
+            **(context.metadata or {}),
+            **{key: summary[key] for key in ("stop", "turns", "providers")},
+        }

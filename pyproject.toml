@@ -8,6 +8,7 @@ dev = [
     "mypy==2.4.1",
     "ty==0.0.95",
     "hypothesis==6.170.14",
+    "harbor==0.25.0",
 ]
 
 [tool.pytest.ini_options]
@@ -28,7 +29,7 @@ files = ["packages/caseops/src", "packages/caseops/tests", "packages/harness/src
 strict = true
 
 [tool.pyright]
-extraPaths = ["packages/caseops/src", "packages/harness/src"]
+extraPaths = ["packages/caseops/src", "packages/harness/src", "evals"]
 
 [tool.ruff]
 src = ["packages/*/src"]

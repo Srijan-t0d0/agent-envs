@@ -2,6 +2,7 @@
 
 import argparse
 import asyncio
+import json
 import os
 import sys
 from pathlib import Path
@@ -19,6 +20,7 @@ async def main() -> int:
     parser.add_argument("--mcp-url", default="http://localhost:18019/mcp")
     parser.add_argument("--model", default="deepseek/deepseek-v4.1-flash")
     parser.add_argument("--log", type=Path, default=Path("runs/episode.jsonl"))
+    parser.add_argument("--summary", type=Path, help="write episode totals as JSON")
     parser.add_argument("--max-turns", type=int, default=20)
     parser.add_argument("--sort", choices=["price", "throughput", "latency"])
     parser.add_argument(
@@ -45,6 +47,7 @@ async def main() -> int:
         elif args.sort:
             routing = {"sort": args.sort}
         provider = OpenRouterProvider(http, args.model, routing=routing)
+        episode = None
         try:  # catch it inside: anything raised out of Client comes out wrapped
             episode = await run_episode(
                 provider,
@@ -56,15 +59,26 @@ async def main() -> int:
         except ProviderError as error:
             print(f"model call failed: {error}", file=sys.stderr)
             return 1
-    usage = [call["usage"] for call in provider.calls]
-    cost = sum(u.get("cost", 0) for u in usage)
-    tokens = sum(u.get("prompt_tokens", 0) for u in usage)
-    cached = sum(
-        (u.get("prompt_tokens_details") or {}).get("cached_tokens", 0) for u in usage
-    )
-    print("providers:", [call["provider"] for call in provider.calls])
-    print(f"stop={episode.stop} turns={episode.turns} cost=${cost:.5f}")
-    print(f"input tokens={tokens} cached={cached}")
+        finally:
+            usage = [call["usage"] for call in provider.calls]
+            summary = json.dumps(
+                {
+                    "stop": episode.stop if episode else "error",
+                    "turns": episode.turns if episode else len(provider.calls),
+                    "cost_usd": sum(u.get("cost", 0) for u in usage),
+                    "input_tokens": sum(u.get("prompt_tokens", 0) for u in usage),
+                    "cached_tokens": sum(
+                        (u.get("prompt_tokens_details") or {}).get("cached_tokens", 0)
+                        for u in usage
+                    ),
+                    "output_tokens": sum(u.get("completion_tokens", 0) for u in usage),
+                    "providers": [call["provider"] for call in provider.calls],
+                }
+            )
+            if args.summary:
+                args.summary.parent.mkdir(parents=True, exist_ok=True)
+                args.summary.write_text(summary + "\n")
+            print(summary)
     print(f"answer: {episode.answer}")
     return 0
 

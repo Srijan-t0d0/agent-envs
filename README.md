@@ -12,6 +12,21 @@ uv run pytest -q
 uv run ruff check . && uv run mypy && uv run ty check
 ```
 
+## Evaluate a model
+
+With Docker running, dependencies installed (`uv sync`), and `OPENROUTER_API_KEY` in `.env`, run five trials with a pinned provider:
+
+```sh
+PYTHONPATH=evals uv run --env-file .env harbor run \
+  -p tasks/triage-damaged-box -a harness_agent:HarnessAgent \
+  -m deepseek/deepseek-v4.1-flash --ak only=open-inference -k 5
+```
+
+For Qwen, use `-m qwen/qwen3.6-35b-a3b --ak only=parasail`.
+Use `--ak max_turns=8` to override the default 20-turn limit.
+Harbor saves rewards and usage under `jobs/`; each trial's `agent/` directory
+contains `episode.jsonl`, `summary.json`, and `harness.txt`.
+
 ## Run an agent
 
 Put `OPENROUTER_API_KEY=...` in `.env`. Seed and start the world in one terminal:
