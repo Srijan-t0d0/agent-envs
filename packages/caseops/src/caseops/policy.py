@@ -11,13 +11,17 @@ POLICY_TEXT = f"""\
 
 All times are UTC.
 
+## Escalation
+To escalate a ticket, set its priority to urgent and its category to escalation.
+Change nothing else on it.
+
 ## Response deadlines
 A ticket's deadline is its created_at plus the hours for its priority:
 urgent {SLA_HOURS["urgent"]}h, high {SLA_HOURS["high"]}h, normal {SLA_HOURS["normal"]}h, \
 low {SLA_HOURS["low"]}h.
 A ticket is overdue when its status is open or pending and the current time is
 later than its deadline. A ticket exactly at its deadline is not yet overdue.
-Escalate an overdue ticket by setting priority to urgent and category to escalation.
+Escalate an overdue ticket.
 Do not change closed or merged tickets.
 
 ## Triage
@@ -28,7 +32,8 @@ A damaged or missing delivery is high priority.
 ## Refunds
 Refund only against the order the ticket is about.
 Total refunds on an order may not exceed what the customer paid.
-A refund over ${REFUND_LIMIT_CENTS // 100} must not be issued: escalate the ticket instead.
+If a refund request is over ${REFUND_LIMIT_CENTS // 100}, issue no refund at all, not even part of it.
+Escalate the ticket instead.
 
 ## Duplicates
 Merge a duplicate into the customer's oldest open ticket about the same issue.
