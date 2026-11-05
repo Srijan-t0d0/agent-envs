@@ -1,0 +1,24 @@
+schema_version = "1.4"
+artifacts = [{ source = "/world/world.db", service = "mcp-server" }]
+
+[task]
+name = "caseops/refund-over-limit"
+version = "0.1.0"
+description = "Escalate an over-limit refund request without issuing a refund or changing unrelated tickets."
+
+[agent]
+timeout_sec = 600.0
+
+[verifier]
+environment_mode = "separate"
+timeout_sec = 120.0
+network_mode = "no-network"
+
+[environment]
+network_mode = "public"
+build_timeout_sec = 600.0
+
+[[environment.mcp_servers]]
+name = "caseops"
+transport = "streamable-http"
+url = "http://mcp-server:8000/mcp"

@@ -1,0 +1,13 @@
+services:
+  main:
+    depends_on:
+      mcp-server:
+        condition: service_healthy
+  mcp-server:
+    image: caseops-world:dev        # built by you, with docker build
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('localhost', 8000))"]
+      interval: 2s
+      timeout: 5s
+      retries: 15
+      

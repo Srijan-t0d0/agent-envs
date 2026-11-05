@@ -4,7 +4,7 @@ Used to check that a task's verifier rejects known-bad behaviour, without
 paying for a model. Example:
 
     PYTHONPATH=evals harbor run -p tasks/triage-damaged-box \
-        -a script_agent:ScriptAgent --ak script=$PWD/evals/bad/wrong_ticket.py
+        -a script_agent:ScriptAgent --ak script=$PWD/evals/bad/triage-damaged-box/wrong_ticket.py
 """
 
 from pathlib import Path
