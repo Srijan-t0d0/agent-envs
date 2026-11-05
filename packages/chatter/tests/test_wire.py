@@ -17,6 +17,11 @@ from chatter.wire import (
 def test_api_error() -> None:
     error = ApiError("channel_not_found")
     assert error.code == str(error) == "channel_not_found"
+    assert error.fields == {}
+    detailed = ApiError("unknown_method", req_method="bad.method")
+    assert detailed.fields == {"req_method": "bad.method"}
+    detailed.fields["extra"] = True
+    assert error.fields == {}
 
 
 def test_numeric_order_across_seconds_width() -> None:

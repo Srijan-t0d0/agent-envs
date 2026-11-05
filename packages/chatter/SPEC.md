@@ -1,24 +1,33 @@
 # Chatter: bounded Slack Web API contract
 
-This is the target contract for a seeded Slack RL world, not a claim that the
-server exists today. This package currently implements only `chatter.wire` and
-its tests. No live Slack credentials or network access are needed by the world.
+This is the target contract for a seeded Slack RL world. The package implements
+`chatter.wire`, a Postgres world, and an HTTP adapter with `auth.test`,
+`conversations.list` and `conversations.history`. The three write/thread methods
+remain outside the current implementation. No live Slack credentials or network
+access are needed by the world.
 
 ## Five wire rules
 
 1. **Keep Slack's method names and routes.** The base URL ends in `/api/`;
    requests target `/api/auth.test`, `/api/conversations.history`, etc., not a
-   new REST resource scheme. The three `conversations.*` methods use GET;
-   `auth.test`, `chat.postMessage` and `reactions.add` use POST.
-2. **Keep the request encodings.** Accept query/form arguments and, on methods
-   documenting JSON support, `application/json` objects with native booleans and
-   integers. `conversations.list` documents form encoding, not JSON bodies.
-   GET arguments are strings. IDs, message timestamps and cursors stay
+   new REST resource scheme. The three `conversations.*` methods accept GET and
+   POST: although documented as GET, `slack_sdk` sends POST. The adapter accepts
+   both verbs for every registered method, including `auth.test`.
+2. **Keep the request encodings.** The adapter accepts query/form arguments
+   and `application/json` object bodies for every registered method, preserving
+   native JSON types (including booleans and integers). `conversations.list`
+   documents form encoding, not JSON, but the adapter also permits JSON there.
+   GET query arguments are strings. IDs, message timestamps and cursors stay
    strings; do not turn timestamps into JSON numbers.
 3. **Authenticate the caller, not the request body.** Accept
-   `Authorization: Bearer <token>`; query/form `token` is supported for legacy
-   clients. JSON calls use the header. A missing token yields `not_authed`; an
-   unrecognized token yields `invalid_auth`. A token identifies one seeded user.
+   `Authorization: Bearer <token>` takes precedence over a form-body token,
+   then a query-string token. Query-string token recognition was measured on
+   **2026-11-05** against Slack's `auth.test`: no token returned `not_authed`,
+   while `?token=chatter-invalid-probe` returned `invalid_auth` (no credentials
+   used). A JSON-body token is ignored and removed from handler arguments;
+   JSON calls can still authenticate through the header or query string.
+   A missing token yields `not_authed`; an unrecognized token yields
+   `invalid_auth`. A token identifies one seeded user.
 4. **Report API outcomes in JSON.** Successful calls return HTTP 200 with
    `{"ok": true, ...}`; modeled API failures also return HTTP 200, with
    `{"ok": false, "error": "channel_not_found"}`. Clients must inspect `ok`, not
@@ -30,6 +39,53 @@ its tests. No live Slack credentials or network access are needed by the world.
    `response_metadata.next_cursor`, with `""` at the end. A cursor names the next
    unread item, not an offset; a newly posted message must not shift later pages.
    Clients pass the cursor back unchanged rather than interpreting it.
+
+## HTTP adapter
+
+`create_app(url)` connects to a Postgres world through async SQLModel sessions.
+Its lifespan creates the async engine and session factory, and disposes the
+engine on shutdown. Each request owns a session; tokens identify persisted users.
+The shared `METHODS` registry is read at request time; importing `chatter.api`
+registers `auth.test`, `conversations.list` and `conversations.history`.
+GET and POST `/api/{method}` requests return HTTP 200 for success and API errors,
+checked in this order:
+
+1. Unknown method: `unknown_method`, with `req_method` naming the request.
+2. Authentication: missing token is `not_authed`, unknown token `invalid_auth`.
+3. Body validation: broken JSON is `invalid_json`; a non-object JSON value is
+   `json_not_object`. An empty JSON body is treated as `{}`. A malformed form
+   body is `invalid_form_data`. Body errors are deferred until after auth.
+4. Handler arguments: query arguments merged with body arguments, body wins.
+   Tokens are removed before dispatch; uploaded files are ignored. Handler
+   `ApiError(code, **fields)` becomes `{"ok": false, "error": code, **fields}`;
+   success becomes `{"ok": true, **result}`. `require(args, name)` raises
+   `missing_argument` only for absent, `None` or empty-string values.
+
+`auth.test` returns team `Chatter`, team ID `T0000CHAT`, workspace URL
+`https://chatter.test/`, and the authenticated user's name and ID.
+
+## Postgres worlds
+
+`chatter.models` defines SQLModel tables for users, tokens, channels, members,
+messages, reactions and `world_meta`; `chatter.world` re-exports them and owns
+database seeding and lifecycle. `chatter.api` owns HTTP dispatch,
+`chatter.conversations` owns the conversation read handlers, and
+`chatter.arguments` holds shared argument checks. Message timestamps and reply-parent
+references are integer microseconds (`BIGINT`); top-level parent references are
+NULL. Reactions retain insertion order, with uniqueness per message/name/user.
+The seeded `clock_us` value in `world_meta` is the world's frozen clock.
+
+`fresh_world()` returns a `postgresql+psycopg` URL for a unique database cloned
+with `CREATE DATABASE ... TEMPLATE ...`. A seeded template is built once and
+reused; its name is `chatter_template_<fingerprint>`, using the first 32 hex
+digits of SHA-256 over `world.py`, `models.py` and the unchanged `seed.py`
+bytes. Changing any of them builds a new template; older templates are retained. A Postgres advisory
+lock serializes template creation and cloning across processes. Templates are
+marked ready only after seeding commits, then disallow connections. Interrupted
+builds are replaced automatically.
+`drop_world(url)` force-drops a generated world even with open connections.
+Lifecycle operations use `CHATTER_ADMIN_URL`; API connections use the returned
+world URL. CaseOps storage is independent and remains SQLite.
 
 ## Common conventions and errors
 
@@ -88,7 +144,8 @@ is the authoritative end-of-pagination signal.
 - **Behavior:** newest first, numeric timestamp order. Return channel timeline
   messages, not ordinary thread replies. A reply is read through
   `conversations.replies`. Integer limits clamp to 1..999, not `invalid_limit`.
-- **Errors:** `channel_not_found`, `not_in_channel`, `invalid_cursor`.
+- **Errors:** `channel_not_found`, `not_in_channel`, `invalid_cursor`,
+  `invalid_limit` for a non-integer limit.
 
 ### `conversations.replies`
 
@@ -162,6 +219,7 @@ members. `is_channel` is true for the supported public/private channels.
   "user": "U012AB3CD",
   "text": "Hello world",
   "ts": "1512085950.000216",
+  "thread_ts": "1512085950.000216",
   "reply_count": 1,
   "reactions": [
     {"name": "thumbsup", "users": ["U023BECGF"], "count": 1}
@@ -169,9 +227,9 @@ members. `is_channel` is true for the supported public/private channels.
 }
 ```
 
-`type`, `user`, `text`, `ts` are always present. `reply_count` is included for a
-thread parent. Replies additionally include `thread_ts` with the parent's
-string timestamp. `reactions` is omitted when empty; unlike a large real Slack
+`type`, `user`, `text`, `ts` are always present. A thread parent includes
+`reply_count` and `thread_ts` equal to its own string timestamp. Replies include
+`thread_ts` with the parent's string timestamp. `reactions` is omitted when empty; unlike a large real Slack
 workspace, this world returns all reacting user IDs, so `count == len(users)`.
 Channel identity comes from the containing response, not an invented `channel`
 field on every message.
@@ -193,7 +251,8 @@ Users are seeded world objects. There is no `users.list` method in this subset;
 
 ## Local timestamp and cursor primitives
 
-- `ApiError(code).code` preserves the Slack error code.
+- `ApiError(code, **fields).code` preserves the Slack error code; `.fields`
+  stores extra response fields (an independent empty dict by default).
 - `ts_key` accepts ASCII `[0-9]+\.[0-9]{6}` only and returns integer seconds and
   microseconds; all other string formats raise `ValueError`.
 - `make_ts(now_us, last)` uses Unix microseconds, emitting now if after last,
@@ -225,16 +284,18 @@ Users are seeded world objects. There is no `users.list` method in this subset;
 - `oldest`, `latest`, time-window/inclusive pagination, full Slack metadata,
   custom emoji management and reaction removal.
 - All unlisted methods and error codes: do not fake enterprise/scope failures.
-- The HTTP server, persistent world, RL reset/step/reward and actual SDK
-  integration test are later implementation work, not part of these primitives.
+- The remaining three method handlers and RL reset/step/reward remain later
+  implementation work.
 
 ## Fidelity test
 
-**Fidelity test:** `slack_sdk`, pinned as `slack-sdk==3.39.0`,
+**Fidelity test:** `slack_sdk`, pinned as `slack-sdk==3.45.0`,
 pointed at the clone using only `WebClient(token=..., base_url=... + "/api/")`
 must work unchanged for these six methods: normal SDK calls, pagination, thread
-ordering, and `SlackApiError` on `ok: false`. This is a required future
-integration test, not an assertion that SDK compatibility has already passed.
+ordering, and `SlackApiError` on `ok: false`. A real-port integration test
+verifies `auth.test` success and failure, plus the SDK's history and channel
+paging iterators. The remaining three methods retain their target contracts
+above.
 
 ## Sources
 
@@ -248,5 +309,5 @@ integration test, not an assertion that SDK compatibility has already passed.
 - [reactions.add](https://docs.slack.dev/reference/methods/reactions.add/)
 - [Conversation object](https://docs.slack.dev/reference/objects/conversation-object/)
 - [Message example](https://docs.slack.dev/reference/events/message/)
-- [Pinned SDK release](https://pypi.org/project/slack-sdk/3.39.0/)
+- [Pinned SDK release](https://pypi.org/project/slack-sdk/3.45.0/)
 - [User object](https://docs.slack.dev/reference/objects/user-object/)
