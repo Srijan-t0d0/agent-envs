@@ -14,15 +14,15 @@ starting the next; retain the existing Vite/React/TypeScript/plain-CSS stack.
 | F1: shell and message presentation | Complete — [report](f1/report.md) | 14 browser tests; Standards, Spec and independent visual gates passed |
 | F2: older history | Complete — [report](f2/report.md) | Real Slack up-scroll exercised; 21 browser tests and independent Standards/Spec passed; same-world SQL/SDK and underfill/error regressions |
 | F3: threads | Complete — [report](f3/report.md) | Real Slack thread exercised first; 31 browser tests, targeted recovery repair and independent Standards/Spec passed |
-| F4: reactions | Ready — real Slack add/remove exercised on parent and reply | Verified removal extension, add/remove UI and visual review |
-| F5: integrated acceptance | Not started | Full regression suite, combined workflows, updated evidence and focused commits |
+| F4: reactions | Complete — [report](f4/report.md) | Source parent/reply workflows exercised first; 40 browser and 565 backend tests; independent Standards/Spec passed |
+| F5: integrated acceptance | In progress — combined workflow independently accepted; final artifact checks | Full regression suite, combined workflows, updated evidence and focused commits |
 
 The current implementation supports channel navigation, automatic older-history
-scrolling, plain-text posting and durable thread conversations. The backend
-already supports adding reactions; the UI does not yet expose them. Reaction removal
-is an approved **future** extension, not a current endpoint. See
+scrolling, plain-text posting, durable thread conversations and message/reply
+reactions. The bounded reaction-removal extension is implemented and independently
+verified; the original six-method behavior remains the compatibility baseline. See
 [PRODUCT.md](../../apps/chatter-web/PRODUCT.md) for product scope and
-[SPEC.md](../../packages/chatter/SPEC.md#approved-next-increment-not-implemented)
+[SPEC.md](../../packages/chatter/SPEC.md#implemented-refinement-extensions)
 for backend extension constraints.
 
 ## Frozen baseline and evidence

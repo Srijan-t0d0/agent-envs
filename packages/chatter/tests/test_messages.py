@@ -6,7 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
-from sqlmodel import Session, create_engine, select
+from sqlmodel import Session, col, create_engine, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from chatter import seed
@@ -371,6 +371,91 @@ def test_reactions_error_precedence(
     client: TestClient, token: str, args: dict[str, Any], error: str
 ) -> None:
     assert call(client, "reactions.add", token, **args) == {"ok": False, "error": error}
+
+
+def test_remove_from_archived_channel(client: TestClient, world_url: str) -> None:
+    engine = create_engine(world_url)
+    try:
+        with Session(engine) as session:
+            timestamp = session.exec(
+                select(Message.ts).where(Message.channel_id == "C0000OLD")
+            ).first()
+            assert timestamp is not None
+            session.add(
+                Reaction(
+                    channel_id="C0000OLD",
+                    message_ts=timestamp,
+                    name="eyes",
+                    user_id="U0000ANA",
+                )
+            )
+            session.commit()
+        ts = f"{timestamp // 1000000}.{timestamp % 1000000:06d}"
+        assert call(
+            client, "reactions.remove", channel="C0000OLD", timestamp=ts, name="eyes"
+        ) == {"ok": True}
+        assert call(
+            client, "reactions.add", channel="C0000OLD", timestamp=ts, name="eyes"
+        ) == {"ok": False, "error": "is_archived"}
+    finally:
+        engine.dispose()
+
+
+@pytest.mark.parametrize(
+    ("token", "args", "error"),
+    [
+        ("xoxp-ana", {"file": None}, "invalid_arguments"),
+        ("xoxp-ana", {"file_comment": ""}, "invalid_arguments"),
+        ("xoxp-ana", {}, "no_item_specified"),
+        ("xoxp-ana", {"channel": [], "timestamp": ""}, "no_item_specified"),
+        ("xoxp-ana", {"channel": [], "timestamp": "1"}, "invalid_arguments"),
+        ("xoxp-ben", {"channel": "C0000LDS", "timestamp": "bad"}, "channel_not_found"),
+        ("xoxp-ana", {"channel": "C0000RND", "timestamp": "bad"}, "no_permission"),
+        ("xoxp-ana", {"channel": CHANNEL, "timestamp": {}}, "bad_timestamp"),
+        (
+            "xoxp-ana",
+            {"channel": CHANNEL, "timestamp": "1.000000"},
+            "message_not_found",
+        ),
+        ("xoxp-ana", {"channel": CHANNEL, "timestamp": WELCOME}, "missing_argument"),
+        (
+            "xoxp-ana",
+            {"channel": CHANNEL, "timestamp": WELCOME, "name": []},
+            "invalid_name",
+        ),
+        (
+            "xoxp-ana",
+            {"channel": CHANNEL, "timestamp": WELCOME, "name": "unknown"},
+            "invalid_name",
+        ),
+        (
+            "xoxp-ana",
+            {"channel": CHANNEL, "timestamp": WELCOME, "name": "wave"},
+            "no_reaction",
+        ),
+    ],
+)
+def test_remove_errors_preserve_rows(
+    client: TestClient, world_url: str, token: str, args: dict[str, Any], error: str
+) -> None:
+    engine = create_engine(world_url)
+    try:
+        with Session(engine) as session:
+            before = [
+                r.model_dump()
+                for r in session.exec(select(Reaction).order_by(col(Reaction.id))).all()
+            ]
+        assert call(client, "reactions.remove", token, **args) == {
+            "ok": False,
+            "error": error,
+        }
+        with Session(engine) as session:
+            assert [
+                r.model_dump()
+                for r in session.exec(select(Reaction).order_by(col(Reaction.id))).all()
+            ] == before
+    finally:
+        engine.dispose()
 
 
 def test_reactions_does_not_translate_other_integrity_errors(

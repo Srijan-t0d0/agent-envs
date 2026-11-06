@@ -3,8 +3,9 @@
 This is the target contract for a seeded Slack RL world. The package implements
 `chatter.wire`, a Postgres world, and an HTTP adapter with `auth.test`,
 `conversations.list`, `conversations.history`, `chat.postMessage`,
-`conversations.replies` and `reactions.add`. No live Slack credentials or network
-access are needed by the world.
+`conversations.replies` and `reactions.add`, plus the bounded `reactions.remove`
+extension below. No live Slack credentials or network access are needed by the
+world.
 
 ## Five wire rules
 
@@ -301,16 +302,15 @@ Users are seeded world objects. There is no `users.list` method in this subset;
   the supplied channel timeline. This helper is not the channel-list or
   ascending-thread paginator.
 
-## Approved next increment (not implemented)
+## Implemented refinement extensions
 
-The current six-method contract above remains the compatibility baseline.
-The user approved a bounded refinement increment; see
-[the implementation gates](../../docs/chatter-ui/implementation-plan.md).
+The original six-method contract above remains the compatibility baseline.
+The approved refinement adds the bounded seventh method and display metadata
+below; see [the implementation gates](../../docs/chatter-ui/implementation-plan.md).
 Older-history and thread UI reuse existing methods. No new history/thread route,
-message store, schema migration or replacement authentication system is planned.
-This section authorizes future work; it does not claim the extension exists.
+message store, schema migration or replacement authentication system was added.
 
-### Planned `reactions.remove`
+### `reactions.remove`
 
 - **Route/client:** `/api/reactions.remove`, using the existing dispatch/auth/body
   conventions and unchanged `slack_sdk.WebClient.reactions_remove`. Verify over a
@@ -348,15 +348,15 @@ The message-only scope, registry checks, validation precedence and archived-chan
 policy above are deliberate bounded choices; SDK compatibility is not a claim of
 full Slack behavioral parity.
 
-### Planned UI display metadata
+### UI display metadata
 
-If the reaction picker needs it, add `emoji_names: list[str]` to the existing
-authenticated `/ui/bootstrap` response, reading public names from this world's
-emoji registry in stable sorted order. Preserve the current user/user-display
-fields and HTTP-401 auth behavior; never expose tokens, memberships or hidden
-channel state. This is UI metadata, not an invented Slack `emoji.list` method.
-Frontend parsing/tests must be updated with the additive field; generated wire
-schemas/types remain deferred.
+The authenticated `/ui/bootstrap` response includes `emoji_names: list[str]`,
+reading public names from this world's emoji registry in stable sorted order.
+The current user/user-display fields and HTTP-401 auth behavior are preserved;
+no tokens, memberships or hidden channel state are exposed. This is UI metadata,
+not an invented Slack `emoji.list` method. The frontend validates the additive
+field and uses it as the picker authority; generated wire schemas/types remain
+deferred.
 
 ## Out of scope
 
@@ -370,8 +370,8 @@ schemas/types remain deferred.
 - Edits, deletes, scheduled/ephemeral messages, bot impersonation, thread
   broadcasts, message subtypes and realtime events/RTM/socket mode.
 - `oldest`, `latest`, time-window/inclusive pagination, full Slack metadata,
-  custom emoji management. Reaction removal is still unimplemented, but its bounded
-  next-increment contract is approved above.
+  custom emoji management. Only the bounded message/reply reaction removal above
+  is supported; file/file-comment targets remain unsupported.
 - All unlisted methods and error codes: do not fake enterprise/scope failures.
 - RL reset/step/reward remain later implementation work.
 
@@ -379,11 +379,14 @@ schemas/types remain deferred.
 
 **Fidelity test:** `slack_sdk`, pinned as `slack-sdk==3.45.0`,
 pointed at the clone using only `WebClient(token=..., base_url=... + "/api/")`
-must work unchanged for these six methods: normal SDK calls, pagination, thread
+must work unchanged for the original six methods and bounded removal extension:
+normal SDK calls, pagination, thread
 ordering, and `SlackApiError` on `ok: false`. A real-port integration test
 verifies `auth.test` success and failure, plus the SDK's history and channel
 paging iterators, a threaded post, a reaction, thread paging at limit two, and
 20 simultaneous posts to one channel with consecutive frozen-clock timestamps.
+Removal additionally verifies parent/reply SDK calls, ownership-preserving SQL
+state and concurrent same-row removal.
 
 ## Sources
 
@@ -395,6 +398,7 @@ paging iterators, a threaded post, a reaction, thread paging at limit two, and
 - [conversations.replies](https://docs.slack.dev/reference/methods/conversations.replies/)
 - [chat.postMessage](https://docs.slack.dev/reference/methods/chat.postMessage/)
 - [reactions.add](https://docs.slack.dev/reference/methods/reactions.add/)
+- [reactions.remove](https://docs.slack.dev/reference/methods/reactions.remove/)
 - [Conversation object](https://docs.slack.dev/reference/objects/conversation-object/)
 - [Message example](https://docs.slack.dev/reference/events/message/)
 - [Pinned SDK release](https://pypi.org/project/slack-sdk/3.45.0/)

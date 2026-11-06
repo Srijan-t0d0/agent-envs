@@ -6,7 +6,7 @@ import re
 from typing import Any
 
 from psycopg.errors import UniqueViolation
-from sqlalchemy import func
+from sqlalchemy import delete, func
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -311,6 +311,41 @@ async def conversations_replies(
             else ""
         },
     }
+
+
+async def reactions_remove(
+    session: AsyncSession, user: User, args: dict[str, Any]
+) -> dict[str, Any]:
+    if "file" in args or "file_comment" in args:
+        raise ApiError("invalid_arguments")
+    if any(
+        args.get(key) is None or args.get(key) == "" for key in ("channel", "timestamp")
+    ):
+        raise ApiError("no_item_specified")
+    channel = await require_channel(session, user, args, "no_permission")
+    timestamp = timestamp_value(args["timestamp"], "bad_timestamp")
+    if await session.get(Message, (channel.id, timestamp)) is None:
+        raise ApiError("message_not_found")
+    name = require(args, "name")
+    if not isinstance(name, str):
+        raise ApiError("invalid_name")
+    validate_text(name, "invalid_name")
+    if await session.get(Emoji, name) is None:
+        raise ApiError("invalid_name")
+    result = await session.execute(  # ty: ignore[deprecated]
+        delete(Reaction)
+        .where(
+            col(Reaction.channel_id) == channel.id,
+            col(Reaction.message_ts) == timestamp,
+            col(Reaction.name) == name,
+            col(Reaction.user_id) == user.id,
+        )
+        .returning(col(Reaction.id))
+    )
+    if result.scalar_one_or_none() is None:
+        raise ApiError("no_reaction")
+    await session.commit()
+    return {}
 
 
 async def reactions_add(

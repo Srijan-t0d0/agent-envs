@@ -6,12 +6,20 @@ import {
   type KeyboardEvent,
 } from "react";
 import { loadHistory, type Channel, type Message, type User } from "./api";
+import {
+  ReactionChips,
+  ReactionPicker,
+  type ReactionControls,
+} from "./Reactions";
 import { Icon, Unavailable } from "./icons";
 import { ThreadView } from "./ThreadView";
 
 type Props = {
   channel: Channel;
   users: User[];
+  reactionControls(message: Message): ReactionControls;
+  reactionReadEpoch(): number;
+  onReactionRead(messages: Message[], epoch: number): void;
   composer: {
     draft: string;
     pending: boolean;
@@ -45,6 +53,9 @@ function microseconds(ts: string): bigint {
 export function ChannelView({
   channel,
   users,
+  reactionControls,
+  reactionReadEpoch,
+  onReactionRead,
   composer,
   onDraft,
   onSend,
@@ -54,6 +65,8 @@ export function ChannelView({
   onThreadDraft,
   onThreadSend,
 }: Props) {
+  const reactionRead = useRef({ reactionReadEpoch, onReactionRead });
+  reactionRead.current = { reactionReadEpoch, onReactionRead };
   const [thread, setThread] = useState<string>();
   const threadOpener = useRef<HTMLElement>(null);
   function openThread(ts: string, opener: HTMLElement) {
@@ -87,10 +100,12 @@ export function ChannelView({
     seenCursors.current = new Set();
     setHistory(undefined);
     setError("");
+    const reactionEpoch = reactionRead.current.reactionReadEpoch();
     loadHistory(channel.id, "", abort.signal)
       .then((result) => {
         if (active) {
           if (result.nextCursor) seenCursors.current.add(result.nextCursor);
+          reactionRead.current.onReactionRead(result.messages, reactionEpoch);
           setHistory(result);
         }
       })
@@ -111,6 +126,7 @@ export function ChannelView({
     const signal = controller.current?.signal;
     const seen = new Set(seenCursors.current);
     const existing = new Set(history.messages.map((message) => message.ts));
+    const reactionEpoch = reactionRead.current.reactionReadEpoch();
     let cursor = history.nextCursor;
     loadingOlder.current = true;
     setOlderLoading(true);
@@ -129,6 +145,7 @@ export function ChannelView({
         !result.messages.some((message) => !existing.has(message.ts))
       );
       seenCursors.current = seen;
+      reactionRead.current.onReactionRead(result.messages, reactionEpoch);
       const container = timeline.current;
       const visible =
         container &&
@@ -178,7 +195,11 @@ export function ChannelView({
   for (const [ts, message] of byTimestamp) {
     const parent = threadParent(ts);
     if (parent && (parent.reply_count ?? 0) >= (message.reply_count ?? 0))
-      byTimestamp.set(ts, parent);
+      byTimestamp.set(ts, {
+        ...message,
+        reply_count: parent.reply_count,
+        thread_ts: parent.thread_ts,
+      });
   }
   const messages = [...byTimestamp.values()].sort((a, b) =>
     microseconds(a.ts) < microseconds(b.ts)
@@ -399,6 +420,7 @@ export function ChannelView({
                           </time>
                         )}
                         <p className="message-text">{message.text}</p>
+                        <ReactionChips {...reactionControls(message)} />
                         {message.reply_count ? (
                           <button
                             className="reply-count"
@@ -415,9 +437,7 @@ export function ChannelView({
                           role="group"
                           aria-label="Message actions"
                         >
-                          <Unavailable name="Add reaction">
-                            <Icon name="emoji" />
-                          </Unavailable>
+                          <ReactionPicker {...reactionControls(message)} />
                           <button
                             className="thread-action"
                             aria-label="Reply in thread"
@@ -554,6 +574,9 @@ export function ChannelView({
             channel={channel.id}
             root={thread}
             users={users}
+            reactionControls={reactionControls}
+            reactionReadEpoch={reactionReadEpoch}
+            onReactionRead={onReactionRead}
             writable={writable}
             composer={threadComposer(thread)}
             onDraft={(text) => onThreadDraft(thread, text)}

@@ -1,6 +1,6 @@
 import { test, expect } from "./world";
 
-test("message actions are revealed on hover and keyboard focus, with only threads enabled", async ({
+test("message actions are revealed on hover and keyboard focus, with threads and reactions enabled", async ({
   page,
 }) => {
   await page.goto("/");
@@ -15,16 +15,14 @@ test("message actions are revealed on hover and keyboard focus, with only thread
   await expect(actions).toBeHidden();
   await row.hover();
   await expect(actions).toBeVisible();
-  for (const name of [
-    "Add reaction",
-    "Forward message",
-    "Add to-do",
-    "More message actions",
-  ]) {
+  for (const name of ["Forward message", "Add to-do", "More message actions"]) {
     await expect(
       actions.getByRole("button", { name: `${name} (not available)` }),
     ).toBeDisabled();
   }
+  await expect(
+    actions.getByRole("button", { name: "Add reaction" }),
+  ).toBeEnabled();
   await expect(
     actions.getByRole("button", { name: "Reply in thread" }),
   ).toBeEnabled();

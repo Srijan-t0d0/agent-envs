@@ -4,10 +4,11 @@ Chatter recreates a bounded Slack workflow over a deterministic Postgres world. 
 
 ## Evidence layout
 
+- [`f4/report.md`](f4/report.md): source-exercised parent/reply reactions, bounded removal, integrated workflow acceptance, 40 browser tests and 565 backend tests.
 - [`f3/report.md`](f3/report.md): durable source-exercised thread conversations, same-world SQL/SDK checks, desktop/narrow captures and 31 passing browser tests.
 - [`f2/report.md`](f2/report.md): source-exercised older-history scrolling, underfill/error repairs, same-world DOM/SQL/SDK checks and 21 passing browser tests.
 - [`f1/report.md`](f1/report.md): accepted hover/keyboard message actions, narrow-layout repair, reviewed local screenshots and 14 passing browser tests. The historical baseline below remains unchanged.
-- [`implementation-plan.md`](implementation-plan.md): approved next increment, ordered acceptance gates, mandatory agent principles, model assignments and focused-commit policy. Preparation, F1, F2 and F3 are accepted; remaining feature status is tracked there.
+- [`implementation-plan.md`](implementation-plan.md): approved next increment, ordered acceptance gates, mandatory agent principles, model assignments and focused-commit policy. Preparation and F1–F4 are accepted; integrated closeout status is tracked there.
 - [`comparison/report.md`](comparison/report.md): implementation results, measured visual matches/gaps, 12 browser tests, 550 backend tests and exact final verification commands.
 - [`comparison/states/`](comparison/states/): reviewed local screenshots and measurements for all five workflow states, plus a narrow supplemental check.
 - [`../../apps/chatter-web/README.md`](../../apps/chatter-web/README.md): frontend install/start/stop/reset instructions and bootstrap contract.
@@ -30,7 +31,7 @@ Use five reference states: `general`, `engineering`, `draft`, `sent` and `reload
 
 Capture the relevant structure and measurements, implement real React components, connect them to the existing API and iterate on visual differences. Do not substitute an unrelated chat product, render source screenshots as the interface or assume a downloaded production bundle is compatible with Chatter.
 
-Use `conversations.list`, `conversations.history` and `chat.postMessage` for the first workflow. Postgres remains authoritative. Browser-only state is not a substitute for persisted messages. Older history loads on upward scroll through the existing history cursor. Thread conversations now use the existing replies/posting methods. Reaction controls remain an approved next UI extension, not current functionality; see the implementation plan. Search, DMs, files and settings remain outside this increment.
+Use `conversations.list`, `conversations.history` and `chat.postMessage` for the first workflow. Postgres remains authoritative. Browser-only state is not a substitute for persisted messages. Older history loads on upward scroll through the existing history cursor. Thread conversations now use the existing replies/posting methods. Parent/reply reaction controls use the existing addition and verified bounded removal methods; see the implementation plan. Search, DMs, files and settings remain outside this increment.
 
 ## Independent verification
 

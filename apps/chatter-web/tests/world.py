@@ -11,10 +11,10 @@ from typing import Any
 from sqlalchemy import create_engine, inspect, select, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.pool import NullPool
-from sqlmodel import Session, SQLModel
+from sqlmodel import Session, SQLModel, col
 
 from chatter.dev import configured_port
-from chatter.models import Channel, Member, Message
+from chatter.models import Channel, Emoji, Member, Message, Reaction
 from chatter.world import drop_world, fresh_world
 
 SECRET = "Secret project pineapple must not leak"
@@ -175,6 +175,47 @@ def main() -> None:
         add_history(url, int(sys.argv[2]) if len(sys.argv) > 2 else 105)
     elif command == "replies":
         add_replies(url, int(sys.argv[2]), int(sys.argv[3]))
+    elif command == "add-emoji":
+        engine = create_engine(url, poolclass=NullPool)
+        try:
+            with Session(engine) as session:
+                session.add(Emoji(name=sys.argv[2]))
+                session.commit()
+        finally:
+            engine.dispose()
+    elif command == "reaction-rows":
+        engine = create_engine(url, poolclass=NullPool)
+        try:
+            with Session(engine) as session:
+                print(
+                    json.dumps(
+                        [
+                            row.model_dump()
+                            for row in session.scalars(
+                                select(Reaction).order_by(col(Reaction.id))
+                            ).all()
+                        ]
+                    )
+                )
+        finally:
+            engine.dispose()
+    elif command == "sdk-add-reaction":
+        from slack_sdk import WebClient
+
+        client = WebClient(
+            token="xoxp-ben",
+            base_url=f"http://127.0.0.1:{configured_port('backend_port')}/api/",
+            retry_handlers=[],
+        )
+        print(
+            json.dumps(
+                {
+                    "ok": client.reactions_add(
+                        channel="C0000GEN", timestamp=sys.argv[2], name=sys.argv[3]
+                    )["ok"]
+                }
+            )
+        )
     elif command == "sdk-replies":
         from slack_sdk import WebClient
 

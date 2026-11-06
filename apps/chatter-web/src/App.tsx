@@ -1,13 +1,17 @@
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import {
+  ApiRejection,
   loadWorkspace,
   loadReplies,
+  mutateReaction,
   postMessage,
   type Channel,
   type Message,
+  type Reaction,
   type Workspace,
 } from "./api";
 import { ChannelView } from "./ChannelView";
+import type { ReactionControls } from "./Reactions";
 import { Icon, Unavailable } from "./icons";
 
 function selectedFromUrl(): string | null {
@@ -33,6 +37,156 @@ export function App() {
   const [selected, setSelected] = useState(selectedFromUrl);
   const [composers, setComposers] = useState<Record<string, ComposeState>>({});
   const pending = useRef(new Set<string>());
+  const [reactionState, setReactionState] = useState<
+    Record<
+      string,
+      {
+        reactions?: Reaction[];
+        pending?: boolean;
+        error?: string;
+        recover?: boolean;
+      }
+    >
+  >({});
+  const reactionLocks = useRef(new Set<string>());
+  const reactionEpoch = useRef(0);
+  const reactionVersions = useRef<Record<string, number>>({});
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+  const reactionKey = (channel: string, ts: string) =>
+    JSON.stringify([channel, ts]);
+  function patchReaction(
+    key: string,
+    patch: Partial<(typeof reactionState)[string]>,
+  ) {
+    if (alive.current)
+      setReactionState((previous) => ({
+        ...previous,
+        [key]: { ...previous[key], ...patch },
+      }));
+  }
+  function observeReactions(
+    channel: string,
+    messages: Message[],
+    started: number,
+  ) {
+    setReactionState((previous) => {
+      const next = { ...previous };
+      for (const message of messages) {
+        const key = reactionKey(channel, message.ts);
+        const state = previous[key];
+        if (
+          state &&
+          !state.pending &&
+          !state.recover &&
+          (reactionVersions.current[key] ?? 0) <= started
+        )
+          next[key] = { ...state, reactions: message.reactions ?? [] };
+      }
+      return next;
+    });
+  }
+  async function refreshReaction(channel: string, ts: string) {
+    let cursor = "";
+    const seen = new Set<string>();
+    do {
+      const page = await loadReplies(channel, ts, cursor);
+      const target = page.messages.find((row) => row.ts === ts);
+      if (target) {
+        reactionVersions.current[reactionKey(channel, ts)] =
+          ++reactionEpoch.current;
+        patchReaction(reactionKey(channel, ts), {
+          reactions: target.reactions ?? [],
+          pending: false,
+          error: "",
+          recover: false,
+        });
+        return;
+      }
+      cursor = page.nextCursor;
+      if (cursor && seen.has(cursor))
+        throw new Error("The server repeated a thread page.");
+      seen.add(cursor);
+    } while (cursor);
+    throw new Error("Message not found in thread.");
+  }
+  async function recoverReaction(channel: string, ts: string) {
+    const key = reactionKey(channel, ts);
+    if (reactionLocks.current.has(key)) return;
+    reactionLocks.current.add(key);
+    patchReaction(key, { pending: true });
+    try {
+      await refreshReaction(channel, ts);
+    } catch {
+      patchReaction(key, {
+        pending: false,
+        recover: true,
+        error:
+          "Could not refresh reaction. Reload or refresh before changing it.",
+      });
+    } finally {
+      reactionLocks.current.delete(key);
+    }
+  }
+  async function toggleReaction(
+    channel: string,
+    ts: string,
+    name: string,
+    owned: boolean,
+  ) {
+    const key = reactionKey(channel, ts);
+    if (reactionLocks.current.has(key) || reactionState[key]?.recover) return;
+    reactionLocks.current.add(key);
+    reactionVersions.current[key] = ++reactionEpoch.current;
+    patchReaction(key, { pending: true, error: "" });
+    let confirmed = false;
+    try {
+      await mutateReaction(channel, ts, name, owned);
+      confirmed = true;
+      await refreshReaction(channel, ts);
+    } catch (reason) {
+      reactionVersions.current[key] = ++reactionEpoch.current;
+      if (!confirmed && reason instanceof ApiRejection)
+        patchReaction(key, {
+          pending: false,
+          error: `Reaction rejected: ${reason.message}.`,
+          recover: false,
+        });
+      else
+        patchReaction(key, {
+          pending: false,
+          recover: true,
+          error: confirmed
+            ? "Reaction saved, but refresh failed. Refresh or reload to see it."
+            : "Reaction outcome unknown. Refresh or reload before trying again; it may have been saved.",
+        });
+    } finally {
+      reactionLocks.current.delete(key);
+    }
+  }
+  function reactionControls(
+    channel: Channel,
+    message: Message,
+  ): ReactionControls {
+    const state = reactionState[reactionKey(channel.id, message.ts)];
+    return {
+      reactions: state?.reactions ?? message.reactions ?? [],
+      names: workspace?.emojiNames ?? [],
+      userId: workspace?.userId ?? "",
+      disabled: !channel.is_member || channel.is_archived,
+      pending: Boolean(state?.pending),
+      error: state?.error,
+      recover: state?.recover,
+      onToggle: (name, owned) =>
+        void toggleReaction(channel.id, message.ts, name, owned),
+      onRefresh: () => void recoverReaction(channel.id, message.ts),
+    };
+  }
   const [threadParents, setThreadParents] = useState<Record<string, Message>>(
     {},
   );
@@ -306,6 +460,11 @@ export function App() {
             key={channel.id}
             channel={channel}
             users={workspace.users}
+            reactionControls={(message) => reactionControls(channel, message)}
+            reactionReadEpoch={() => reactionEpoch.current}
+            onReactionRead={(messages, epoch) =>
+              observeReactions(channel.id, messages, epoch)
+            }
             composer={composer}
             onDraft={(draft) => updateComposer(channel.id, { draft })}
             onSend={() => void send(channel.id)}

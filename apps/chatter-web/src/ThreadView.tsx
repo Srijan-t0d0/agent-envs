@@ -1,6 +1,11 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { loadReplies, type Message, type User } from "./api";
 import { Icon, Unavailable } from "./icons";
+import {
+  ReactionChips,
+  ReactionPicker,
+  type ReactionControls,
+} from "./Reactions";
 
 type Composer = {
   draft: string;
@@ -12,6 +17,9 @@ type Props = {
   channel: string;
   root: string;
   users: User[];
+  reactionControls(message: Message): ReactionControls;
+  reactionReadEpoch(): number;
+  onReactionRead(messages: Message[], epoch: number): void;
   writable: boolean;
   composer: Composer;
   onDraft(text: string): void;
@@ -24,6 +32,9 @@ export function ThreadView({
   channel,
   root,
   users,
+  reactionControls,
+  reactionReadEpoch,
+  onReactionRead,
   writable,
   composer,
   onDraft,
@@ -37,6 +48,8 @@ export function ThreadView({
   const editor = useRef<HTMLTextAreaElement>(null);
   const parentCallback = useRef(onParent);
   parentCallback.current = onParent;
+  const reactionRead = useRef({ reactionReadEpoch, onReactionRead });
+  reactionRead.current = { reactionReadEpoch, onReactionRead };
   useEffect(() => {
     editor.current?.focus();
   }, []);
@@ -44,6 +57,7 @@ export function ThreadView({
     const abort = new AbortController();
     let active = true;
     setError("");
+    const reactionEpoch = reactionRead.current.reactionReadEpoch();
     async function read() {
       const seen = new Set<string>();
       const rows = new Map<string, Message>();
@@ -68,6 +82,7 @@ export function ThreadView({
             : 0,
       );
       if (active) {
+        reactionRead.current.onReactionRead(result, reactionEpoch);
         setMessages(result);
         parentCallback.current(parent);
       }
@@ -142,7 +157,11 @@ export function ThreadView({
                   {displayed.length === 2 ? "reply" : "replies"}
                 </div>
               ) : null}
-              <article className="thread-message" data-thread-ts={message.ts}>
+              <article
+                className="thread-message"
+                data-thread-ts={message.ts}
+                tabIndex={0}
+              >
                 <div className="thread-avatar" aria-hidden="true">
                   {name
                     .split(" ")
@@ -161,6 +180,14 @@ export function ThreadView({
                     )}
                   </time>
                   <p>{message.text}</p>
+                  <ReactionChips {...reactionControls(message)} />
+                </div>
+                <div
+                  className="message-actions thread-message-actions"
+                  role="group"
+                  aria-label="Message actions"
+                >
+                  <ReactionPicker {...reactionControls(message)} />
                 </div>
               </article>
             </div>

@@ -39,6 +39,7 @@ def test_bootstrap_public_users(ui_client: TestClient) -> None:
     body["users"].sort(key=lambda user: user["id"])
     assert body == {
         "current_user_id": "U0000BEN",
+        "emoji_names": sorted(seed.EMOJI),
         "users": [
             {
                 "id": uid,
@@ -96,7 +97,7 @@ def test_bootstrap_reads_live_world(ui_client: TestClient, world_url: str) -> No
 
 
 def test_existing_api_behavior(ui_client: TestClient, world_url: str) -> None:
-    assert len(METHODS) == 6
+    assert len(METHODS) == 7
     with TestClient(create_app(world_url)) as original:
         for method in METHODS:
             for headers in (

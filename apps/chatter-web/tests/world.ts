@@ -24,9 +24,25 @@ type World = {
   addHistory(count?: number): Promise<void>;
   sdkHistory(): Promise<string[][]>;
   addReplies(parent: number, count: number): Promise<void>;
-  sdkReplies(
-    parent: string,
-  ): Promise<{ ts: string; thread_ts: string; reply_count?: number }[][]>;
+  addEmoji(name: string): Promise<void>;
+  reactionRows(): Promise<
+    {
+      id: number;
+      channel_id: string;
+      message_ts: number;
+      name: string;
+      user_id: string;
+    }[]
+  >;
+  sdkAddReaction(ts: string, name: string): Promise<void>;
+  sdkReplies(parent: string): Promise<
+    {
+      ts: string;
+      thread_ts: string;
+      reply_count?: number;
+      reactions?: { name: string; users: string[]; count: number }[];
+    }[][]
+  >;
   stop(): Promise<void>;
   exists(): Promise<boolean>;
 };
@@ -156,11 +172,19 @@ async function startWorld(): Promise<World> {
       addReplies: async (parent, count) => {
         await command("replies", url, parent, count);
       },
+      addEmoji: async (name) => {
+        await command("add-emoji", url, name);
+      },
+      reactionRows: async () => JSON.parse(await command("reaction-rows", url)),
+      sdkAddReaction: async (ts, name) => {
+        await command("sdk-add-reaction", url, ts, name);
+      },
       sdkReplies: async (parent) =>
         JSON.parse(await command("sdk-replies", url, parent)) as {
           ts: string;
           thread_ts: string;
           reply_count?: number;
+          reactions?: { name: string; users: string[]; count: number }[];
         }[][],
       exists: async () => JSON.parse(await command("exists", url)) as boolean,
       stop,

@@ -13,9 +13,11 @@ import uvicorn
 from fastapi.testclient import TestClient
 from slack_sdk import WebClient
 from slack_sdk.errors import SlackApiError
+from sqlmodel import Session, col, create_engine, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from chatter.api import METHODS, create_app, require
+from chatter.models import Reaction
 from chatter.wire import ApiError
 from chatter.world import User
 
@@ -309,6 +311,64 @@ def base_url(world_url: str) -> Iterator[str]:
         thread.join(5)
         sock.close()
         assert not thread.is_alive()
+
+
+def test_sdk_remove_reactions_and_concurrency(base_url: str, world_url: str) -> None:
+    client = WebClient(token="xoxp-ana", base_url=base_url, retry_handlers=[])
+    channel = "C0000GEN"
+    parent = "1793444400.000200"
+    reply = "1793444460.000300"
+    engine = create_engine(world_url)
+    with Session(engine) as session:
+        before = [
+            r.model_dump()
+            for r in session.exec(select(Reaction).order_by(col(Reaction.id))).all()
+        ]
+    for timestamp in (parent, reply):
+        assert client.reactions_add(channel=channel, timestamp=timestamp, name="eyes")[
+            "ok"
+        ]
+        messages = client.conversations_replies(channel=channel, ts=parent)["messages"]
+        assert any(
+            r["name"] == "eyes" and "U0000ANA" in r["users"]
+            for m in messages
+            if m["ts"] == timestamp
+            for r in m.get("reactions", [])
+        )
+        assert client.reactions_remove(
+            channel=channel, timestamp=timestamp, name="eyes"
+        )["ok"]
+        messages = client.conversations_replies(channel=channel, ts=parent)["messages"]
+        assert all(
+            "U0000ANA" not in r["users"]
+            for m in messages
+            if m["ts"] == timestamp
+            for r in m.get("reactions", [])
+            if r["name"] == "eyes"
+        )
+    with Session(engine) as session:
+        assert [
+            r.model_dump()
+            for r in session.exec(select(Reaction).order_by(col(Reaction.id))).all()
+        ] == before
+    engine.dispose()
+    assert client.reactions_add(channel=channel, timestamp=reply, name="eyes")["ok"]
+    barrier = threading.Barrier(2)
+
+    def remove() -> str:
+        worker = WebClient(token="xoxp-ana", base_url=base_url, retry_handlers=[])
+        barrier.wait(timeout=10)
+        try:
+            worker.reactions_remove(channel=channel, timestamp=reply, name="eyes")
+            return "ok"
+        except SlackApiError as exc:
+            return str(exc.response["error"])
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        assert sorted(executor.map(lambda _: remove(), range(2))) == [
+            "no_reaction",
+            "ok",
+        ]
 
 
 def test_slack_sdk(base_url: str) -> None:

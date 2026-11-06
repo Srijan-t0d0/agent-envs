@@ -5,7 +5,7 @@ from pydantic import BaseModel
 from sqlmodel import select
 
 from chatter.api import create_app
-from chatter.models import Token, User
+from chatter.models import Emoji, Token, User
 
 
 class PublicUser(BaseModel):
@@ -19,6 +19,7 @@ class PublicUser(BaseModel):
 class Bootstrap(BaseModel):
     current_user_id: str
     users: list[PublicUser]
+    emoji_names: list[str]
 
 
 def create_ui_app(url: str) -> FastAPI:
@@ -42,6 +43,9 @@ def create_ui_app(url: str) -> FastAPI:
             users = (await session.exec(select(User))).all()
             return Bootstrap(
                 current_user_id=user.id,
+                emoji_names=list(
+                    (await session.exec(select(Emoji.name).order_by(Emoji.name))).all()
+                ),
                 users=[
                     PublicUser.model_validate(item, from_attributes=True)
                     for item in users

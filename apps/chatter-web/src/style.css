@@ -452,6 +452,7 @@ button {
   padding: 8px 16px 24px;
 }
 .thread-message {
+  position: relative;
   display: flex;
   gap: 8px;
   padding: 5px 0;
@@ -504,6 +505,94 @@ button {
   padding: 2px 10px;
 }
 .thread-action {
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+}
+.message-row:has(.message-actions button[aria-expanded="true"])
+  .message-actions,
+.thread-message:has(.message-actions button[aria-expanded="true"])
+  .message-actions,
+.thread-message:hover .thread-message-actions,
+.thread-message:focus-within .thread-message-actions {
+  display: flex;
+}
+.reaction-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+.reaction-chip {
+  border: 1px solid #555;
+  border-radius: 14px;
+  background: #292b30;
+  color: #ddd;
+  min-height: 24px;
+  padding: 1px 7px;
+  cursor: pointer;
+}
+.reaction-chip[aria-pressed="true"] {
+  background: #126b92;
+  border-color: #1d9bd1;
+  color: white;
+}
+.reaction-status,
+.reaction-error {
+  font-size: 12px;
+  color: #c8c8c8;
+}
+.reaction-error button {
+  color: #36c5f0;
+  text-decoration: underline;
+}
+.reaction-picker {
+  position: fixed;
+  z-index: 100;
+  width: min(361px, calc(100vw - 16px));
+  height: min(468px, calc(100vh - 16px));
+  padding: 14px;
+  background: #1a1d21;
+  border: 1px solid #555;
+  border-radius: 8px;
+  box-shadow: 0 6px 24px #0009;
+  display: flex;
+  flex-direction: column;
+}
+.reaction-picker label {
+  font-size: 12px;
+  margin-bottom: 5px;
+}
+.reaction-picker input {
+  background: #222529;
+  border: 1px solid #777;
+  border-radius: 5px;
+  color: white;
+  padding: 8px;
+  width: 100%;
+}
+.reaction-picker p {
+  font-size: 13px;
+  margin: 12px 0 6px;
+}
+.reaction-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(40px, 1fr));
+  gap: 3px;
+  overflow: auto;
+}
+.reaction-picker-grid button {
+  min-height: 38px;
+  overflow-wrap: anywhere;
+  font-size: 20px;
+  border-radius: 5px;
+}
+.reaction-picker-grid button:hover,
+.reaction-picker-grid button:focus-visible {
+  background: #ffffff25;
+}
+.message-actions > button {
   width: 32px;
   height: 32px;
   display: grid;

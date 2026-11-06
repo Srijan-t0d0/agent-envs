@@ -17,6 +17,7 @@ from chatter.conversations import (
     conversations_list,
     conversations_replies,
     reactions_add,
+    reactions_remove,
 )
 from chatter.models import Token, User
 from chatter.wire import ApiError
@@ -53,6 +54,7 @@ METHODS: dict[str, Handler] = {
     "chat.postMessage": chat_post_message,
     "conversations.replies": conversations_replies,
     "reactions.add": reactions_add,
+    "reactions.remove": reactions_remove,
 }
 
 

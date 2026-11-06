@@ -6,12 +6,14 @@ export type Channel = {
   is_member: boolean;
   num_members: number;
 };
+export type Reaction = { name: string; users: string[]; count: number };
 export type Message = {
   user: string;
   text: string;
   ts: string;
   thread_ts?: string;
   reply_count?: number;
+  reactions?: Reaction[];
 };
 export type User = {
   id: string;
@@ -24,6 +26,7 @@ export type Workspace = {
   userId: string;
   users: User[];
   channels: Channel[];
+  emojiNames: string[];
 };
 type ObjectValue = Record<string, unknown>;
 
@@ -48,6 +51,8 @@ function boolean(value: unknown): boolean {
     throw new Error("The server returned an invalid response.");
   return value;
 }
+export class ApiRejection extends Error {}
+
 async function request(
   path: string,
   options?: RequestInit,
@@ -59,7 +64,7 @@ async function request(
     );
   const body = object(await response.json());
   if (body.ok === false)
-    throw new Error(
+    throw new ApiRejection(
       string(body.error).trim() || "The server returned an error.",
     );
   if (path.startsWith("/api/") && body.ok !== true)
@@ -82,7 +87,29 @@ function message(value: unknown): Message {
       row.reply_count < 0)
   )
     throw new Error("Invalid reply count.");
+  const reactions =
+    row.reactions === undefined
+      ? []
+      : array(row.reactions).map((value) => {
+          const reaction = object(value);
+          const name = string(reaction.name);
+          const users = array(reaction.users).map(string);
+          if (
+            !name ||
+            new Set(users).size !== users.length ||
+            reaction.count !== users.length ||
+            !users.length
+          )
+            throw new Error("Invalid reaction.");
+          return { name, users, count: users.length };
+        });
+  if (
+    new Set(reactions.map((reaction) => reaction.name)).size !==
+    reactions.length
+  )
+    throw new Error("Invalid reaction groups.");
   return {
+    reactions,
     user: string(row.user),
     text: string(row.text),
     ts,
@@ -145,6 +172,7 @@ export async function loadWorkspace(signal: AbortSignal): Promise<Workspace> {
   return {
     team: string(identity.team),
     userId,
+    emojiNames: array(bootstrap.emoji_names).map(string),
     channels: listed,
     users: array(bootstrap.users).map((value) => {
       const user = object(value);
@@ -185,6 +213,18 @@ export async function loadReplies(
     messages: array(body.messages).map(message),
     nextCursor: string(object(body.response_metadata).next_cursor),
   };
+}
+export async function mutateReaction(
+  channel: string,
+  timestamp: string,
+  name: string,
+  remove: boolean,
+): Promise<void> {
+  await request(`/api/reactions.${remove ? "remove" : "add"}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ channel, timestamp, name }),
+  });
 }
 export async function postMessage(
   channel: string,
