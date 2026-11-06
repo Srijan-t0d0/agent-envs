@@ -12,13 +12,13 @@ starting the next; retain the existing Vite/React/TypeScript/plain-CSS stack.
 | --- | --- | --- |
 | P0: baseline and preparation | Complete | Frozen baseline, approved scope, acceptance cases, agent rules and separate baseline/preparation commits |
 | F1: shell and message presentation | Complete — [report](f1/report.md) | 14 browser tests; Standards, Spec and independent visual gates passed |
-| F2: older history | Not started | Cursor/scroll/race tests and independent SQL/SDK checks |
-| F3: threads | Not started | SDK contract checks, durable replies, isolation and visual review |
-| F4: reactions | Not started | Verified removal extension, add/remove UI and visual review |
+| F2: older history | Complete — [report](f2/report.md) | Real Slack up-scroll exercised; 21 browser tests and independent Standards/Spec passed; same-world SQL/SDK and underfill/error regressions |
+| F3: threads | Real Slack workflow exercised; implementation waits for F2 | SDK contract checks, durable replies, isolation and visual review |
+| F4: reactions | Real Slack add/remove exercised; implementation waits for F3 | Verified removal extension, add/remove UI and visual review |
 | F5: integrated acceptance | Not started | Full regression suite, combined workflows, updated evidence and focused commits |
 
-The current implementation supports channel navigation, the latest history page
-and plain-text posting. The backend already supports reading/posting thread
+The current implementation supports channel navigation, automatic older-history
+scrolling and plain-text posting. The backend already supports reading/posting thread
 replies and adding reactions; the UI does not yet expose them. Reaction removal
 is an approved **future** extension, not a current endpoint. See
 [PRODUCT.md](../../apps/chatter-web/PRODUCT.md) for product scope and
@@ -51,9 +51,12 @@ for backend extension constraints.
   visually reviewed in this step.
 - Hover actions, older-history, thread and reaction states need new reference
   evidence. The existing mobile screenshot is local-only, not a matched narrow
-  source reference. Capture the missing source states or report the affected
-  visual gates as blocked; access/write approval is not assumed. Earlier
-  screenshots do not establish their fidelity. Build hashes
+  source reference. Agents must perform the actual feature workflow in the
+  approved synthetic Slack workspace before implementing the corresponding
+  change. Sparse data requires bounded authorized synthetic fixtures, not a
+  waiver. Reload and verify outcomes. If access or fixture authorization is
+  missing, hold implementation; docs/clone tests are not a source substitute.
+  Earlier screenshots do not establish the missing state's fidelity. Build hashes
   and package fingerprints are recorded in the fresh frontend logs; hashes
   alone do not establish which application state a screenshot depicts.
 
@@ -129,10 +132,11 @@ below and reports its allowed files and verification plan before editing.
 - [Improve codebase architecture](https://github.com/mattpocock/skills/blob/4ae2317ddb22b046e26455e4f9c9b3aaaf62212d/skills/engineering/improve-codebase-architecture/SKILL.md):
   apply its locality/depth principles; the full audit is a separate task.
 - [Code review](https://github.com/mattpocock/skills/blob/4ae2317ddb22b046e26455e4f9c9b3aaaf62212d/skills/engineering/code-review/SKILL.md):
-  independent **Standards** and **Spec** reviewers, with fresh contexts and a
-  validated comparison point. Keep the two verdicts separate; smells are
-  judgment calls, not automatic violations. Use this plan and PRODUCT/SPEC as
-  the spec source; no issue-tracker setup is needed for this bounded task.
+  preserve independent review against a validated comparison point and report
+  **Standards** and **Spec** separately. Following the user's feedback about F1's
+  overhead, one fresh-context reviewer covers both axes for bounded features;
+  this deliberately adapts the skill's two-agent orchestration, not its criteria.
+  Smells are judgment calls. PRODUCT/SPEC and this plan are the spec source.
 
 These are pinned principle sources, not permission to add their example
 libraries. Project requirements, current source and measured evidence win over
@@ -168,11 +172,20 @@ default (`gpt-6.1-terra`); baseline acceptance uses `gpt-6.1-sol` independently.
 - Each handoff states: feature ID, parent commit, allowed files, current contract,
   evidence paths, commands/exit codes, blockers and residual risks. Reviewers
   derive expectations from the spec/reference, not just implementation tests.
-- Before each feature commit, require separate fresh-context Standards and Spec
-  verdicts plus applicable SDK/DB/browser/visual gates. Each reviewer decides its
-  own criteria, not whether a concurrently running review has finished. The
-  coordinator combines all verdicts afterward; a visual pass cannot override a
-  functional or permission failure.
+- Assign complete user capabilities, not individual controls: reading/navigation,
+  thread conversations, and reactions end to end. One implementer may own the
+  necessary frontend/backend/tests together; commit boundaries can be smaller
+  when each part is independently complete and verified.
+- Default to one implementer and one independent fresh-context reviewer per
+  bounded capability. The reviewer reports Standards and Spec separately and checks
+  applicable SDK/SQL/browser evidence; add a specialist only for a concrete risk.
+  Run the full executable checks once after implementation, then only targeted
+  repairs/rechecks unless production code changes invalidate the broader result.
+  Reuse evidence and the curated principles; avoid repeated full-guide downloads
+  and recaptures. Efficiency must not waive the real-Slack exercise prerequisite.
+  Perform and capture the workflow once, then reuse that vetted evidence across
+  implementation and review; never invent a source behavior or claim clone SDK
+  tests are live-Slack exercises.
 - Run executable gates, not opinion-only approvals. Resume the responsible writer
   for targeted repairs. After two unsuccessful repair rounds, report the blocker
   and ask for a decision; do not loop silently or advance the feature.
@@ -209,10 +222,22 @@ parsing to retain pagination rather than introducing another backend route.
   cancel or isolate late pages. Errors leave existing messages and a retry path.
 - Verify behavior when a new message arrives between page requests, and verify
   the resulting message IDs/timestamps against SDK responses and SQL.
-- Reference evidence includes the older-message affordance and scrolled state;
-  use the smallest supported affordance if the original behavior differs.
+- Actual source exercise sent and individually verified 50 synthetic markers,
+  reloaded, then scrolled from recent markers 028–050 to older 001–007 and the
+  channel beginning. The source uses upward/infinite-style scrolling, not a
+  manual load button. Match that interaction; retain explicit retry only for
+  failure. Evidence: `.local/chatter-ui/real-slack-exercise-1793949771946/`.
+  This establishes real UI behavior, not whether Slack fetched a new network page
+  versus exposing cached data; do not claim the unmeasured transport detail.
 
 ### F3 — Thread panel
+
+Source prerequisite completed in approved general: one parent and reply were
+posted, reloaded and reopened with one persisted reply. Opening/reopening focused
+the reply editor; the panel is 367×587 at desktop baseline and the editor 332×38.
+Source captures 07–15 and measurements are retained in the real-Slack exercise
+pack. The composer follows thread content rather than always pinning to the
+panel bottom; inspect the state images before choosing layout.
 
 Reuse `conversations.replies`, `chat.postMessage(thread_ts=...)` and derived
 parent counts. Expected source areas: frontend response parsing, selected channel
@@ -230,6 +255,12 @@ changes require a demonstrated gap, not a duplicate thread implementation.
   clearly distinguished from observed source error states.
 
 ### F4 — Reactions and removal
+
+Source prerequisite completed on the same parent: eyes was added through the
+actual picker, selected with count one, persisted after reload, then removed by
+clicking its chip; absence persisted after another reload. Picker measured
+361×468; chip approximately 43×24. Evidence remains in the real-Slack exercise
+pack; single-user behavior only was exercised, not fabricated multiple authors.
 
 First implement/verify the bounded extension defined in SPEC; then connect the
 UI. Reuse the world's emoji registry. Expose only its public names through the
@@ -257,9 +288,10 @@ or add a speculative emoji provider/library.
 - Run the frontend script checks/audit and all nine backend commands recorded in
   the existing comparison report. Update reviewed screenshots, state metadata,
   runtime licenses and implementation fingerprints for the final tree.
-- Standards and Spec reviewers independently report required issues with evidence;
-  a separate visual verdict names residual fidelity gaps. Required issues are
-  fixed and rechecked before acceptance.
+- The independent reviewer reports Standards and Spec issues with evidence and
+  names residual fidelity gaps. Use a separate visual specialist only when an
+  actual design uncertainty warrants it. Required functional/security issues are
+  fixed and rechecked; unobservable source states remain explicitly unverified.
 - Coordinator follows the mandatory per-commit policy above and records the
   accepted step's hash/results. No push or unrelated-file cleanup.
 

@@ -48,7 +48,7 @@ def add_private_channel(url: str) -> None:
         engine.dispose()
 
 
-def add_history(url: str) -> None:
+def add_history(url: str, count: int = 105) -> None:
     engine = create_engine(url, poolclass=NullPool)
     try:
         with Session(engine) as session:
@@ -60,7 +60,7 @@ def add_history(url: str) -> None:
                         user_id="U0000ANA",
                         text=f"History fixture {index:03}",
                     )
-                    for index in range(105)
+                    for index in range(count)
                 ]
             )
             session.commit()
@@ -153,7 +153,19 @@ def main() -> None:
         return
     url = os.environ["CHATTER_WORLD_URL"]
     if command == "history":
-        add_history(url)
+        add_history(url, int(sys.argv[2]) if len(sys.argv) > 2 else 105)
+    elif command == "sdk-history":
+        from slack_sdk import WebClient
+
+        client = WebClient(
+            token="xoxp-ana",
+            base_url=f"http://127.0.0.1:{configured_port('backend_port')}/api/",
+        )
+        pages = [
+            [message["ts"] for message in page["messages"]]
+            for page in client.conversations_history(channel="C0000GEN", limit=100)
+        ]
+        print(json.dumps(pages))
     elif command == "snapshot":
         print(json.dumps(snapshot(url), sort_keys=True))
     elif command == "exists":

@@ -75,7 +75,7 @@ These public display fields are read from the same world's user table. No token,
 ## Deliberate limits
 
 - Fetch all visible channel-list pages, including empty intermediate pages; show public and caller-visible private channels, excluding archived ones. Public channels without membership remain listed but cannot be read/posted into.
-- Display only the newest history page, chronologically, with a visible notice if older history exists. Thread replies are not timeline messages. Loading older history is deferred.
+- Initially display the newest history page chronologically; load older cursor pages on upward scroll while preserving the visible message. Underfilled pages load automatically until the timeline can scroll or history ends. Read failures offer explicit retry; thread replies remain outside the channel timeline.
 - Put selection in `?channel=...`; inaccessible/unknown IDs produce an unavailable state without probing/displaying hidden channel information.
 - No optimistic successful posts or automatic write retries. Keep drafts until confirmed success. An unconfirmed send may have committed: check history before manually retrying.
 - Drafts and confirmed response display state exist only in React memory; PostgreSQL history remains authoritative after reload. Draft persistence across a full reload is not implemented.

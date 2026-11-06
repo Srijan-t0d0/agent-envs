@@ -82,6 +82,10 @@ test("a late history response cannot replace the newly selected channel", async 
 }) => {
   let release!: () => void;
   let intercepted!: () => void;
+  let finished!: () => void;
+  const completed = new Promise<void>((resolve) => {
+    finished = resolve;
+  });
   const pending = new Promise<void>((resolve) => {
     release = resolve;
   });
@@ -96,7 +100,8 @@ test("a late history response cannot replace the newly selected channel", async 
     const response = await route.fetch();
     intercepted();
     await pending;
-    await route.fulfill({ response });
+    await route.fulfill({ response }).catch(() => {});
+    finished();
   });
   try {
     await page.goto("/?channel=C0000GEN");
@@ -104,13 +109,8 @@ test("a late history response cannot replace the newly selected channel", async 
     await page.getByRole("link", { name: "#engineering", exact: true }).click();
     const eng = page.getByRole("region", { name: "Messages in #engineering" });
     await expect(eng.getByText(engineering[0], { exact: true })).toBeVisible();
-    const history = page.waitForResponse(
-      (response) =>
-        response.url().includes("conversations.history") &&
-        new URL(response.url()).searchParams.get("channel") === "C0000GEN",
-    );
     release();
-    await history;
+    await completed;
     await expect(eng.getByText(engineering[0], { exact: true })).toBeVisible();
     await expect(eng.getByText(general[0], { exact: true })).toHaveCount(0);
     await expect(page.getByLabel("Message #engineering")).toBeVisible();

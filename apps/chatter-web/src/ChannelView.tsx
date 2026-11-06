@@ -1,4 +1,10 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+} from "react";
 import { loadHistory, type Channel, type Message, type User } from "./api";
 import { Icon, Unavailable } from "./icons";
 
@@ -40,18 +46,32 @@ export function ChannelView({
   const [history, setHistory] = useState<{
     messages: Message[];
     hasMore: boolean;
+    nextCursor: string;
   }>();
+  const [olderLoading, setOlderLoading] = useState(false);
+  const [olderError, setOlderError] = useState("");
+  const controller = useRef<AbortController>(null);
+  const seenCursors = useRef(new Set<string>());
+  const anchor = useRef<{ ts: string; top: number } | null>(null);
+  const loadingOlder = useRef(false);
+  const previousScroll = useRef(0);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
   const timeline = useRef<HTMLElement>(null);
   const editor = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     let active = true;
+    const abort = new AbortController();
+    controller.current = abort;
+    seenCursors.current = new Set();
     setHistory(undefined);
     setError("");
-    loadHistory(channel.id)
+    loadHistory(channel.id, "", abort.signal)
       .then((result) => {
-        if (active) setHistory(result);
+        if (active) {
+          if (result.nextCursor) seenCursors.current.add(result.nextCursor);
+          setHistory(result);
+        }
       })
       .catch((reason: unknown) => {
         if (active)
@@ -62,8 +82,74 @@ export function ChannelView({
     // A late response must not update a different channel or an unmounted view.
     return () => {
       active = false;
+      abort.abort();
     };
   }, [channel.id, attempt]);
+  async function loadOlder() {
+    if (!history?.nextCursor || loadingOlder.current) return;
+    const signal = controller.current?.signal;
+    const seen = new Set(seenCursors.current);
+    const existing = new Set(history.messages.map((message) => message.ts));
+    let cursor = history.nextCursor;
+    loadingOlder.current = true;
+    setOlderLoading(true);
+    setOlderError("");
+    try {
+      let result;
+      do {
+        result = await loadHistory(channel.id, cursor, signal);
+        if (signal?.aborted) return;
+        if (result.nextCursor && seen.has(result.nextCursor))
+          throw new Error("The server repeated a history page.");
+        if (result.nextCursor) seen.add(result.nextCursor);
+        cursor = result.nextCursor;
+      } while (
+        cursor &&
+        !result.messages.some((message) => !existing.has(message.ts))
+      );
+      seenCursors.current = seen;
+      const container = timeline.current;
+      const visible =
+        container &&
+        [...container.querySelectorAll<HTMLElement>("[data-message-ts]")].find(
+          (row) =>
+            row.getBoundingClientRect().bottom >
+            container.getBoundingClientRect().top,
+        );
+      if (visible)
+        anchor.current = {
+          ts: visible.dataset.messageTs!,
+          top: visible.getBoundingClientRect().top,
+        };
+      setHistory(
+        (current) =>
+          current && {
+            ...result,
+            messages: [...current.messages, ...result.messages],
+          },
+      );
+    } catch (reason: unknown) {
+      if (!signal?.aborted)
+        setOlderError(
+          reason instanceof Error ? reason.message : "History unavailable.",
+        );
+    } finally {
+      if (!signal?.aborted) {
+        loadingOlder.current = false;
+        setOlderLoading(false);
+      }
+    }
+  }
+  useLayoutEffect(() => {
+    if (!anchor.current || !timeline.current) return;
+    const row = [
+      ...timeline.current.querySelectorAll<HTMLElement>("[data-message-ts]"),
+    ].find((item) => item.dataset.messageTs === anchor.current?.ts);
+    if (row)
+      timeline.current.scrollTop +=
+        row.getBoundingClientRect().top - anchor.current.top;
+    anchor.current = null;
+  }, [history]);
   const byTimestamp = new Map((history?.messages ?? []).map((m) => [m.ts, m]));
   if (history)
     for (const posted of composer.confirmed) byTimestamp.set(posted.ts, posted);
@@ -79,6 +165,17 @@ export function ChannelView({
     if (timeline.current)
       timeline.current.scrollTop = timeline.current.scrollHeight;
   }, [lastTs]);
+  useEffect(() => {
+    const container = timeline.current;
+    if (
+      history?.nextCursor &&
+      !olderLoading &&
+      !olderError &&
+      container &&
+      container.scrollHeight <= container.clientHeight
+    )
+      void loadOlder();
+  }, [history, olderLoading, olderError]);
   useEffect(() => {
     if (!composer.pending && composer.confirmed.length) editor.current?.focus();
   }, [composer.pending, composer.confirmed.length]);
@@ -144,7 +241,21 @@ export function ChannelView({
         ref={timeline}
         className="timeline"
         aria-label={`Messages in #${channel.name}`}
-        aria-busy={!history && !error}
+        aria-busy={(!history && !error) || olderLoading}
+        onScroll={(event) => {
+          const top = event.currentTarget.scrollTop;
+          if (top <= 100 && top < previousScroll.current && !olderError)
+            void loadOlder();
+          previousScroll.current = top;
+        }}
+        onWheel={(event) => {
+          if (
+            event.deltaY < 0 &&
+            event.currentTarget.scrollTop <= 100 &&
+            !olderError
+          )
+            void loadOlder();
+        }}
       >
         {!history && !error ? (
           <div className="history-loading" role="status">
@@ -162,13 +273,18 @@ export function ChannelView({
             </button>
           </div>
         ) : null}
-        {history?.hasMore ? (
-          <p className="history-limit">
-            Showing the latest 100 messages. Loading older history is not
-            available.
-          </p>
+        {olderLoading || olderError ? (
+          <div className="history-limit">
+            {olderLoading ? <p role="status">Loading older messages…</p> : null}
+            {olderError ? (
+              <>
+                <p role="alert">Could not load older messages: {olderError}</p>
+                <button onClick={loadOlder}>Retry older messages</button>
+              </>
+            ) : null}
+          </div>
         ) : null}
-        {history && !messages.length ? (
+        {history && !history.nextCursor && !olderLoading && !messages.length ? (
           <div className="empty-channel">
             <h2>
               <Icon name="hash" />

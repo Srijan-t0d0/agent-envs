@@ -57,7 +57,10 @@ async function request(
       `The server could not complete the request (${response.status}).`,
     );
   const body = object(await response.json());
-  if (body.ok === false) throw new Error(string(body.error));
+  if (body.ok === false)
+    throw new Error(
+      string(body.error).trim() || "The server returned an error.",
+    );
   if (path.startsWith("/api/") && body.ok !== true)
     throw new Error("Invalid API response.");
   return body;
@@ -145,9 +148,10 @@ export async function loadWorkspace(signal: AbortSignal): Promise<Workspace> {
 }
 export async function loadHistory(
   channel: string,
+  cursor = "",
   signal?: AbortSignal,
-): Promise<{ messages: Message[]; hasMore: boolean }> {
-  const query = new URLSearchParams({ channel, limit: "100" });
+): Promise<{ messages: Message[]; hasMore: boolean; nextCursor: string }> {
+  const query = new URLSearchParams({ channel, limit: "100", cursor });
   const body = await request(`/api/conversations.history?${query}`, { signal });
   return {
     messages: array(body.messages)
@@ -155,6 +159,7 @@ export async function loadHistory(
       .filter((m) => !m.thread_ts || m.thread_ts === m.ts)
       .reverse(),
     hasMore: boolean(body.has_more),
+    nextCursor: string(object(body.response_metadata).next_cursor),
   };
 }
 export async function postMessage(

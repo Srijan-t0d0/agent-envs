@@ -1,0 +1,48 @@
+{
+  "base_commit": "35b627cf9984d88640ea535b6174eb7e7df54424",
+  "scope": "F2 accepted dirty-tree implementation fingerprints; commit contains these bytes",
+  "source_evidence": "Ignored real-Slack exercise only; no restricted source pixels published",
+  "local_evidence": [
+    {
+      "path": "states/older-loading.png",
+      "sha256": "888aef37504e4e2ed21baf7b6ebe022ea46f877aaa25c054cf6a8b584df03bb7",
+      "width_px": 1280,
+      "height_px": 720,
+      "claim": "Inspected synthetic local older-loading state, not a matched source comparison"
+    }
+  ],
+  "implementation": [
+    {
+      "path": "apps/chatter-web/src/api.ts",
+      "sha256": "d8dac44269c08bf5b265a75603c3b8a24df194b1e0e20052799f5928a44ab334"
+    },
+    {
+      "path": "apps/chatter-web/src/ChannelView.tsx",
+      "sha256": "b25411e91c032fe8b64bd4c4e882c0d30df8a5c306da4e06549e8f52d20e5781"
+    },
+    {
+      "path": "apps/chatter-web/src/style.css",
+      "sha256": "5acc4d23f1a9f47a796e3048986b3d0cca82549566ce7d6dd8bc6f646fe57c7e"
+    },
+    {
+      "path": "apps/chatter-web/tests/chatter.spec.ts",
+      "sha256": "65f189f3c325fa71d0970f1eed464ff936d5b8d2c88f73c1fc81509a3df360dd"
+    },
+    {
+      "path": "apps/chatter-web/tests/states.spec.ts",
+      "sha256": "0b60aa6bbb6619eb2341ee5312152b68c728f7ad8021d48e11116080689d1676"
+    },
+    {
+      "path": "apps/chatter-web/tests/history.spec.ts",
+      "sha256": "b4f011673fe66c9635f0f75be0440acb927bae4de86785648d94fa38a615aed5"
+    },
+    {
+      "path": "apps/chatter-web/tests/world.ts",
+      "sha256": "1ebf1320c4c7371d8269abdd329cb83032f523c7402cb09fbfee7e682d75e110"
+    },
+    {
+      "path": "apps/chatter-web/tests/world.py",
+      "sha256": "4136c8073bc356a055de4d8e1fcd6e0234dd7c0bf4638e86bfdd92746ea842d6"
+    }
+  ]
+}

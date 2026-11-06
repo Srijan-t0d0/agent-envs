@@ -10,7 +10,7 @@ web
 
 ## Users and purpose
 
-Local operators and agents use a disposable, seeded Chatter workspace. The browser and HTTP interfaces must act on the same PostgreSQL world. The current workflow is channel selection, reading top-level messages, plain-text posting and reload persistence.
+Local operators and agents use a disposable, seeded Chatter workspace. The browser and HTTP interfaces must act on the same PostgreSQL world. The current workflow is channel selection, reading top-level messages with older-history scrolling, plain-text posting and reload persistence.
 
 ## Reference and design principles
 
@@ -24,15 +24,17 @@ Local operators and agents use a disposable, seeded Chatter workspace. The brows
 
 `api.ts` owns HTTP response parsing, channel pagination and wire-shape checks. `App.tsx` owns workspace loading, URL selection and per-channel draft/send state. `ChannelView.tsx` owns one selected channel's history and presentation. Its key and effect cleanup isolate late responses. Native fetch and React state suffice; no general repository interface, global-state library, speculative adapter layer or design-system dependency is introduced.
 
-## Approved next increment — not yet implemented
+## Approved refinement sequence
 
 Work proceeds in this order, with independent verification and a focused commit
 for each completed logical step:
 
 1. **Shell fidelity:** measured sidebar/header/message/composer styling, authored
    icons, and accessible hover/focus states; no fake source onboarding content.
-2. **Older history:** load cursor pages through the existing history method,
-   preserving message order and scroll position across retries/navigation.
+2. **Older history:** automatically load cursor pages on upward scroll through
+   the existing history method, preserving message order and visible position
+   across retries/navigation. Fill initially underfilled pages without requiring
+   a wheel or an otherwise impossible scroll.
 3. **Threads:** open/read/page/reply using existing backend methods, with drafts
    and pending work isolated by channel + parent and persistence after reload.
 4. **Reactions:** finite-registry picker, counts and current-user state; connect
@@ -43,8 +45,9 @@ for each completed logical step:
 The detailed acceptance cases, model/role assignments and mandatory Ponytail,
 codebase-design, React and review brief are in
 [the implementation plan](../../docs/chatter-ui/implementation-plan.md).
-This approval changes planned scope, not current functionality. Existing
-architecture and the server-side credential proxy remain the baseline; new
+The implementation plan records which steps have passed acceptance; threads
+and reactions are not yet exposed by the UI. Existing architecture and the
+server-side credential proxy remain the baseline; new
 modules must earn their interface through real complexity/locality needs.
 
 ## Deferred

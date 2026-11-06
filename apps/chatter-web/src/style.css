@@ -695,7 +695,8 @@ button {
   font-size: 20px;
   color: #f8f8f8;
 }
-.state-panel button {
+.state-panel button,
+.history-limit button {
   border: 1px solid #77797d;
   padding: 6px 12px;
   border-radius: 4px;

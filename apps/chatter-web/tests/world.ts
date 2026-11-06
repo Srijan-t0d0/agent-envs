@@ -21,16 +21,25 @@ export type Snapshot = {
 
 type World = {
   snapshot(): Promise<Snapshot>;
-  addHistory(): Promise<void>;
+  addHistory(count?: number): Promise<void>;
+  sdkHistory(): Promise<string[][]>;
   stop(): Promise<void>;
   exists(): Promise<boolean>;
 };
 
-function command(action: string, url: string): Promise<string> {
+function command(action: string, url: string, count?: number): Promise<string> {
   return new Promise((resolveResult, reject) => {
     const child = spawn(
       "uv",
-      ["run", "--package", "chatter", "python", helper, action],
+      [
+        "run",
+        "--package",
+        "chatter",
+        "python",
+        helper,
+        action,
+        ...(count === undefined ? [] : [String(count)]),
+      ],
       {
         cwd: root,
         env: { ...process.env, CHATTER_WORLD_URL: url },
@@ -131,9 +140,11 @@ async function startWorld(): Promise<World> {
     return {
       snapshot: async () =>
         JSON.parse(await command("snapshot", url)) as Snapshot,
-      addHistory: async () => {
-        await command("history", url);
+      addHistory: async (count) => {
+        await command("history", url, count);
       },
+      sdkHistory: async () =>
+        JSON.parse(await command("sdk-history", url)) as string[][],
       exists: async () => JSON.parse(await command("exists", url)) as boolean,
       stop,
     };

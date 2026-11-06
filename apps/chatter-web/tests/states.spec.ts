@@ -113,6 +113,7 @@ test("history failures and invalid timestamps are recoverable and clear the old 
           },
         ],
         has_more: false,
+        response_metadata: { next_cursor: "" },
       }),
     }),
   );
@@ -150,7 +151,12 @@ test("empty histories and empty intermediate channel pages are supported", async
     route.fulfill({
       status: 200,
       contentType: "application/json",
-      body: JSON.stringify({ ok: true, messages: [], has_more: false }),
+      body: JSON.stringify({
+        ok: true,
+        messages: [],
+        has_more: false,
+        response_metadata: { next_cursor: "" },
+      }),
     }),
   );
   await page.goto("/");
