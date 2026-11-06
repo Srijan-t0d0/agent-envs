@@ -439,6 +439,33 @@ test("late reply reaction stays with its original thread", async ({ page }) => {
   }
 });
 
+test("picker search labels stay associated across keyboard-opened instances", async ({
+  page,
+}) => {
+  await page.goto("/");
+  for (const text of [parentText, "Welcome to Chatter!"]) {
+    const row = page.locator(".message-row").filter({ hasText: text });
+    await row.focus();
+    const trigger = row.getByRole("button", { name: "Add reaction" });
+    await trigger.focus();
+    await trigger.press("Enter");
+  }
+  const dialogs = page.getByRole("dialog", { name: "Choose a reaction" });
+  await expect(
+    dialogs.last().getByRole("textbox", { name: "Search emoji", exact: true }),
+  ).toBeFocused();
+  const ids: string[] = [];
+  for (const dialog of await dialogs.all()) {
+    const input = dialog.getByRole("textbox", {
+      name: "Search emoji",
+      exact: true,
+    });
+    await expect(input).toHaveCount(1);
+    ids.push((await input.getAttribute("id"))!);
+  }
+  expect(new Set(ids).size).toBe(ids.length);
+});
+
 test("older history to reply to reaction and reload", async ({
   page,
   world,

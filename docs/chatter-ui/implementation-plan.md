@@ -15,7 +15,7 @@ starting the next; retain the existing Vite/React/TypeScript/plain-CSS stack.
 | F2: older history | Complete — [report](f2/report.md) | Real Slack up-scroll exercised; 21 browser tests and independent Standards/Spec passed; same-world SQL/SDK and underfill/error regressions |
 | F3: threads | Complete — [report](f3/report.md) | Real Slack thread exercised first; 31 browser tests, targeted recovery repair and independent Standards/Spec passed |
 | F4: reactions | Complete — [report](f4/report.md) | Source parent/reply workflows exercised first; 40 browser and 565 backend tests; independent Standards/Spec passed |
-| F5: integrated acceptance | In progress — combined workflow independently accepted; final artifact checks | Full regression suite, combined workflows, updated evidence and focused commits |
+| F5: integrated acceptance | Complete — [report](f5/report.md) | Final 41 browser tests; accepted combined workflow and picker-label repair; backend receipts, artifact checks and focused commits |
 
 The current implementation supports channel navigation, automatic older-history
 scrolling, plain-text posting, durable thread conversations and message/reply

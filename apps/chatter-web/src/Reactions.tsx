@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Reaction } from "./api";
 import { Icon } from "./icons";
@@ -70,6 +70,7 @@ export function ReactionChips(props: ReactionControls) {
 }
 
 export function ReactionPicker(props: ReactionControls) {
+  const searchId = useId();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [position, setPosition] = useState({ left: 8, top: 8 });
@@ -142,10 +143,10 @@ export function ReactionPicker(props: ReactionControls) {
               aria-label="Choose a reaction"
               style={position}
             >
-              <label htmlFor="reaction-search">Search emoji</label>
+              <label htmlFor={searchId}>Search emoji</label>
               <input
                 ref={input}
-                id="reaction-search"
+                id={searchId}
                 placeholder="Search emoji"
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
