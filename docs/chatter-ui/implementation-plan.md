@@ -2,7 +2,8 @@
 
 ## Status and scope
 
-Preparation only. No feature in this plan is implemented by this preparation step.
+Preparation is complete. Feature execution proceeds through the gates below;
+preparation itself did not implement any of these features.
 The approved sequence is **shell fidelity → older history → threads → reactions
 (add/remove) → integration review**. Complete and verify one feature before
 starting the next; retain the existing Vite/React/TypeScript/plain-CSS stack.
@@ -10,7 +11,7 @@ starting the next; retain the existing Vite/React/TypeScript/plain-CSS stack.
 | Step | State | Completion gate |
 | --- | --- | --- |
 | P0: baseline and preparation | Complete | Frozen baseline, approved scope, acceptance cases, agent rules and separate baseline/preparation commits |
-| F1: shell and message presentation | Not started | Matched-state reference review and existing browser tests |
+| F1: shell and message presentation | Complete — [report](f1/report.md) | 14 browser tests; Standards, Spec and independent visual gates passed |
 | F2: older history | Not started | Cursor/scroll/race tests and independent SQL/SDK checks |
 | F3: threads | Not started | SDK contract checks, durable replies, isolation and visual review |
 | F4: reactions | Not started | Verified removal extension, add/remove UI and visual review |
@@ -168,8 +169,10 @@ default (`gpt-6.1-terra`); baseline acceptance uses `gpt-6.1-sol` independently.
   evidence paths, commands/exit codes, blockers and residual risks. Reviewers
   derive expectations from the spec/reference, not just implementation tests.
 - Before each feature commit, require separate fresh-context Standards and Spec
-  verdicts plus applicable SDK/DB/browser/visual gates. Keep those verdicts
-  distinct; a visual pass cannot override a functional or permission failure.
+  verdicts plus applicable SDK/DB/browser/visual gates. Each reviewer decides its
+  own criteria, not whether a concurrently running review has finished. The
+  coordinator combines all verdicts afterward; a visual pass cannot override a
+  functional or permission failure.
 - Run executable gates, not opinion-only approvals. Resume the responsible writer
   for targeted repairs. After two unsuccessful repair rounds, report the blocker
   and ask for a decision; do not loop silently or advance the feature.

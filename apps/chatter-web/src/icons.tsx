@@ -23,6 +23,7 @@ type IconName =
   | "people"
   | "more"
   | "emoji"
+  | "todo"
   | "send";
 const paths: Record<IconName, ReactNode> = {
   back: <path d="m13 5-7 7 7 7M6 12h15" />,
@@ -117,6 +118,12 @@ const paths: Record<IconName, ReactNode> = {
     <>
       <circle cx="12" cy="12" r="9" />
       <path d="M8 9h.1M16 9h.1M7 14q5 7 10 0" />
+    </>
+  ),
+  todo: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="m8 12 3 3 5-6" />
     </>
   ),
   send: <path d="m3 3 19 9-19 9 4-9-4-9Zm4 9h15" />,

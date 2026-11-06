@@ -4,7 +4,8 @@ Chatter recreates a bounded Slack workflow over a deterministic Postgres world. 
 
 ## Evidence layout
 
-- [`implementation-plan.md`](implementation-plan.md): approved next increment, ordered acceptance gates, mandatory agent principles, model assignments and focused-commit policy. Preparation is complete; feature implementation has not started.
+- [`f1/report.md`](f1/report.md): accepted hover/keyboard message actions, narrow-layout repair, reviewed local screenshots and 14 passing browser tests. The historical baseline below remains unchanged.
+- [`implementation-plan.md`](implementation-plan.md): approved next increment, ordered acceptance gates, mandatory agent principles, model assignments and focused-commit policy. Preparation is complete; F1 is accepted and remaining feature status is tracked there.
 - [`comparison/report.md`](comparison/report.md): implementation results, measured visual matches/gaps, 12 browser tests, 550 backend tests and exact final verification commands.
 - [`comparison/states/`](comparison/states/): reviewed local screenshots and measurements for all five workflow states, plus a narrow supplemental check.
 - [`../../apps/chatter-web/README.md`](../../apps/chatter-web/README.md): frontend install/start/stop/reset instructions and bootstrap contract.

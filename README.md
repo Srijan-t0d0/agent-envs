@@ -6,7 +6,7 @@ First world: **CaseOps**, a small helpdesk (customers, orders, tickets, refunds,
 
 ## Chatter UI reconstruction
 
-The [local Chatter frontend](apps/chatter-web/README.md) implements channel switching, history and a plain-text composer over the seeded Postgres world. See the [comparison and verification report](docs/chatter-ui/comparison/report.md) for five-state screenshots, measured visual gaps, 12 passing browser tests and 550 passing backend tests. Restricted Slack source assets remain in ignored scratch space.
+The [local Chatter frontend](apps/chatter-web/README.md) implements channel switching, history and a plain-text composer over the seeded Postgres world. See the [baseline comparison](docs/chatter-ui/comparison/report.md) and [F1 refinement report](docs/chatter-ui/f1/report.md) for screenshots, measured visual gaps, 14 passing browser tests and the 550-test backend baseline. Restricted Slack source assets remain in ignored scratch space.
 
 ## Run
 

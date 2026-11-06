@@ -1,0 +1,40 @@
+{
+  "schema_version": 1,
+  "parent_commit": "5f6db22be1dcb61c45a264e3cb729e1506b51f4f",
+  "feature": "F1 shell/message presentation",
+  "implementation_sha256": {
+    "apps/chatter-web/src/ChannelView.tsx": "3030f6cb59c4f5541136f07f64f1af99962be9c22a3e7bdc324a00176934d72e",
+    "apps/chatter-web/src/icons.tsx": "22dc0fe0974e3b60e10c0329173f172db3ee3531c6343121f1b9ae3a90df38b3",
+    "apps/chatter-web/src/style.css": "fcafbe43ce89283b86997aa68e10953929efcebdc91c9e1b702e0e7046da0770",
+    "apps/chatter-web/tests/fidelity.spec.ts": "27317bb9f0d61050f79381e82aede4c31c6119cfe6ad013ee7efd70f6627fa32"
+  },
+  "states": [
+    {
+      "state": "general-hover",
+      "image": "states/general-hover.png",
+      "sha256": "405dff83b7b4874d9309445b942c05cad02b82636392489ab7051fd1e3a9b57d",
+      "viewport": {
+        "width": 1280,
+        "height": 720,
+        "dpr": 1,
+        "scale": 1
+      },
+      "content": "Synthetic Chatter workspace only; independently captured and visually reviewed."
+    },
+    {
+      "state": "narrow-focus",
+      "image": "states/narrow-focus.png",
+      "sha256": "b23405b9671de31f3538cab469d21eb293f886058b0590e270d649f119985998",
+      "viewport": {
+        "width": 390,
+        "height": 844,
+        "dpr": 1,
+        "scale": 1
+      },
+      "content": "Synthetic Chatter workspace only; independently captured and visually reviewed."
+    }
+  ],
+  "reference_publication": "Source captures and derivatives remain restricted under .local/chatter-ui/.",
+  "complete_local_evidence": ".local/chatter-ui/f1-visual-rereview-20261106/",
+  "verification_logs": ".local/chatter-ui/f1-verification.ODDEtn"
+}

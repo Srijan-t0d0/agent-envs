@@ -205,7 +205,12 @@ export function ChannelView({
                       <span>{day}</span>
                     </div>
                   ) : null}
-                  <article className="message-row" data-message-ts={message.ts}>
+                  <article
+                    className="message-row"
+                    data-message-ts={message.ts}
+                    tabIndex={0}
+                    aria-label={`Message from ${name}, ${timeFormat.format(date)}. Message actions are unavailable.`}
+                  >
                     {!grouped ? (
                       <>
                         <div
@@ -240,6 +245,27 @@ export function ChannelView({
                       </time>
                     )}
                     <p className="message-text">{message.text}</p>
+                    <div
+                      className="message-actions"
+                      role="group"
+                      aria-label="Unavailable message actions"
+                    >
+                      <Unavailable name="Add reaction">
+                        <Icon name="emoji" />
+                      </Unavailable>
+                      <Unavailable name="Reply in thread">
+                        <Icon name="chat" />
+                      </Unavailable>
+                      <Unavailable name="Forward message">
+                        <Icon name="forward" />
+                      </Unavailable>
+                      <Unavailable name="Add to-do">
+                        <Icon name="todo" />
+                      </Unavailable>
+                      <Unavailable name="More message actions">
+                        <Icon name="more" />
+                      </Unavailable>
+                    </div>
                   </article>
                 </li>
               );

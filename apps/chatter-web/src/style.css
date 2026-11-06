@@ -466,8 +466,36 @@ button {
   padding: 4px 16px 4px 60px;
   min-height: 52px;
 }
-.message-row:hover {
+.message-row:hover,
+.message-row:focus-within {
   background: #222529;
+}
+.message-row:focus-visible {
+  outline: 2px solid #63c7df;
+  outline-offset: -2px;
+}
+.message-actions {
+  position: absolute;
+  z-index: 2;
+  top: -16px;
+  right: 16px;
+  display: none;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.message-row:hover .message-actions,
+.message-row:focus-within .message-actions {
+  display: flex;
+}
+.message-actions .unavailable {
+  width: 32px;
+  height: 32px;
+}
+.message-actions .icon {
+  width: 18px;
+  height: 18px;
 }
 .avatar {
   position: absolute;
@@ -714,6 +742,13 @@ button {
   }
   .channel-header-tools .unavailable {
     display: none;
+  }
+  .message-actions {
+    position: static;
+    width: fit-content;
+    max-width: 100%;
+    flex-wrap: wrap;
+    margin-top: 4px;
   }
 }
 @media (max-width: 600px) {
