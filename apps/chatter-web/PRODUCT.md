@@ -10,7 +10,7 @@ web
 
 ## Users and purpose
 
-Local operators and agents use a disposable, seeded Chatter workspace. The browser and HTTP interfaces must act on the same PostgreSQL world. The current workflow is channel selection, reading top-level messages with older-history scrolling, plain-text posting and reload persistence.
+Local operators and agents use a disposable, seeded Chatter workspace. The browser and HTTP interfaces must act on the same PostgreSQL world. The current workflow is channel selection, reading top-level messages with older-history scrolling, plain-text posting, durable thread conversations and reload persistence.
 
 ## Reference and design principles
 
@@ -45,8 +45,8 @@ for each completed logical step:
 The detailed acceptance cases, model/role assignments and mandatory Ponytail,
 codebase-design, React and review brief are in
 [the implementation plan](../../docs/chatter-ui/implementation-plan.md).
-The implementation plan records which steps have passed acceptance; threads
-and reactions are not yet exposed by the UI. Existing architecture and the
+The implementation plan records which steps have passed acceptance; reaction
+controls are not yet exposed by the UI. Existing architecture and the
 server-side credential proxy remain the baseline; new
 modules must earn their interface through real complexity/locality needs.
 

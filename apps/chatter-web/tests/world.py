@@ -68,6 +68,25 @@ def add_history(url: str, count: int = 105) -> None:
         engine.dispose()
 
 
+def add_replies(url: str, parent: int, count: int) -> None:
+    engine = create_engine(url, poolclass=NullPool)
+    try:
+        with Session(engine) as session:
+            session.add_all(
+                Message(
+                    channel_id="C0000GEN",
+                    ts=1793449000000000 + index,
+                    user_id="U0000ANA",
+                    text=f"Thread fixture {index:03}",
+                    thread_ts=parent,
+                )
+                for index in range(count)
+            )
+            session.commit()
+    finally:
+        engine.dispose()
+
+
 def snapshot(url: str) -> dict[str, Any]:
     engine = create_engine(url, poolclass=NullPool)
     try:
@@ -154,6 +173,22 @@ def main() -> None:
     url = os.environ["CHATTER_WORLD_URL"]
     if command == "history":
         add_history(url, int(sys.argv[2]) if len(sys.argv) > 2 else 105)
+    elif command == "replies":
+        add_replies(url, int(sys.argv[2]), int(sys.argv[3]))
+    elif command == "sdk-replies":
+        from slack_sdk import WebClient
+
+        client = WebClient(
+            token="xoxp-ana",
+            base_url=f"http://127.0.0.1:{configured_port('backend_port')}/api/",
+        )
+        pages = [
+            list(page["messages"])
+            for page in client.conversations_replies(
+                channel="C0000GEN", ts=sys.argv[2], limit=100
+            )
+        ]
+        print(json.dumps(pages))
     elif command == "sdk-history":
         from slack_sdk import WebClient
 

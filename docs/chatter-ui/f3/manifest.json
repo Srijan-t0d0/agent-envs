@@ -1,0 +1,60 @@
+{
+  "base_commit": "f7b36a48cc0a32f50796d5c7ddc12a18a349cfca",
+  "scope": "F3 accepted implementation content fingerprints",
+  "source_evidence": "Actual real-Slack parent/reply/reload workflow before code; restricted source pack remains ignored",
+  "review_model": "Requested Sol; reviewer reported platform fallback to Terra in a fresh independent context",
+  "local_evidence": [
+    {
+      "path": "states/desktop.png",
+      "sha256": "e8e99c2dc48935fcfcf8dc7816673c41b61c6abde4743d8003d8c2f9809cc986",
+      "width_px": 1280,
+      "height_px": 720,
+      "claim": "Inspected synthetic local thread state; not matched source pixels or real mobile"
+    },
+    {
+      "path": "states/narrow.png",
+      "sha256": "69c809c10adc5c216e7ce5e545315201c6639c63e5ec26543a43aab043957640",
+      "width_px": 390,
+      "height_px": 844,
+      "claim": "Inspected synthetic local thread state; not matched source pixels or real mobile"
+    }
+  ],
+  "implementation": [
+    {
+      "path": "apps/chatter-web/src/api.ts",
+      "sha256": "8c45e8fa1a3d2944a38bb2aff65a96ff62628566cd634d9b27deff25488bc814"
+    },
+    {
+      "path": "apps/chatter-web/src/App.tsx",
+      "sha256": "56e92389dbed8a8886c7f96f86c98c991ea785ffb1dcb27adbaed90db09badc5"
+    },
+    {
+      "path": "apps/chatter-web/src/ChannelView.tsx",
+      "sha256": "fca2a7df70341f4b5f2656e508468e88da843b16339a8730d36b73db90d23e90"
+    },
+    {
+      "path": "apps/chatter-web/src/ThreadView.tsx",
+      "sha256": "7a4a35e2f3c4a01083baae1d3cfb4e0a970ee6189e85a500ccd8e956472ad3dc"
+    },
+    {
+      "path": "apps/chatter-web/src/style.css",
+      "sha256": "1c469750d24bd34762039839f50731ed30144e677c1149442da07e80424849b8"
+    },
+    {
+      "path": "apps/chatter-web/tests/fidelity.spec.ts",
+      "sha256": "2c63eed4220167fd4b0f9985deb645cf654dc5ff8173e9680269045ff7d39cd5"
+    },
+    {
+      "path": "apps/chatter-web/tests/threads.spec.ts",
+      "sha256": "ba43015518750548462107c0974880e1453afffbc00ad51b86765c5376e54f74"
+    },
+    {
+      "path": "apps/chatter-web/tests/world.ts",
+      "sha256": "612fdf1ece8137d1b6b2710d8c26031cdcb4eb8ae9c80b71cb69cd8f22fed013"
+    },
+    {
+      "path": "apps/chatter-web/tests/world.py",
+      "sha256": "5f0377cd03b6dafb324c41b8ab72e8107e629ea60e638597928cf5a0e79c9cad"
+    }
+  ]
+}

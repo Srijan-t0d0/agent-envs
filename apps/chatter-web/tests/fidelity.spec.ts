@@ -1,6 +1,6 @@
 import { test, expect } from "./world";
 
-test("message actions are revealed on hover and keyboard focus but remain unavailable", async ({
+test("message actions are revealed on hover and keyboard focus, with only threads enabled", async ({
   page,
 }) => {
   await page.goto("/");
@@ -9,7 +9,7 @@ test("message actions are revealed on hover and keyboard focus but remain unavai
     .filter({ hasText: "Lunch order closes at noon." });
   await expect(row).toBeVisible();
   const actions = row.getByRole("group", {
-    name: "Unavailable message actions",
+    name: "Message actions",
     includeHidden: true,
   });
   await expect(actions).toBeHidden();
@@ -17,7 +17,6 @@ test("message actions are revealed on hover and keyboard focus but remain unavai
   await expect(actions).toBeVisible();
   for (const name of [
     "Add reaction",
-    "Reply in thread",
     "Forward message",
     "Add to-do",
     "More message actions",
@@ -26,6 +25,9 @@ test("message actions are revealed on hover and keyboard focus but remain unavai
       actions.getByRole("button", { name: `${name} (not available)` }),
     ).toBeDisabled();
   }
+  await expect(
+    actions.getByRole("button", { name: "Reply in thread" }),
+  ).toBeEnabled();
   await page.mouse.move(0, 0);
   await expect(actions).toBeHidden();
   await page.getByRole("link", { name: "#random", exact: true }).focus();
@@ -33,7 +35,7 @@ test("message actions are revealed on hover and keyboard focus but remain unavai
   const focused = page.locator(".message-row:focus-visible");
   await expect(focused).toHaveCount(1);
   await expect(
-    focused.getByRole("group", { name: "Unavailable message actions" }),
+    focused.getByRole("group", { name: "Message actions" }),
   ).toBeVisible();
 });
 
@@ -48,7 +50,7 @@ test("narrow channel keeps composer and focused message actions within the viewp
   await page.keyboard.press("Tab");
   await expect(row).toBeFocused();
   const actions = row.getByRole("group", {
-    name: "Unavailable message actions",
+    name: "Message actions",
   });
   await expect(actions).toBeVisible();
   const box = await actions.boundingBox();

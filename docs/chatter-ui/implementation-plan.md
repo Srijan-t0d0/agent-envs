@@ -13,13 +13,13 @@ starting the next; retain the existing Vite/React/TypeScript/plain-CSS stack.
 | P0: baseline and preparation | Complete | Frozen baseline, approved scope, acceptance cases, agent rules and separate baseline/preparation commits |
 | F1: shell and message presentation | Complete — [report](f1/report.md) | 14 browser tests; Standards, Spec and independent visual gates passed |
 | F2: older history | Complete — [report](f2/report.md) | Real Slack up-scroll exercised; 21 browser tests and independent Standards/Spec passed; same-world SQL/SDK and underfill/error regressions |
-| F3: threads | Real Slack workflow exercised; implementation waits for F2 | SDK contract checks, durable replies, isolation and visual review |
-| F4: reactions | Real Slack add/remove exercised; implementation waits for F3 | Verified removal extension, add/remove UI and visual review |
+| F3: threads | Complete — [report](f3/report.md) | Real Slack thread exercised first; 31 browser tests, targeted recovery repair and independent Standards/Spec passed |
+| F4: reactions | Ready — real Slack add/remove exercised on parent and reply | Verified removal extension, add/remove UI and visual review |
 | F5: integrated acceptance | Not started | Full regression suite, combined workflows, updated evidence and focused commits |
 
 The current implementation supports channel navigation, automatic older-history
-scrolling and plain-text posting. The backend already supports reading/posting thread
-replies and adding reactions; the UI does not yet expose them. Reaction removal
+scrolling, plain-text posting and durable thread conversations. The backend
+already supports adding reactions; the UI does not yet expose them. Reaction removal
 is an approved **future** extension, not a current endpoint. See
 [PRODUCT.md](../../apps/chatter-web/PRODUCT.md) for product scope and
 [SPEC.md](../../packages/chatter/SPEC.md#approved-next-increment-not-implemented)
@@ -261,6 +261,10 @@ actual picker, selected with count one, persisted after reload, then removed by
 clicking its chip; absence persisted after another reload. Picker measured
 361×468; chip approximately 43×24. Evidence remains in the real-Slack exercise
 pack; single-user behavior only was exercised, not fabricated multiple authors.
+An additional pre-implementation probe added/removed eyes on the actual reply,
+verified both outcomes after reload, and preserved the parent unchanged. The
+reply picker was 361×468 at (904,15); its chip was 43×24 and expanded the reply
+row from 52 to 84 pixels. Captures 16–18 also remain in the ignored source pack.
 
 First implement/verify the bounded extension defined in SPEC; then connect the
 UI. Reuse the world's emoji registry. Expose only its public names through the

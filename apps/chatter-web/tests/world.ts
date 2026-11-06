@@ -23,11 +23,19 @@ type World = {
   snapshot(): Promise<Snapshot>;
   addHistory(count?: number): Promise<void>;
   sdkHistory(): Promise<string[][]>;
+  addReplies(parent: number, count: number): Promise<void>;
+  sdkReplies(
+    parent: string,
+  ): Promise<{ ts: string; thread_ts: string; reply_count?: number }[][]>;
   stop(): Promise<void>;
   exists(): Promise<boolean>;
 };
 
-function command(action: string, url: string, count?: number): Promise<string> {
+function command(
+  action: string,
+  url: string,
+  ...args: (string | number)[]
+): Promise<string> {
   return new Promise((resolveResult, reject) => {
     const child = spawn(
       "uv",
@@ -38,7 +46,7 @@ function command(action: string, url: string, count?: number): Promise<string> {
         "python",
         helper,
         action,
-        ...(count === undefined ? [] : [String(count)]),
+        ...args.map(String),
       ],
       {
         cwd: root,
@@ -141,10 +149,19 @@ async function startWorld(): Promise<World> {
       snapshot: async () =>
         JSON.parse(await command("snapshot", url)) as Snapshot,
       addHistory: async (count) => {
-        await command("history", url, count);
+        await command("history", url, ...(count === undefined ? [] : [count]));
       },
       sdkHistory: async () =>
         JSON.parse(await command("sdk-history", url)) as string[][],
+      addReplies: async (parent, count) => {
+        await command("replies", url, parent, count);
+      },
+      sdkReplies: async (parent) =>
+        JSON.parse(await command("sdk-replies", url, parent)) as {
+          ts: string;
+          thread_ts: string;
+          reply_count?: number;
+        }[][],
       exists: async () => JSON.parse(await command("exists", url)) as boolean,
       stop,
     };

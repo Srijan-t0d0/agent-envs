@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import {
   loadWorkspace,
+  loadReplies,
   postMessage,
   type Channel,
   type Message,
@@ -32,6 +33,17 @@ export function App() {
   const [selected, setSelected] = useState(selectedFromUrl);
   const [composers, setComposers] = useState<Record<string, ComposeState>>({});
   const pending = useRef(new Set<string>());
+  const [threadParents, setThreadParents] = useState<Record<string, Message>>(
+    {},
+  );
+  function rememberParent(channel: string, parent: Message) {
+    const key = JSON.stringify([channel, parent.ts]);
+    setThreadParents((previous) => {
+      if ((previous[key]?.reply_count ?? 0) > (parent.reply_count ?? 0))
+        return previous;
+      return { ...previous, [key]: parent };
+    });
+  }
 
   useEffect(() => {
     const onPop = () => setSelected(selectedFromUrl());
@@ -91,18 +103,28 @@ export function App() {
       [channel]: { ...(previous[channel] ?? emptyComposer), ...patch },
     }));
   }
-  async function send(channel: string) {
-    const state = composers[channel] ?? emptyComposer;
-    if (!state.draft.trim() || pending.current.has(channel)) return;
-    pending.current.add(channel);
-    updateComposer(channel, { pending: true, error: "" });
+  async function send(channel: string, threadTs?: string) {
+    const key = threadTs ? JSON.stringify([channel, threadTs]) : channel;
+    const state = composers[key] ?? emptyComposer;
+    if (!state.draft.trim() || pending.current.has(key)) return;
+    pending.current.add(key);
+    updateComposer(key, { pending: true, error: "" });
     try {
-      const posted = await postMessage(channel, state.draft);
+      const posted = await postMessage(channel, state.draft, threadTs);
+      if (threadTs)
+        void loadReplies(channel, threadTs)
+          .then((page) => {
+            const parent = page.messages.find(
+              (message) => message.ts === threadTs,
+            );
+            if (parent) rememberParent(channel, parent);
+          })
+          .catch(() => {});
       setComposers((previous) => {
-        const current = previous[channel] ?? emptyComposer;
+        const current = previous[key] ?? emptyComposer;
         return {
           ...previous,
-          [channel]: {
+          [key]: {
             ...current,
             pending: false,
             error: "",
@@ -117,12 +139,12 @@ export function App() {
     } catch (reason: unknown) {
       const detail =
         reason instanceof Error ? reason.message : "Connection interrupted.";
-      updateComposer(channel, {
+      updateComposer(key, {
         pending: false,
-        error: `Send not confirmed: ${detail}. Your draft is kept. Check channel history before trying again; the message may already have been saved.`,
+        error: `Send not confirmed: ${detail}. Your draft is kept. ${threadTs ? "Reload or reopen this thread and check its replies" : "Check channel history"} before trying again; the message may already have been saved.`,
       });
     } finally {
-      pending.current.delete(channel);
+      pending.current.delete(key);
     }
   }
 
@@ -287,6 +309,17 @@ export function App() {
             composer={composer}
             onDraft={(draft) => updateComposer(channel.id, { draft })}
             onSend={() => void send(channel.id)}
+            threadParent={(ts) =>
+              threadParents[JSON.stringify([channel.id, ts])]
+            }
+            onThreadParent={(parent) => rememberParent(channel.id, parent)}
+            threadComposer={(ts) =>
+              composers[JSON.stringify([channel.id, ts])] ?? emptyComposer
+            }
+            onThreadDraft={(ts, draft) =>
+              updateComposer(JSON.stringify([channel.id, ts]), { draft })
+            }
+            onThreadSend={(ts) => void send(channel.id, ts)}
           />
         ) : (
           <div className="state-panel">

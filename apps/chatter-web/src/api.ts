@@ -11,6 +11,7 @@ export type Message = {
   text: string;
   ts: string;
   thread_ts?: string;
+  reply_count?: number;
 };
 export type User = {
   id: string;
@@ -74,6 +75,13 @@ function message(value: unknown): Message {
   ) {
     throw new Error("Invalid message timestamp.");
   }
+  if (
+    row.reply_count !== undefined &&
+    (typeof row.reply_count !== "number" ||
+      !Number.isSafeInteger(row.reply_count) ||
+      row.reply_count < 0)
+  )
+    throw new Error("Invalid reply count.");
   return {
     user: string(row.user),
     text: string(row.text),
@@ -81,6 +89,9 @@ function message(value: unknown): Message {
     ...(row.thread_ts === undefined
       ? {}
       : { thread_ts: string(row.thread_ts) }),
+    ...(row.reply_count === undefined
+      ? {}
+      : { reply_count: row.reply_count as number }),
   };
 }
 async function channels(signal: AbortSignal): Promise<Channel[]> {
@@ -162,17 +173,39 @@ export async function loadHistory(
     nextCursor: string(object(body.response_metadata).next_cursor),
   };
 }
+export async function loadReplies(
+  channel: string,
+  ts: string,
+  cursor = "",
+  signal?: AbortSignal,
+): Promise<{ messages: Message[]; nextCursor: string }> {
+  const query = new URLSearchParams({ channel, ts, cursor, limit: "100" });
+  const body = await request(`/api/conversations.replies?${query}`, { signal });
+  return {
+    messages: array(body.messages).map(message),
+    nextCursor: string(object(body.response_metadata).next_cursor),
+  };
+}
 export async function postMessage(
   channel: string,
   text: string,
+  threadTs?: string,
 ): Promise<Message> {
   const body = await request("/api/chat.postMessage", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ channel, text }),
+    body: JSON.stringify({
+      channel,
+      text,
+      ...(threadTs ? { thread_ts: threadTs } : {}),
+    }),
   });
   const posted = message(body.message);
-  if (body.channel !== channel || body.ts !== posted.ts)
+  if (
+    body.channel !== channel ||
+    body.ts !== posted.ts ||
+    (threadTs && posted.thread_ts !== threadTs)
+  )
     throw new Error("Unconfirmed message response.");
   return posted;
 }
