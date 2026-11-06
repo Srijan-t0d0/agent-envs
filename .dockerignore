@@ -5,3 +5,9 @@
 .hypothesis
 jobs
 tasks
+.local/chatter-ui
+docs/chatter-ui
+apps/chatter-web/node_modules
+apps/chatter-web/dist
+apps/chatter-web/test-results
+apps/chatter-web/playwright-report

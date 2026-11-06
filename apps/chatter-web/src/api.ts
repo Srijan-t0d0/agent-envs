@@ -1,0 +1,173 @@
+export type Channel = {
+  id: string;
+  name: string;
+  is_private: boolean;
+  is_archived: boolean;
+  is_member: boolean;
+  num_members: number;
+};
+export type Message = {
+  user: string;
+  text: string;
+  ts: string;
+  thread_ts?: string;
+};
+export type User = {
+  id: string;
+  name: string;
+  real_name: string;
+  is_bot: boolean;
+};
+export type Workspace = {
+  team: string;
+  userId: string;
+  users: User[];
+  channels: Channel[];
+};
+type ObjectValue = Record<string, unknown>;
+
+function object(value: unknown): ObjectValue {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new Error("The server returned an invalid response.");
+  }
+  return value as ObjectValue;
+}
+function string(value: unknown): string {
+  if (typeof value !== "string")
+    throw new Error("The server returned an invalid response.");
+  return value;
+}
+function array(value: unknown): unknown[] {
+  if (!Array.isArray(value))
+    throw new Error("The server returned an invalid response.");
+  return value;
+}
+function boolean(value: unknown): boolean {
+  if (typeof value !== "boolean")
+    throw new Error("The server returned an invalid response.");
+  return value;
+}
+async function request(
+  path: string,
+  options?: RequestInit,
+): Promise<ObjectValue> {
+  const response = await fetch(path, options);
+  if (!response.ok)
+    throw new Error(
+      `The server could not complete the request (${response.status}).`,
+    );
+  const body = object(await response.json());
+  if (body.ok === false) throw new Error(string(body.error));
+  if (path.startsWith("/api/") && body.ok !== true)
+    throw new Error("Invalid API response.");
+  return body;
+}
+function message(value: unknown): Message {
+  const row = object(value);
+  const ts = string(row.ts);
+  if (
+    !/^[0-9]+\.[0-9]{6}$/.test(ts) ||
+    !Number.isFinite(new Date(Number(ts.split(".")[0]) * 1000).getTime())
+  ) {
+    throw new Error("Invalid message timestamp.");
+  }
+  return {
+    user: string(row.user),
+    text: string(row.text),
+    ts,
+    ...(row.thread_ts === undefined
+      ? {}
+      : { thread_ts: string(row.thread_ts) }),
+  };
+}
+async function channels(signal: AbortSignal): Promise<Channel[]> {
+  const rows: Channel[] = [];
+  const seen = new Set<string>();
+  let cursor = "";
+  do {
+    const query = new URLSearchParams({
+      limit: "100",
+      exclude_archived: "true",
+      types: "public_channel,private_channel",
+      cursor,
+    });
+    const body = await request(`/api/conversations.list?${query}`, { signal });
+    rows.push(
+      ...array(body.channels).map((value) => {
+        const row = object(value);
+        if (
+          typeof row.num_members !== "number" ||
+          !Number.isInteger(row.num_members) ||
+          row.num_members < 0
+        ) {
+          throw new Error("Invalid channel member count.");
+        }
+        return {
+          id: string(row.id),
+          name: string(row.name),
+          is_private: boolean(row.is_private),
+          is_archived: boolean(row.is_archived),
+          is_member: boolean(row.is_member),
+          num_members: row.num_members,
+        };
+      }),
+    );
+    cursor = string(object(body.response_metadata).next_cursor);
+    if (cursor && seen.has(cursor))
+      throw new Error("The server repeated a channel page.");
+    seen.add(cursor);
+  } while (cursor);
+  return rows;
+}
+export async function loadWorkspace(signal: AbortSignal): Promise<Workspace> {
+  const [listed, identity, bootstrap] = await Promise.all([
+    channels(signal),
+    request("/api/auth.test", { signal }),
+    request("/ui/bootstrap", { signal }),
+  ]);
+  const userId = string(identity.user_id);
+  if (bootstrap.current_user_id !== userId)
+    throw new Error("Workspace identity mismatch.");
+  return {
+    team: string(identity.team),
+    userId,
+    channels: listed,
+    users: array(bootstrap.users).map((value) => {
+      const user = object(value);
+      return {
+        id: string(user.id),
+        name: string(user.name),
+        real_name: string(user.real_name),
+        is_bot: boolean(user.is_bot),
+      };
+    }),
+  };
+}
+export async function loadHistory(
+  channel: string,
+  signal?: AbortSignal,
+): Promise<{ messages: Message[]; hasMore: boolean }> {
+  const query = new URLSearchParams({ channel, limit: "100" });
+  const body = await request(`/api/conversations.history?${query}`, { signal });
+  return {
+    messages: array(body.messages)
+      .map(message)
+      .filter((m) => !m.thread_ts || m.thread_ts === m.ts)
+      .reverse(),
+    hasMore: boolean(body.has_more),
+  };
+}
+export async function postMessage(
+  channel: string,
+  text: string,
+): Promise<Message> {
+  const body = await request("/api/chat.postMessage", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ channel, text }),
+  });
+  const posted = message(body.message);
+  if (body.channel !== channel || body.ts !== posted.ts)
+    throw new Error("Unconfirmed message response.");
+  return posted;
+}

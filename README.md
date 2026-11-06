@@ -4,6 +4,10 @@ Environments for evaluating agents: a seeded world, tasks with verifiers, and an
 
 First world: **CaseOps**, a small helpdesk (customers, orders, tickets, refunds, audit) whose rules reject invalid actions the way real software would.
 
+## Chatter UI reconstruction
+
+The [local Chatter frontend](apps/chatter-web/README.md) implements channel switching, history and a plain-text composer over the seeded Postgres world. See the [comparison and verification report](docs/chatter-ui/comparison/report.md) for five-state screenshots, measured visual gaps, 12 passing browser tests and 550 passing backend tests. Restricted Slack source assets remain in ignored scratch space.
+
 ## Run
 
 ```
