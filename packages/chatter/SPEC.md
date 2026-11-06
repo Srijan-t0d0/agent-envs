@@ -301,6 +301,63 @@ Users are seeded world objects. There is no `users.list` method in this subset;
   the supplied channel timeline. This helper is not the channel-list or
   ascending-thread paginator.
 
+## Approved next increment (not implemented)
+
+The current six-method contract above remains the compatibility baseline.
+The user approved a bounded refinement increment; see
+[the implementation gates](../../docs/chatter-ui/implementation-plan.md).
+Older-history and thread UI reuse existing methods. No new history/thread route,
+message store, schema migration or replacement authentication system is planned.
+This section authorizes future work; it does not claim the extension exists.
+
+### Planned `reactions.remove`
+
+- **Route/client:** `/api/reactions.remove`, using the existing dispatch/auth/body
+  conventions and unchanged `slack_sdk.WebClient.reactions_remove`. Verify over a
+  real socket against a disposable Postgres world, not a mocked SDK response.
+- **Supported target:** a channel message or reply, identified by `channel` and
+  `timestamp`, with an emoji `name`. File/file-comment targets remain unsupported;
+  explicitly supplied file selectors are rejected as `invalid_arguments` rather
+  than risking a mutation of a different target.
+- **Response:** HTTP 200 with `{"ok": true}` on success; modeled failures retain
+  the existing HTTP-200 `{"ok": false, "error": ...}` convention.
+- **Behavior:** remove only the authenticated user's matching reaction. Other
+  users' rows, other messages, remaining insertion order and unrelated state stay
+  unchanged. Remove an empty reaction group from subsequent message projections;
+  otherwise update `users` and `count` together. Concurrent removals of the same
+  row yield one success and one `no_reaction`, without partial writes.
+- **Validation:** after the existing authentication/body checks and unsupported
+  selector check, a missing/empty message-target pair returns `no_item_specified`.
+  Then apply channel visibility (`channel_not_found`) and membership
+  (`no_permission`), timestamp validation (`bad_timestamp`), message existence
+  (`message_not_found`), required name (`missing_argument`), name/registry
+  validation (`invalid_name`), and caller-owned reaction existence (`no_reaction`).
+  Malformed argument types follow the existing validation conventions.
+- **Bounded policy:** an absent reaction or another user's reaction returns
+  `no_reaction`, never a successful deletion of another user's row. Members may
+  remove their own reactions from archived channels; this is an explicit clone
+  policy, not a measured claim about live Slack. Adding to an archived channel
+  retains its existing `is_archived` behavior.
+- **Gate:** preserve all original six-method tests, add SDK success/error cases,
+  independent SQL invariants and concurrent-removal checks before exposing the UI.
+
+Slack's [removal method documentation](https://docs.slack.dev/reference/methods/reactions.remove/)
+was consulted during preparation (2026-11-06). It documents message targets,
+`{"ok": true}`, `no_item_specified`, `no_reaction` and the relevant error names.
+The message-only scope, registry checks, validation precedence and archived-channel
+policy above are deliberate bounded choices; SDK compatibility is not a claim of
+full Slack behavioral parity.
+
+### Planned UI display metadata
+
+If the reaction picker needs it, add `emoji_names: list[str]` to the existing
+authenticated `/ui/bootstrap` response, reading public names from this world's
+emoji registry in stable sorted order. Preserve the current user/user-display
+fields and HTTP-401 auth behavior; never expose tokens, memberships or hidden
+channel state. This is UI metadata, not an invented Slack `emoji.list` method.
+Frontend parsing/tests must be updated with the additive field; generated wire
+schemas/types remain deferred.
+
 ## Out of scope
 
 - OAuth flows, scopes, token provisioning/revocation, enterprise organizations,
@@ -313,7 +370,8 @@ Users are seeded world objects. There is no `users.list` method in this subset;
 - Edits, deletes, scheduled/ephemeral messages, bot impersonation, thread
   broadcasts, message subtypes and realtime events/RTM/socket mode.
 - `oldest`, `latest`, time-window/inclusive pagination, full Slack metadata,
-  custom emoji management and reaction removal.
+  custom emoji management. Reaction removal is still unimplemented, but its bounded
+  next-increment contract is approved above.
 - All unlisted methods and error codes: do not fake enterprise/scope failures.
 - RL reset/step/reward remain later implementation work.
 
