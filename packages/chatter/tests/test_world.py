@@ -1,20 +1,19 @@
 """Seed fidelity, relational constraints and isolation of disposable worlds."""
 
-import hashlib
 import multiprocessing
 from concurrent.futures import ProcessPoolExecutor
-from pathlib import Path
 
 import pytest
-from sqlalchemy import BigInteger, inspect, text
+from sqlalchemy import BigInteger, Index, inspect, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.pool import NullPool
-from sqlmodel import Session, col, create_engine, select
+from sqlmodel import Session, SQLModel, col, create_engine, select
 
 from chatter import seed, world
 from chatter.world import (
     Channel,
+    Emoji,
     Member,
     Message,
     Reaction,
@@ -92,8 +91,15 @@ def test_seeded_rows_and_types(world_url: str) -> None:
             assert all(
                 type(r.id) is int and type(r.message_ts) is int for r in reactions
             )
+            assert {e.name for e in session.exec(select(Emoji)).all()} == set(
+                seed.EMOJI
+            )
             clock = session.get(WorldMeta, "clock_us")
             assert clock is not None and clock.value == str(seed.CLOCK_US)
+        assert any(
+            constraint["name"] == "reaction_message_name_user_key"
+            for constraint in inspect(engine).get_unique_constraints("reaction")
+        )
         columns = {
             column["name"]: column["type"]
             for column in inspect(engine).get_columns("message")
@@ -132,13 +138,7 @@ def test_database_constraints(world_url: str, statement: str) -> None:
 
 
 def test_template_fingerprint_includes_models(world_url: str) -> None:
-    source = Path(world.__file__).parent
-    fingerprint = hashlib.sha256(
-        b"\0".join(
-            (source / name).read_bytes()
-            for name in ("world.py", "models.py", "seed.py")
-        )
-    ).hexdigest()[:32]
+    fingerprint = world._template_fingerprint()
     engine = create_engine(world_url)
     try:
         with engine.connect() as connection:
@@ -153,6 +153,23 @@ def test_template_fingerprint_includes_models(world_url: str) -> None:
             )
     finally:
         engine.dispose()
+
+
+def test_fingerprint_tracks_seed_and_schema(monkeypatch: pytest.MonkeyPatch) -> None:
+    original = world._template_fingerprint()
+    with monkeypatch.context() as patch:
+        patch.setattr(seed, "CLOCK_US", seed.CLOCK_US + 1)
+        assert world._template_fingerprint() != original
+    with monkeypatch.context() as patch:
+        patch.setattr(seed, "TOKENS", dict(reversed(list(seed.TOKENS.items()))))
+        assert world._template_fingerprint() == original
+    table = SQLModel.metadata.tables["emoji"]
+    index = Index("emoji_name_probe", table.c.name)
+    try:
+        assert world._template_fingerprint() != original
+    finally:
+        table.indexes.remove(index)
+    assert world._template_fingerprint() == original
 
 
 def test_world_isolation_and_pristine_template(world_url: str) -> None:
@@ -219,6 +236,68 @@ def test_world_isolation_and_pristine_template(world_url: str) -> None:
         first_engine.dispose()
         other_engine.dispose()
         drop_world(other_url)
+
+
+def test_failed_build_preserves_old_template_then_cleans_up(
+    world_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    engine = create_engine(
+        world._admin_url(), isolation_level="AUTOCOMMIT", poolclass=NullPool
+    )
+    stale = 'chatter_template_stale"quoted:name'
+    current = f"chatter_template_{world._template_fingerprint()}"
+    broken = ""
+    try:
+        with engine.connect() as connection:
+            quote = connection.dialect.identifier_preparer.quote_identifier
+            connection.exec_driver_sql(
+                f"CREATE DATABASE {quote(stale)} TEMPLATE template0"
+            )
+            connection.exec_driver_sql(
+                f"ALTER DATABASE {quote(stale)} IS_TEMPLATE true"
+            )
+            with monkeypatch.context() as patch:
+                patch.setattr(seed, "CLOCK_US", seed.CLOCK_US + 1)
+                broken = f"chatter_template_{world._template_fingerprint()}"
+
+                def fail_build(url: object) -> None:
+                    raise RuntimeError("seed build failed")
+
+                patch.setattr(world, "_seed_database", fail_build)
+                with pytest.raises(RuntimeError, match="seed build failed"):
+                    fresh_world()
+            names = set(
+                connection.execute(text("SELECT datname FROM pg_database")).scalars()
+            )
+            assert {stale, current} <= names
+            assert broken not in names
+            # An unfinished database for the current fingerprint is rebuilt.
+            connection.exec_driver_sql(
+                f"ALTER DATABASE {quote(current)} IS_TEMPLATE false"
+            )
+        recovered = fresh_world()
+        try:
+            with engine.connect() as connection:
+                names = set(
+                    connection.execute(
+                        text("SELECT datname FROM pg_database")
+                    ).scalars()
+                )
+                assert stale not in names
+                assert current in names
+        finally:
+            drop_world(recovered)
+    finally:
+        with engine.connect() as connection:
+            quote = connection.dialect.identifier_preparer.quote_identifier
+            if connection.execute(
+                text("SELECT 1 FROM pg_database WHERE datname = :name"), {"name": stale}
+            ).scalar_one_or_none():
+                connection.exec_driver_sql(
+                    f"ALTER DATABASE {quote(stale)} IS_TEMPLATE false"
+                )
+                connection.exec_driver_sql(f"DROP DATABASE {quote(stale)} WITH (FORCE)")
+        engine.dispose()
 
 
 def _clone_summary() -> tuple[str, int]:

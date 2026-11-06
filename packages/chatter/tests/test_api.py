@@ -5,6 +5,7 @@ import socket
 import threading
 import time
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 import pytest
@@ -344,3 +345,72 @@ def test_sdk_iterators(base_url: str) -> None:
     ] == ["1793446200.000500", "1793444400.000200", "1793440800.000100"]
     for page in [channel_pages[-1], history_pages[-1]]:
         assert page["response_metadata"]["next_cursor"] == ""
+
+
+def test_sdk_thread_and_reaction_methods(base_url: str) -> None:
+    client = WebClient(token="xoxp-ana", base_url=base_url)
+    parent = client.chat_postMessage(channel="C0000GEN", text="New thread")
+    assert parent["ok"] is True
+    replies = [
+        client.chat_postMessage(
+            channel="C0000GEN", text=f"Reply {index}", thread_ts=parent["ts"]
+        )
+        for index in range(3)
+    ]
+    assert all(reply["message"]["thread_ts"] == parent["ts"] for reply in replies)
+    assert client.reactions_add(
+        channel="C0000GEN", timestamp=replies[0]["ts"], name="eyes"
+    ).data == {"ok": True}
+    pages = [
+        dict(page.data)
+        for page in client.conversations_replies(
+            channel="C0000GEN", ts=parent["ts"], limit=2
+        )
+    ]
+    assert [len(page["messages"]) for page in pages] == [2, 2]
+    messages = [message for page in pages for message in page["messages"]]
+    assert [message["ts"] for message in messages] == [
+        parent["ts"],
+        *(reply["ts"] for reply in replies),
+    ]
+    assert all(message["thread_ts"] == parent["ts"] for message in messages)
+    assert messages[0]["reply_count"] == 3
+    assert messages[1]["reactions"] == [
+        {"name": "eyes", "users": ["U0000ANA"], "count": 1}
+    ]
+    assert pages[0]["has_more"] is True
+    assert pages[0]["response_metadata"]["next_cursor"]
+    assert pages[-1]["has_more"] is False
+    assert pages[-1]["response_metadata"]["next_cursor"] == ""
+    with pytest.raises(SlackApiError) as caught:
+        client.reactions_add(
+            channel="C0000GEN", timestamp=replies[0]["ts"], name="eyes"
+        )
+    assert caught.value.response["error"] == "already_reacted"
+
+
+def test_real_socket_concurrent_posts_have_consecutive_timestamps(
+    base_url: str,
+) -> None:
+    barrier = threading.Barrier(20)
+
+    def post(index: int) -> dict[str, Any]:
+        client = WebClient(token="xoxp-ana", base_url=base_url)
+        barrier.wait(timeout=10)
+        response = client.chat_postMessage(channel="C0000GEN", text=f"Post {index}")
+        assert response.status_code == 200
+        assert response["ok"] is True
+        assert isinstance(response.data, dict)
+        return dict(response.data)
+
+    with ThreadPoolExecutor(max_workers=20) as pool:
+        posted = list(pool.map(post, range(20)))
+    assert sorted(message["ts"] for message in posted) == [
+        f"1793448000.{index:06d}" for index in range(20)
+    ]
+    history = WebClient(token="xoxp-ana", base_url=base_url).conversations_history(
+        channel="C0000GEN"
+    )
+    assert {message["text"] for message in history["messages"][:20]} == {
+        f"Post {index}" for index in range(20)
+    }

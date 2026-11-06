@@ -1,22 +1,33 @@
 """Seeded Postgres template creation and isolated database lifecycle."""
 
 import hashlib
+import json
 import os
 import re
-from pathlib import Path
 from uuid import uuid4
 
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, create_mock_engine, text
 from sqlalchemy.engine import URL, make_url
+from sqlalchemy.engine.mock import MockConnection
 from sqlalchemy.pool import NullPool
 from sqlmodel import Session, SQLModel
 
 from chatter import seed
-from chatter.models import Channel, Member, Message, Reaction, Token, User, WorldMeta
+from chatter.models import (
+    Channel,
+    Emoji,
+    Member,
+    Message,
+    Reaction,
+    Token,
+    User,
+    WorldMeta,
+)
 from chatter.wire import ts_key
 
 __all__ = [
     "Channel",
+    "Emoji",
     "Member",
     "Message",
     "Reaction",
@@ -49,6 +60,8 @@ def _seed_database(url: URL) -> None:
     try:
         SQLModel.metadata.create_all(engine)
         with Session(engine) as session:
+            for name in seed.EMOJI:
+                session.add(Emoji(name=name))
             for user_id, name, real_name, is_bot in seed.USERS:
                 session.add(
                     User(id=user_id, name=name, real_name=real_name, is_bot=is_bot)
@@ -103,20 +116,43 @@ def _seed_database(url: URL) -> None:
         engine.dispose()
 
 
+def _template_fingerprint() -> str:
+    ddl: list[str] = []
+    engine: MockConnection = create_mock_engine(
+        "postgresql+psycopg://",
+        lambda statement, *args, **kwargs: ddl.append(
+            str(statement.compile(dialect=engine.dialect))
+        ),
+    )
+    SQLModel.metadata.create_all(engine)
+    values = {
+        name: getattr(seed, name)
+        for name in (
+            "USERS",
+            "TOKENS",
+            "CHANNELS",
+            "MEMBERS",
+            "MESSAGES",
+            "REACTIONS",
+            "EMOJI",
+            "CLOCK_US",
+        )
+    }
+    payload = json.dumps(
+        {"ddl": sorted(ddl), "seed": values}, sort_keys=True, separators=(",", ":")
+    )
+    return hashlib.sha256(payload.encode()).hexdigest()[:32]
+
+
 def fresh_world() -> str:
     """Clone a committed, content-addressed seed template; return a psycopg URL."""
-    fingerprint = hashlib.sha256(
-        b"\0".join(
-            Path(__file__).with_name(name).read_bytes()
-            for name in ("world.py", "models.py", "seed.py")
-        )
-    ).hexdigest()[:32]
-    template = f"chatter_template_{fingerprint}"
+    template = f"chatter_template_{_template_fingerprint()}"
     database = f"chatter_world_{uuid4().hex}"
     admin_url = _admin_url()
     engine = create_engine(admin_url, isolation_level="AUTOCOMMIT", poolclass=NullPool)
     try:
         with engine.connect() as connection:
+            quote = connection.dialect.identifier_preparer.quote_identifier
             connection.execute(text("SELECT pg_advisory_lock(:key)"), {"key": _LOCK_ID})
             try:
                 ready = connection.execute(
@@ -126,31 +162,47 @@ def fresh_world() -> str:
                 if ready is not True:
                     # An interrupted build is not marked ready and can be replaced.
                     if ready is not None:
-                        connection.execute(
-                            text(f'DROP DATABASE "{template}" WITH (FORCE)')
+                        connection.exec_driver_sql(
+                            f"DROP DATABASE {quote(template)} WITH (FORCE)"
                         )
-                    connection.execute(
-                        text(f'CREATE DATABASE "{template}" TEMPLATE template0')
+                    connection.exec_driver_sql(
+                        f"CREATE DATABASE {quote(template)} TEMPLATE template0"
                     )
                     try:
                         _seed_database(admin_url.set(database=template))
-                        connection.execute(
-                            text(
-                                f'ALTER DATABASE "{template}" WITH IS_TEMPLATE true ALLOW_CONNECTIONS false'
-                            )
+                        connection.exec_driver_sql(
+                            f"ALTER DATABASE {quote(template)} WITH IS_TEMPLATE true ALLOW_CONNECTIONS false"
                         )
                     except BaseException:
-                        connection.execute(
-                            text(f'DROP DATABASE "{template}" WITH (FORCE)')
+                        connection.exec_driver_sql(
+                            f"DROP DATABASE {quote(template)} WITH (FORCE)"
                         )
                         raise
-                connection.execute(
-                    text(f'CREATE DATABASE "{database}" TEMPLATE "{template}"')
+                obsolete = (
+                    connection.execute(
+                        text(
+                            "SELECT datname FROM pg_database "
+                            "WHERE starts_with(datname, 'chatter_template_') AND datname != :name"
+                        ),
+                        {"name": template},
+                    )
+                    .scalars()
+                    .all()
                 )
+                for name in obsolete:
+                    connection.exec_driver_sql(
+                        f"ALTER DATABASE {quote(name)} IS_TEMPLATE false"
+                    )
+                    connection.exec_driver_sql(
+                        f"DROP DATABASE {quote(name)} WITH (FORCE)"
+                    )
             finally:
                 connection.execute(
                     text("SELECT pg_advisory_unlock(:key)"), {"key": _LOCK_ID}
                 )
+            connection.exec_driver_sql(
+                f"CREATE DATABASE {quote(database)} TEMPLATE {quote(template)}"
+            )
     finally:
         engine.dispose()
     return admin_url.set(database=database).render_as_string(hide_password=False)

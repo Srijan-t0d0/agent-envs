@@ -11,7 +11,13 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from starlette.exceptions import HTTPException
 
 from chatter.arguments import require, validate_text
-from chatter.conversations import conversations_history, conversations_list
+from chatter.conversations import (
+    chat_post_message,
+    conversations_history,
+    conversations_list,
+    conversations_replies,
+    reactions_add,
+)
 from chatter.models import Token, User
 from chatter.wire import ApiError
 
@@ -44,6 +50,9 @@ METHODS: dict[str, Handler] = {
     "auth.test": auth_test,
     "conversations.list": conversations_list,
     "conversations.history": conversations_history,
+    "chat.postMessage": chat_post_message,
+    "conversations.replies": conversations_replies,
+    "reactions.add": reactions_add,
 }
 
 
@@ -85,8 +94,10 @@ async def read_call(
 def create_app(url: str) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
-        engine = create_async_engine(url)
-        app.state.sessions = async_sessionmaker(engine, class_=AsyncSession)
+        engine = create_async_engine(url, pool_size=2, max_overflow=3)
+        app.state.sessions = async_sessionmaker(
+            engine, class_=AsyncSession, expire_on_commit=False
+        )
         try:
             yield
         finally:

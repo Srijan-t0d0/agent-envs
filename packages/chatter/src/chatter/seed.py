@@ -51,4 +51,7 @@ REACTIONS = [  # channel, message ts, emoji name, user; in the order they were a
     ("C0000GEN", "1793444400.000200", "thumbsup", "U0000ANA"),
     ("C0000ENG", "1793446800.000400", "white_check_mark", "U0000BEN"),
 ]
+EMOJI = (  # the workspace's valid reaction names
+    "eyes", "heart", "joy", "pray", "raised_hands", "rocket", "tada", "thumbsup", "wave", "white_check_mark",
+)
 CLOCK_US = 1_793_448_000_000_000  # 2026-10-31T12:00:00Z, the world's frozen "now"

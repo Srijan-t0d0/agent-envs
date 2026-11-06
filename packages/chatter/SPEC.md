@@ -2,8 +2,8 @@
 
 This is the target contract for a seeded Slack RL world. The package implements
 `chatter.wire`, a Postgres world, and an HTTP adapter with `auth.test`,
-`conversations.list` and `conversations.history`. The three write/thread methods
-remain outside the current implementation. No live Slack credentials or network
+`conversations.list`, `conversations.history`, `chat.postMessage`,
+`conversations.replies` and `reactions.add`. No live Slack credentials or network
 access are needed by the world.
 
 ## Five wire rules
@@ -44,9 +44,12 @@ access are needed by the world.
 
 `create_app(url)` connects to a Postgres world through async SQLModel sessions.
 Its lifespan creates the async engine and session factory, and disposes the
-engine on shutdown. Each request owns a session; tokens identify persisted users.
+engine on shutdown. Sessions use `expire_on_commit=False` so write responses can
+read committed objects without implicit async I/O.
+Each world's `pool_size=2`, `max_overflow=3` caps its app at five connections to leave room for parallel worlds on the 100-connection server.
+Each request owns a session; tokens identify persisted users.
 The shared `METHODS` registry is read at request time; importing `chatter.api`
-registers `auth.test`, `conversations.list` and `conversations.history`.
+registers all six methods.
 GET and POST `/api/{method}` requests return HTTP 200 for success and API errors,
 checked in this order:
 
@@ -67,9 +70,9 @@ checked in this order:
 ## Postgres worlds
 
 `chatter.models` defines SQLModel tables for users, tokens, channels, members,
-messages, reactions and `world_meta`; `chatter.world` re-exports them and owns
+messages, reactions, emoji and `world_meta`; `chatter.world` re-exports them and owns
 database seeding and lifecycle. `chatter.api` owns HTTP dispatch,
-`chatter.conversations` owns the conversation read handlers, and
+`chatter.conversations` owns message, thread and reaction handlers, and
 `chatter.arguments` holds shared argument checks. Message timestamps and reply-parent
 references are integer microseconds (`BIGINT`); top-level parent references are
 NULL. Reactions retain insertion order, with uniqueness per message/name/user.
@@ -78,10 +81,15 @@ The seeded `clock_us` value in `world_meta` is the world's frozen clock.
 `fresh_world()` returns a `postgresql+psycopg` URL for a unique database cloned
 with `CREATE DATABASE ... TEMPLATE ...`. A seeded template is built once and
 reused; its name is `chatter_template_<fingerprint>`, using the first 32 hex
-digits of SHA-256 over `world.py`, `models.py` and the unchanged `seed.py`
-bytes. Changing any of them builds a new template; older templates are retained. A Postgres advisory
-lock serializes template creation and cloning across processes. Templates are
-marked ready only after seeding commits, then disallow connections. Interrupted
+digits of SHA-256 over canonical JSON containing sorted PostgreSQL DDL rendered
+from `SQLModel.metadata` and the seed values (users, tokens, channels, members,
+messages, reactions, emoji and clock). Source comments do not affect it.
+A Postgres advisory lock covers template checking, creation and obsolete-template
+cleanup only; clones run outside it. Once the current template is ready, other
+`chatter_template_*` databases are dropped, never worlds or unrelated databases.
+Concurrent callers must use the same schema/seed version: another fingerprint's
+cleanup can remove a template between unlocking and cloning.
+Templates are marked ready only after seeding commits, then disallow connections. Interrupted
 builds are replaced automatically.
 `drop_world(url)` force-drops a generated world even with open connections.
 Lifecycle operations use `CHATTER_ADMIN_URL`; API connections use the returned
@@ -110,6 +118,17 @@ below applies; this is separate from clamping an integer limit.
 Only the arguments listed below are supported. Defaults apply when optional
 arguments are omitted. A page can be empty; the next cursor, not its item count,
 is the authoritative end-of-pagination signal.
+
+Method validation stops at the first failing check, in this order:
+
+- `chat.postMessage`: missing channel → channel visibility → membership
+  (`not_in_channel`) → archived → text → thread target (`invalid_arguments`).
+- `conversations.replies`: missing channel → channel visibility → membership
+  (`no_permission`) → missing ts → thread target (`thread_not_found`) → cursor.
+- `reactions.add`: missing channel → channel visibility → membership
+  (`no_permission`) → archived → missing timestamp → malformed timestamp
+  (`bad_timestamp`) → message existence → missing name → emoji registry
+  (`invalid_name`) → duplicate reaction (`already_reacted`).
 
 ### `auth.test`
 
@@ -155,7 +174,9 @@ is the authoritative end-of-pagination signal.
 - **Response:** `ok`, `messages`, `has_more`,
   `response_metadata: {"next_cursor": "..."}`.
 - **Behavior:** parent first, then replies oldest first, with pagination over
-  that sequence. The parent appears on the first page only. A message without
+  that sequence. Every returned message has `thread_ts` equal to the parent's ts.
+  The parent appears on the first page only; a cursor names the next reply by ts
+  and must belong to this thread. A message without
   replies returns a one-message thread. A reply's `ts` resolves to its parent
   thread. `thread_ts` on replies refers to the parent, not another reply.
   History's descending helper is not used to sort thread pages.
@@ -168,9 +189,14 @@ is the authoritative end-of-pagination signal.
   timestamp). Since blocks and attachments are unsupported, nonempty text is
   necessary for a successful call.
 - **Response:** `ok`, `channel`, `ts`, `message` (the posted message object).
-- **Behavior:** append as the authenticated user, using a monotonic timestamp.
-  `thread_ts` posts a reply and updates the parent's `reply_count`; omitted
+- **Behavior:** append as the authenticated user, using
+  `make_ts(world_meta.clock_us, last channel timestamp)`, never real time.
+  Lock the channel row with `SELECT ... FOR UPDATE` before reading its last
+  timestamp; the lock lasts through the insert commit. Timestamps are unique
+  per channel, not globally. `thread_ts` posts a reply; a reply target resolves
+  to its parent thread. The parent's derived `reply_count` increases; omitted
   `thread_ts` posts to the channel timeline. No implicit channel joins.
+  Failed calls persist no changes.
 - **Errors:** `channel_not_found`, `not_in_channel`, `is_archived`, `no_text`
   (text absent or empty), `invalid_arguments` (malformed/unknown `thread_ts`).
   The latter is an explicit clone validation policy; the current method page
@@ -183,7 +209,12 @@ is the authoritative end-of-pagination signal.
 - **Response:** `{"ok": true}`.
 - **Behavior:** add the authenticated user's reaction to a message or reply.
   Each `(channel, timestamp, user, name)` can exist only once. Update the
-  message's reaction `users` and `count` together.
+  message's reaction `users` and `count` together. Valid names come from the
+  world's `emoji` table, not a Python constant. Reactions are grouped by name
+  in first-reaction order, with users in reaction insertion order.
+  Only PostgreSQL unique violation `23505` on the named
+  `reaction_message_name_user_key` constraint becomes `already_reacted`;
+  other integrity failures propagate.
 - **Errors:** `channel_not_found`, `no_permission`, `is_archived`,
   `bad_timestamp` (malformed timestamp), `message_not_found`, `invalid_name`
   (not in the world's emoji registry), `already_reacted`.
@@ -284,8 +315,7 @@ Users are seeded world objects. There is no `users.list` method in this subset;
 - `oldest`, `latest`, time-window/inclusive pagination, full Slack metadata,
   custom emoji management and reaction removal.
 - All unlisted methods and error codes: do not fake enterprise/scope failures.
-- The remaining three method handlers and RL reset/step/reward remain later
-  implementation work.
+- RL reset/step/reward remain later implementation work.
 
 ## Fidelity test
 
@@ -294,8 +324,8 @@ pointed at the clone using only `WebClient(token=..., base_url=... + "/api/")`
 must work unchanged for these six methods: normal SDK calls, pagination, thread
 ordering, and `SlackApiError` on `ok: false`. A real-port integration test
 verifies `auth.test` success and failure, plus the SDK's history and channel
-paging iterators. The remaining three methods retain their target contracts
-above.
+paging iterators, a threaded post, a reaction, thread paging at limit two, and
+20 simultaneous posts to one channel with consecutive frozen-clock timestamps.
 
 ## Sources
 

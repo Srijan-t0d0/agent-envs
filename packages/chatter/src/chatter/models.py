@@ -45,12 +45,22 @@ class Message(SQLModel, table=True):
     thread_ts: int | None = Field(default=None, sa_type=BigInteger)
 
 
+class Emoji(SQLModel, table=True):
+    name: str = Field(primary_key=True)
+
+
 class Reaction(SQLModel, table=True):
     __table_args__ = (
         ForeignKeyConstraint(
             ["channel_id", "message_ts"], ["message.channel_id", "message.ts"]
         ),
-        UniqueConstraint("channel_id", "message_ts", "name", "user_id"),
+        UniqueConstraint(
+            "channel_id",
+            "message_ts",
+            "name",
+            "user_id",
+            name="reaction_message_name_user_key",
+        ),
     )
 
     id: int | None = Field(default=None, primary_key=True)
@@ -61,5 +71,7 @@ class Reaction(SQLModel, table=True):
 
 
 class WorldMeta(SQLModel, table=True):
+    __tablename__ = "world_meta"  # pyright: ignore[reportAssignmentType]
+
     key: str = Field(primary_key=True)
     value: str
