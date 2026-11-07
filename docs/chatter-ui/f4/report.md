@@ -1,5 +1,7 @@
 # F4 — Reactions on messages and replies
 
+Historical feature evidence; acceptance here is not vertical completion under the current [completion policy](../README.md#vertical-completion-policy).
+
 ## Result
 
 Channel messages and thread parents/replies share reaction chips, current-user

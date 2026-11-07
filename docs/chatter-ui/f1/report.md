@@ -1,5 +1,7 @@
 # F1: message actions and shell fidelity
 
+Historical feature evidence; acceptance here is not vertical completion under the current [completion policy](../README.md#vertical-completion-policy).
+
 **Accepted against parent `5f6db22`.** The original and local desktop shell,
 message typography and composer geometry already matched the measured baseline;
 F1 preserves those properties instead of rewriting them. This increment adds

@@ -12,6 +12,15 @@ def require(args: dict[str, Any], name: str) -> Any:
     return value
 
 
+def include_locale(args: dict[str, Any]) -> bool:
+    value = args.get("include_locale", False)
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str) and value in ("true", "false", "1", "0"):
+        return value in ("true", "1")
+    raise ApiError("invalid_arguments")
+
+
 def page_limit(args: dict[str, Any]) -> int:
     value = args.get("limit", 100)
     if isinstance(value, bool) or not isinstance(value, (str, int)):

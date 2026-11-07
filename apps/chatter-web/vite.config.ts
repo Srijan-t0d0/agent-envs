@@ -62,7 +62,11 @@ export default defineConfig(({ command }) => {
           "**/playwright.config.*",
         ],
       },
-      proxy: { "/api/": proxy, "^/ui/bootstrap(?:\\?|$)": proxy },
+      proxy: {
+        "/api/": proxy,
+        "^/ui/(?:bootstrap|replace-private-channel|group-name|group-send|history|replies)(?:\\?|$)":
+          proxy,
+      },
     },
     preview: { host: "127.0.0.1", port: 4173, strictPort: true },
     build: { sourcemap: false },

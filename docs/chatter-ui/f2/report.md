@@ -1,5 +1,7 @@
 # F2 — Older history
 
+Historical feature evidence; acceptance here is not vertical completion under the current [completion policy](../README.md#vertical-completion-policy).
+
 ## Result
 
 Older messages load automatically on upward scroll through the existing

@@ -147,7 +147,7 @@ test("uncertain committed write and confirmed refresh failure require read recov
   );
   expect(calls).toBe(1);
   await page.route(
-    "**/api/conversations.replies**",
+    "**/ui/replies**",
     (route) => route.fulfill({ status: 503 }),
     { times: 1 },
   );
@@ -280,7 +280,7 @@ test("stale held thread read cannot undo confirmed parent reaction", async ({
     arrived = resolve;
   });
   await page.route(
-    "**/api/conversations.replies**",
+    "**/ui/replies**",
     async (route) => {
       const response = await route.fetch();
       arrived();

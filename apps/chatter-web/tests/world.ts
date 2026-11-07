@@ -21,7 +21,12 @@ export type Snapshot = {
 
 type World = {
   snapshot(): Promise<Snapshot>;
+  memberRows(): Promise<{ channel_id: string; user_id: string }[]>;
   addHistory(count?: number): Promise<void>;
+  addProfileFixture(): Promise<void>;
+  addDirectoryRolesFixture(): Promise<void>;
+  addProfileGroupFixtures(): Promise<void>;
+  addDisplayNameFixture(): Promise<void>;
   sdkHistory(): Promise<string[][]>;
   addReplies(parent: number, count: number): Promise<void>;
   addEmoji(name: string): Promise<void>;
@@ -164,6 +169,19 @@ async function startWorld(): Promise<World> {
     return {
       snapshot: async () =>
         JSON.parse(await command("snapshot", url)) as Snapshot,
+      memberRows: async () => JSON.parse(await command("member-rows", url)),
+      addProfileFixture: async () => {
+        await command("profile-fixture", url);
+      },
+      addDirectoryRolesFixture: async () => {
+        await command("directory-roles-fixture", url);
+      },
+      addProfileGroupFixtures: async () => {
+        await command("profile-group-fixtures", url);
+      },
+      addDisplayNameFixture: async () => {
+        await command("display-name-fixture", url);
+      },
       addHistory: async (count) => {
         await command("history", url, ...(count === undefined ? [] : [count]));
       },

@@ -4,6 +4,32 @@ import { webPort } from "../dev-config";
 
 const welcome = "Welcome to Chatter! Say hi in this channel.";
 
+test("workspace rejects an invalid bootstrap display name", async ({
+  page,
+}) => {
+  await page.route("**/ui/bootstrap", async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    body.users[0].display_name = null;
+    await route.fulfill({ response, json: body });
+  });
+  await page.goto("/");
+  await expect(page.getByRole("alert")).toHaveText(
+    "The server returned an invalid response.",
+  );
+});
+
+test("workspace rejects an invalid frozen world time", async ({ page }) => {
+  await page.route("**/ui/bootstrap", async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    body.world_time = null;
+    await route.fulfill({ response, json: body });
+  });
+  await page.goto("/");
+  await expect(page.getByRole("alert")).toHaveText("Invalid workspace time.");
+});
+
 test("a committed send with a dropped response keeps its draft and never retries", async ({
   page,
   world,
@@ -99,7 +125,7 @@ test("history failures and invalid timestamps are recoverable and clear the old 
 }) => {
   await page.goto("/");
   await expect(page.getByText(welcome, { exact: true })).toBeVisible();
-  await page.route("**/api/conversations.history**", (route) =>
+  await page.route("**/ui/history**", (route) =>
     route.fulfill({
       status: 200,
       contentType: "application/json",
@@ -125,7 +151,7 @@ test("history failures and invalid timestamps are recoverable and clear the old 
   await expect(
     page.getByRole("button", { name: "Send message" }),
   ).toBeDisabled();
-  await page.unroute("**/api/conversations.history**");
+  await page.unroute("**/ui/history**");
   await page.getByRole("button", { name: "Reload history" }).click();
   await expect(
     page.getByText("Deploy 412 finished: api, web.", { exact: true }),
@@ -140,6 +166,7 @@ test("empty histories and empty intermediate channel pages are supported", async
   await page.route("**/api/conversations.list**", async (route) => {
     const url = new URL(route.request().url());
     url.searchParams.set("limit", "1");
+    url.searchParams.set("exclude_archived", "true");
     const response = await route.fetch({ url: url.toString() });
     const body = await response.json();
     pages++;
@@ -147,7 +174,7 @@ test("empty histories and empty intermediate channel pages are supported", async
       emptyPage = true;
     await route.fulfill({ response });
   });
-  await page.route("**/api/conversations.history**", (route) =>
+  await page.route("**/ui/history**", (route) =>
     route.fulfill({
       status: 200,
       contentType: "application/json",

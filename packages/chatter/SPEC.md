@@ -4,8 +4,10 @@ This is the target contract for a seeded Slack RL world. The package implements
 `chatter.wire`, a Postgres world, and an HTTP adapter with `auth.test`,
 `conversations.list`, `conversations.history`, `chat.postMessage`,
 `conversations.replies` and `reactions.add`, plus the bounded `reactions.remove`
-extension below. No live Slack credentials or network access are needed by the
-world.
+extension, channel-management methods, and `users.list` and `users.info` projections below. No live
+Slack credentials or network access are needed by the world.
+
+This document records the current bounded implementation, not proof of a completed vertical. Apply the [vertical completion policy](../../docs/chatter-ui/README.md#vertical-completion-policy) to required public API fields and behavior as well as UI and persistence; documented omissions are gaps where required by the vertical.
 
 ## Five wire rules
 
@@ -50,7 +52,7 @@ read committed objects without implicit async I/O.
 Each world's `pool_size=2`, `max_overflow=3` caps its app at five connections to leave room for parallel worlds on the 100-connection server.
 Each request owns a session; tokens identify persisted users.
 The shared `METHODS` registry is read at request time; importing `chatter.api`
-registers all six methods.
+registers the methods listed in this specification.
 GET and POST `/api/{method}` requests return HTTP 200 for success and API errors,
 checked in this order:
 
@@ -92,14 +94,23 @@ Concurrent callers must use the same schema/seed version: another fingerprint's
 cleanup can remove a template between unlocking and cloning.
 Templates are marked ready only after seeding commits, then disallow connections. Interrupted
 builds are replaced automatically.
+Schema/seed changes produce a new template and newly generated disposable worlds;
+existing world databases are not migrated. In particular, worlds created before
+channel topic/purpose metadata, `Channel.kind`/`dm_key`, user profile fields, or user/channel `locale` were added are incompatible with
+the current models and must be recreated; recreation discards their data. There
+is no persistent-world migration convention or automatic in-place upgrade.
 `drop_world(url)` force-drops a generated world even with open connections.
 Lifecycle operations use `CHATTER_ADMIN_URL`; API connections use the returned
 world URL. CaseOps storage is independent and remains SQLite.
 
 ## Common conventions and errors
 
-All six methods require authentication. `not_authed` and `invalid_auth` are
-possible on each; methods with required arguments additionally return
+All registered methods require authentication. `not_authed`, `invalid_auth` and
+`account_inactive` (a credential for a deactivated user) are possible on each;
+deactivated identities are rejected before method-specific validation or writes.
+Internal UI routes likewise return HTTP 401 for deactivated credentials. Active
+callers can still read a deactivated person's profile; history and memberships are
+not erased by deactivation. Methods with required arguments additionally return
 `missing_argument` if one is absent. `auth.test` and `conversations.list` have
 no required method-specific arguments, so cannot produce `missing_argument`
 for those arguments. Empty required IDs count as missing. Method-specific
@@ -136,13 +147,16 @@ Method validation stops at the first failing check, in this order:
 - **Arguments:** no method-specific arguments.
 - **Response:** `ok`, `url` (workspace URL), `team` (workspace name), `user`
   (username), `team_id`, `user_id`.
+- Workspace `team`, `team_id` and `url` are persisted in `world_meta` and seeded
+  into each isolated world. User/conversation projections use the same identity;
+  workspace metadata participates in the template content fingerprint.
 - **Errors:** authentication errors only.
 
 ### `conversations.list`
 
 - **Arguments:** `cursor` (default `""`), `limit` (default 100),
   `exclude_archived` (default false), `types` (comma-separated
-  `public_channel,private_channel`, default `public_channel`).
+  `public_channel,private_channel,im,mpim`, default `public_channel`).
 - **Response:** `ok`, `channels` (channel objects),
   `response_metadata: {"next_cursor": "..."}`.
 - **Behavior:** list only channels visible to the caller, respecting type and
@@ -153,6 +167,52 @@ Method validation stops at the first failing check, in this order:
 - **Errors:** `invalid_cursor` for malformed/unknown channel cursors;
   `invalid_limit` for a non-integer limit; `invalid_types` for unsupported channel
   types. Integer limits are clamped to 1..999 (the clone's chosen policy).
+
+### `conversations.info` and `conversations.members` (bounded reads)
+
+- Both require `channel`; public channels are visible without joining, while
+  private channels and IM/MPIM require membership and otherwise return
+  `channel_not_found`. The clone has no Slack scope enforcement.
+- `info` returns persisted identity (`id`, `name`, `name_normalized`,
+  `context_team_id`), creation, type, archive and caller-membership flags.
+  IM/MPIM objects include current member IDs; IM also identifies the other `user`
+  (the caller for a self-DM). `include_num_members=true` adds a count;
+  it is absent by default. `include_locale=true` adds the persisted conversation
+  locale as `channel.locale`; it is absent otherwise. Channel topic and purpose
+  include persisted `value`, `creator`, and `last_set`; unread and shared metadata
+  are not modeled.
+- `members` returns ordered user IDs and a cursor (default limit 100; integer
+  limits clamp to 1..999). Cursors are channel-bound; malformed, unknown and
+  cross-channel cursors return `invalid_cursor`. Membership comes from Postgres.
+  These are bounded projections, not complete Slack conversation objects.
+
+### `conversations.open` (bounded DM implementation)
+
+- Accepts `users` (1–8 comma-separated IDs) or an existing `channel`, plus
+  `return_im` and `prevent_creation`. Exact member sets, including the caller,
+  are idempotent across ordering and concurrent opens; creation is serialized by
+  a Postgres transaction advisory lock and a unique member-set key. IM/MPIM
+  membership and messages persist in the same world. Only members can discover,
+  resume, read or post to a DM. Self-DM is a clone policy, not a measured Slack
+  API behavior. Deleted and unknown recipients are rejected.
+- The default response contains only the ID; `return_im=true` returns the
+  persisted conversation projection from `conversations.info`, including
+  membership. For MPIM opens by `users`, returned `members` preserves supplied
+  recipient order and appends the caller if absent; canonical member-set identity
+  remains order-independent. Channel-ID opens and info/list use stable member-ID
+  order. Existing conversations also return `no_op` and `already_open`.
+  Unread/open state, scopes, DM close state, external users and app-install
+  distinctions belong to other verticals and are not fabricated here.
+  `conversations.list` includes a Chatter display `members` projection;
+  `conversations.members` remains the paged public membership method.
+  `is_channel` is true for channel-kind and modern MPIM conversations, and false
+  for IM, matching the directly probed app-inclusive MPIM. The live bot response
+  omitted `members`; this clone's ordered member array is an explicit display/
+  compatibility extension, not evidence that every Slack token receives that field.
+  Human-token member-array shape remains unverified in the reference workspace.
+- Errors include `users_list_not_supplied`, `invalid_arguments`,
+  `too_many_users`, `user_not_found`, `user_disabled`, `channel_not_found`, and
+  `method_not_supported_for_channel_type`. No scope or rate-limit enforcement.
 
 ### `conversations.history`
 
@@ -183,6 +243,52 @@ Method validation stops at the first failing check, in this order:
   History's descending helper is not used to sort thread pages.
 - **Errors:** `channel_not_found`, `no_permission`, `thread_not_found` (invalid
   timestamp or no message at `ts`), `invalid_cursor`.
+
+### `chat.update` and `chat.delete` (bounded text-only implementation)
+
+Both require `channel` and `ts`, membership, and authorship; private nonmembers
+receive `channel_not_found`, public nonmembers `no_permission`, and other authors
+`cant_update_message` / `cant_delete_message`. Archived conversations return
+`is_inactive`. Update requires nonempty `text` (at most 4,000 characters) and
+returns `channel`, `ts`, `text`, and a bounded message projection. It records an
+`edited` user and deterministic, monotonically increasing timestamp using the
+world clock. Blocks, attachments, markdown, metadata, files and broadcasting are
+not supported. Delete returns `channel` and `ts`, clears stored text and reactions,
+and retains a deleted row so reply foreign keys remain intact. Deleted messages
+are omitted from history and reply counts, and cannot be mutated or reacted to.
+Replies to a deleted parent remain in storage. The public `conversations.replies`
+currently rejects that thread with `thread_not_found`. A member may post a new
+reply using the retained deleted root timestamp, or a live reply timestamp,
+including when no live replies remain; deleted reply targets are rejected. This
+local posting behavior is based on observed source UI, not a verified Slack public
+API contract. The authenticated internal `/ui/history` and `/ui/replies` display
+contracts below make existing replies discoverable without asserting a Slack
+public tombstone shape. Neither API models scopes, admin deletion policy,
+message edit windows, or full Slack message objects. See official
+[`chat.update`](https://docs.slack.dev/reference/methods/chat.update/) and
+[`chat.delete`](https://docs.slack.dev/reference/methods/chat.delete/).
+
+### Internal deleted-thread display reads
+
+`GET /ui/history?channel=…&limit=…&cursor=…` and
+`GET /ui/replies?channel=…&ts=…&limit=…&cursor=…` require a bearer token.
+They use the same authorization, limits, cursor ordering, envelopes, and ordinary
+message projections as their public counterparts. Authentication failures are
+HTTP 401; authorized Slack-shaped errors use `{ok:false,error:...}`. The Vite
+local-only proxy injects its server-side token for these exact paths.
+
+A deleted root with at least one live reply appears in display history as exactly
+`{ts, thread_ts: ts, deleted: true, reply_count}`; deleted roots with no live
+replies are omitted from display history. Display replies accepts a deleted root
+or a live reply's timestamp and returns that same sanitized root placeholder on
+the first page, followed by nondeleted replies in chronological, cursor-paginated
+order. A direct lookup of a deleted root with no remaining replies returns a
+placeholder with count zero. Deleted replies are omitted. No deleted root author,
+text, edited metadata, reactions, or public Slack `subtype` is exposed. Public
+history still omits the root; public replies still rejects the deleted-root thread.
+This is a Chatter UI contract, not a documented Slack Web API projection.
+
+Frontend integration uses these routes to display the placeholder and retain thread navigation; see the [message lifecycle evidence and gaps](../../docs/chatter-ui/verticals/02-message-lifecycle.md). Do not send the placeholder to normal message/reaction controls. A new thread reply may target the retained root timestamp, subject to the usual membership and archive checks.
 
 ### `chat.postMessage`
 
@@ -232,7 +338,13 @@ IDs in these examples are illustrative, not the required seed.
 {
   "id": "C012AB3CD",
   "name": "general",
+  "name_normalized": "general",
+  "context_team_id": "T0000CHAT",
+  "created": 1790859600,
+  "creator": "U0000ANA",
   "is_channel": true,
+  "is_im": false,
+  "is_mpim": false,
   "is_private": false,
   "is_archived": false,
   "is_member": true,
@@ -241,7 +353,10 @@ IDs in these examples are illustrative, not the required seed.
 ```
 
 `is_member` is relative to the caller; `num_members` is the number of current
-members. `is_channel` is true for the supported public/private channels.
+members (always in list, opt-in in info). `is_channel` is true for supported
+public/private channels and modern MPIM, and false for IM; `is_mpim` still
+separately identifies the group conversation. Channel names
+are validated lowercase ASCII, so `name_normalized` equals the persisted name.
 
 ### Message
 
@@ -278,8 +393,54 @@ field on every message.
 }
 ```
 
-Users are seeded world objects. There is no `users.list` method in this subset;
-`auth.test` exposes the current user's ID and username, not this whole object.
+Users are seeded world objects. `users.list` and `users.info` return the fields
+above plus the persisted workspace `team_id`, timezone (`tz`, `tz_label`,
+`tz_offset`), and role flags (`is_admin`, `is_owner`, `is_primary_owner`,
+`is_restricted`, `is_ultra_restricted`, `is_app_user`). Pending-invitation state
+is persisted as `is_invited_user`; its wire key appears only when true, matching
+the documented invited-but-not-signed-in user object. Seeded users default to UTC
+and ordinary local roles; timezone offsets are persisted rather than adjusted by
+wall-clock daylight saving. The `profile` contains persisted `real_name`,
+`display_name`, `title`, `phone`, `email`, `status_text`, and `status_emoji`, plus
+workspace `team` and derived `real_name_normalized`/`display_name_normalized`.
+Normalized fields filter non-Latin alphabetic characters; the original names are
+preserved. This follows the documented filtering description, not a claim about
+Slack's undisclosed full Unicode normalization algorithm. Empty values are persisted,
+not inferred. Seeded display names match usernames; other new fields start empty.
+They read the same Postgres
+world, including deleted users. `users.list` uses ID-ordered keyset pagination,
+the existing 100-item default and 1..999 limit policy, and user-specific opaque
+cursors; invalid or unknown cursors return `invalid_cursor`. `users.info` returns
+`user_not_found` for an unknown ID; omitted `user` selects the caller as a clone
+policy, not a measured Slack default. Authentication follows the existing rules.
+User and conversation locales are persisted independently, defaulting to `en-US`
+for seeded and newly created rows (including SQL inserts omitting the column).
+`include_locale=true` adds the persisted locale at the user object's top level;
+it is absent by default and is not added inside `profile`. The same flag applies
+to `conversations.info` at `channel.locale`, not the IM's user ID. The clone
+accepts JSON booleans and the strings `true`, `false`, `1`, `0`; other values
+return `invalid_arguments` (a clone validation policy). Images, scope
+checks and the rest of Slack's richer user object are not modeled. `team_id` is
+ignored for this single-workspace clone.
+These methods are partial, not a claim of full Slack API compatibility.
+
+### Conversation metadata history events
+
+Changed channel names, topics and descriptions, and MPIM names and topics, create
+durable system messages in the same world's message table and chronological
+history. `channel_name` and `group_name` carry `old_name` and `name` (empty on group
+name removal); `channel_topic` and `group_topic` carry `topic` (empty on clearing);
+`channel_purpose` carries `purpose`. Each carries `type`, actor `user`, `ts`,
+`subtype` and fallback `text`. These use documented metadata-message field shapes.
+The modern reference MPIM's wire subtype could not be read because the authorized
+bot lacks history scope: `group_name`/`group_topic` are the clone's explicit
+representations of observed UI events, not empirically verified modern MPIM wire
+subtypes. Fallback text is internal display wording, not a claim of verbatim Slack
+wire text. These rows cannot be edited, deleted, reacted to or used as thread
+targets through ordinary message operations. The channel-row lock and frozen
+clock serialize system/user timestamps; canceled, rejected and no-op metadata
+actions create no events. A failed event insertion rolls back the metadata write
+(and the user message for an atomic named send).
 
 ## Local timestamp and cursor primitives
 
@@ -306,9 +467,8 @@ Users are seeded world objects. There is no `users.list` method in this subset;
 
 The original six-method contract above remains the compatibility baseline.
 The approved refinement adds the bounded seventh method and display metadata
-below; see [the implementation gates](../../docs/chatter-ui/implementation-plan.md).
-Older-history and thread UI reuse existing methods. No new history/thread route,
-message store, schema migration or replacement authentication system was added.
+below; see the [historical refinement reports](../../docs/chatter-ui/README.md#evidence-layout).
+Older-history and thread UI reuse existing methods; deleted-thread display uses the internal routes documented above.
 
 ### `reactions.remove`
 
@@ -348,27 +508,103 @@ The message-only scope, registry checks, validation precedence and archived-chan
 policy above are deliberate bounded choices; SDK compatibility is not a claim of
 full Slack behavioral parity.
 
+### Internal UI group display name
+
+IM/MPIM projections include the Chatter-specific `group_display_name`, empty when
+unnamed; it is separate from the canonical name and DM member key.
+`POST /ui/group-name` is an authenticated internal operation, not Slack
+`conversations.rename`. It accepts `{channel, name, only_if_empty?, expected_name?}`,
+requires MPIM membership, and locks the conversation row. Names are trimmed,
+limited to 80 characters and reject control/surrogate characters. An empty name
+clears it, as observed in Slack; display labels then fall back to participants.
+Outsiders receive `channel_not_found`; archived groups reject writes.
+`only_if_empty` protects initial naming; `expected_name` compares the current
+persisted name under the same lock and returns `name_changed` without writes on
+conflict. A changed name adds one durable `group_name` history event; an unchanged
+name is a no-op. Member identities and `dm_key` never change.
+
+New message offers optional naming for new or existing unnamed groups, not an
+already named target. `POST /ui/group-send` accepts
+`{channel, text, name, expected_name}` and atomically writes a validated user
+message followed by a naming event. A stale name rejects without posting.
+It returns the same `{ok, channel, ts, message}` success shape as a normal post.
+Opening/resolving the group is still a separate operation; a failed send may
+leave an empty opened group. A lost atomic-send response may have saved both the
+name and message: retain the draft, lock retries, and recover by reading state.
+Refresh is not part of the write transaction.
+
+### Internal UI private-channel replacement
+
+`POST /ui/replace-private-channel` is an authenticated Chatter UI contract, not a Slack Web API method. It accepts JSON `{ "channel": id, "users": [id, ...] }` and the same Bearer credential as `/ui/bootstrap`. It requires a current member who is also the creator of a non-archived private channel (the supported rename permission); inaccessible private channels return `channel_not_found`. It rejects empty, duplicate, unknown, deleted or already-member invitees. On success `{ok: true, channel: {id, name}, archived: {id, name}}` identifies both channels; modeled validation errors return `{ok: false, error}`, and invalid authentication returns HTTP 401. Other failures are not confirmation of either outcome.
+
+Under the shared name lock and a locked original channel, one transaction checks uniqueness, renames the original to an available `-archived` suffix (numbered on collision, truncating the base to 80 characters), archives it, and creates a fresh private channel with the original name and the union of original members and invitees. It leaves old messages, replies and reactions on the old ID and copies none to the fresh ID. Original-members union is the bounded implementation of the source warning; the source probe did not establish multi-member behavior. The UI requires an extra explicit final confirmation, a deliberate safety difference from the observed source, and does not automatically retry an unknown outcome.
+
 ### UI display metadata
 
 The authenticated `/ui/bootstrap` response includes `emoji_names: list[str]`,
-reading public names from this world's emoji registry in stable sorted order.
+reading public names from this world's emoji registry in stable sorted order,
+and `world_time: int`, seconds from the persisted frozen world clock. Profiles
+combine this timestamp with the user's stored timezone offset to show local time
+without depending on the host clock or timezone.
 The current user/user-display fields and HTTP-401 auth behavior are preserved;
 no tokens, memberships or hidden channel state are exposed. This is UI metadata,
 not an invented Slack `emoji.list` method. The frontend validates the additive
 field and uses it as the picker authority; generated wire schemas/types remain
 deferred.
 
-## Out of scope
+## Channel management
+
+The registered `conversations.create`, `join`, `leave`, `invite`, `rename`,
+`setTopic`, `setPurpose`, `archive`, and `unarchive` methods use the existing
+HTTP authentication and errors. They operate on channels, with `setTopic` also
+supporting observed MPIM topic editing; other IM/MPIM channel-management calls
+remain unsupported. Private conversations remain invisible to nonmembers. Creation adds the caller as a member;
+public joins add the caller and repeat joins return an `already_in_channel`
+warning. Leaving an unjoined public channel returns `not_in_channel: true`, and
+leaving or archiving the seeded general channel is prohibited. Archived channels
+reject writes and joins. Unarchive adds the caller; bot unarchive is rejected.
+
+Names use lowercase ASCII letters, numbers, hyphen and underscore (1–80 chars,
+not punctuation alone), unique across public, private and archived channels.
+Creation and rename serialize name checks; rename requires channel membership and
+its creator. Persisted user role metadata does not add administrator/manager
+permission overrides. Invites require membership,
+accept 1–1000 unique comma-separated users and reject unknown, deleted, existing,
+or self invitees atomically. A multi-user failure returns `errors` entries for
+all rejected IDs and uses the first error as its top-level error. With
+`force=true` and multiple IDs, invalid invitees are skipped. These error/force
+details are bounded clone policies; Slack documents
+additional invite edge cases. Channel-row locks serialize membership and archive
+changes. Topic and purpose accept empty strings and up to 250 characters, and
+persist their setter and the frozen world-clock timestamp. `info`, `list` and
+mutation channel projections expose matching metadata. MPIM topic changes add a
+`group_topic` history event; unchanged topics add no event. Failures leave no writes.
+Existing worlds require recreation after this schema change; never discard a world
+without its owner's consent.
+
+Official method references: [create](https://docs.slack.dev/reference/methods/conversations.create/),
+[join](https://docs.slack.dev/reference/methods/conversations.join/),
+[leave](https://docs.slack.dev/reference/methods/conversations.leave/),
+[invite](https://docs.slack.dev/reference/methods/conversations.invite/),
+[rename](https://docs.slack.dev/reference/methods/conversations.rename/),
+[setTopic](https://docs.slack.dev/reference/methods/conversations.setTopic/),
+[setPurpose](https://docs.slack.dev/reference/methods/conversations.setPurpose/),
+[archive](https://docs.slack.dev/reference/methods/conversations.archive/), and
+[unarchive](https://docs.slack.dev/reference/methods/conversations.unarchive/).
+
+## Current implementation limits
+
+These describe unsupported behavior, not approved exclusions from a vertical's requirements.
 
 - OAuth flows, scopes, token provisioning/revocation, enterprise organizations,
   workspace administration, Slack Connect and real Slack integration.
 - Rate limits, retry headers, billing tiers and tier-specific history limits.
 - Blocks, attachments, files, uploads, rich-text rendering, unfurls, markdown
   transformations and notification delivery. Text is stored as provided.
-- DMs/group DMs, channel creation/joins/invites, membership mutation and channel
-  name addressing. Calls use seeded channel IDs.
-- Edits, deletes, scheduled/ephemeral messages, bot impersonation, thread
-  broadcasts, message subtypes and realtime events/RTM/socket mode.
+- Channel name addressing; calls use channel IDs.
+- Scheduled/ephemeral messages, bot impersonation, thread
+  broadcasts, message subtypes other than the group metadata events below,
+  and realtime events/RTM/socket mode.
 - `oldest`, `latest`, time-window/inclusive pagination, full Slack metadata,
   custom emoji management. Only the bounded message/reply reaction removal above
   is supported; file/file-comment targets remain unsupported.
@@ -403,3 +639,6 @@ state and concurrent same-row removal.
 - [Message example](https://docs.slack.dev/reference/events/message/)
 - [Pinned SDK release](https://pypi.org/project/slack-sdk/3.45.0/)
 - [User object](https://docs.slack.dev/reference/objects/user-object/)
+- [users.list](https://docs.slack.dev/reference/methods/users.list/)
+- [users.info](https://docs.slack.dev/reference/methods/users.info/)
+- [conversations.info](https://docs.slack.dev/reference/methods/conversations.info/)

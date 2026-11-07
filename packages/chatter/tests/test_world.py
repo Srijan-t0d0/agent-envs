@@ -161,6 +161,9 @@ def test_fingerprint_tracks_seed_and_schema(monkeypatch: pytest.MonkeyPatch) -> 
         patch.setattr(seed, "CLOCK_US", seed.CLOCK_US + 1)
         assert world._template_fingerprint() != original
     with monkeypatch.context() as patch:
+        patch.setitem(world._WORKSPACE_META, "team_id", "TCHANGED")
+        assert world._template_fingerprint() != original
+    with monkeypatch.context() as patch:
         patch.setattr(seed, "TOKENS", dict(reversed(list(seed.TOKENS.items()))))
         assert world._template_fingerprint() == original
     table = SQLModel.metadata.tables["emoji"]

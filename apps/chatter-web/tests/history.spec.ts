@@ -1,7 +1,7 @@
 import { test, expect, type Snapshot } from "./world";
 import type { Locator } from "@playwright/test";
 
-const history = "**/api/conversations.history**";
+const history = "**/ui/history**";
 async function scrollUp(timeline: Locator) {
   await timeline.hover();
   await timeline.page().mouse.wheel(0, -10000);

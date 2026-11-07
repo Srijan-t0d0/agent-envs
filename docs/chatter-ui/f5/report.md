@@ -1,5 +1,7 @@
 # F5 — Integrated acceptance
 
+Historical feature evidence; acceptance here is not vertical completion under the current [completion policy](../README.md#vertical-completion-policy).
+
 ## Accepted scope
 
 Shell/message focus, older-history scrolling, durable thread conversations and

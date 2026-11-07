@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { loadReplies, type Message, type User } from "./api";
 import { Icon, Unavailable } from "./icons";
+import { MessageEditor, type MessageMutation } from "./MessageEditor";
 import {
   ReactionChips,
   ReactionPicker,
@@ -17,6 +18,11 @@ type Props = {
   channel: string;
   root: string;
   users: User[];
+  currentUserId: string;
+  resolveMessage(message: Message): Message | null;
+  messageMutation(ts: string): MessageMutation | undefined;
+  onChangeMessage(message: Message, text?: string): Promise<boolean>;
+  messageEpoch: number;
   reactionControls(message: Message): ReactionControls;
   reactionReadEpoch(): number;
   onReactionRead(messages: Message[], epoch: number): void;
@@ -32,6 +38,11 @@ export function ThreadView({
   channel,
   root,
   users,
+  currentUserId,
+  resolveMessage,
+  messageMutation,
+  onChangeMessage,
+  messageEpoch,
   reactionControls,
   reactionReadEpoch,
   onReactionRead,
@@ -97,18 +108,21 @@ export function ThreadView({
       active = false;
       abort.abort();
     };
-  }, [channel, root, attempt, composer.confirmed.length]);
+  }, [channel, root, attempt, composer.confirmed.length, messageEpoch]);
   const byTimestamp = new Map(
     composer.confirmed.map((message) => [message.ts, message]),
   );
   for (const message of messages ?? []) byTimestamp.set(message.ts, message);
-  const displayed = [...byTimestamp.values()].sort((a, b) => {
-    if (a.ts === root) return -1;
-    if (b.ts === root) return 1;
-    const aTime = BigInt(a.ts.replace(".", ""));
-    const bTime = BigInt(b.ts.replace(".", ""));
-    return aTime < bTime ? -1 : aTime > bTime ? 1 : 0;
-  });
+  const displayed = [...byTimestamp.values()]
+    .map(resolveMessage)
+    .filter((message): message is Message => message !== null)
+    .sort((a, b) => {
+      if (a.ts === root) return -1;
+      if (b.ts === root) return 1;
+      const aTime = BigInt(a.ts.replace(".", ""));
+      const bTime = BigInt(b.ts.replace(".", ""));
+      return aTime < bTime ? -1 : aTime > bTime ? 1 : 0;
+    });
   function onKey(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (
       event.key === "Enter" &&
@@ -147,7 +161,9 @@ export function ThreadView({
           </div>
         ) : null}
         {displayed.map((message, index) => {
-          const user = users.find((item) => item.id === message.user);
+          const user = message.deleted
+            ? undefined
+            : users.find((item) => item.id === message.user);
           const name = user?.real_name || user?.name || "Unknown user";
           return (
             <div key={message.ts}>
@@ -157,39 +173,51 @@ export function ThreadView({
                   {displayed.length === 2 ? "reply" : "replies"}
                 </div>
               ) : null}
-              <article
-                className="thread-message"
-                data-thread-ts={message.ts}
-                tabIndex={0}
-              >
-                <div className="thread-avatar" aria-hidden="true">
-                  {name
-                    .split(" ")
-                    .map((part) => part[0])
-                    .slice(0, 2)
-                    .join("")}
-                </div>
-                <div>
-                  <strong>{name}</strong>{" "}
-                  <time>
-                    {new Intl.DateTimeFormat("en-US", {
-                      hour: "numeric",
-                      minute: "2-digit",
-                    }).format(
-                      new Date(Number(message.ts.split(".")[0]) * 1000),
-                    )}
-                  </time>
-                  <p>{message.text}</p>
-                  <ReactionChips {...reactionControls(message)} />
-                </div>
-                <div
-                  className="message-actions thread-message-actions"
-                  role="group"
-                  aria-label="Message actions"
+              {message.deleted ? (
+                <article className="thread-message" data-thread-ts={message.ts}>
+                  This message was deleted.
+                </article>
+              ) : (
+                <article
+                  className="thread-message"
+                  data-thread-ts={message.ts}
+                  tabIndex={0}
                 >
-                  <ReactionPicker {...reactionControls(message)} />
-                </div>
-              </article>
+                  <div className="thread-avatar" aria-hidden="true">
+                    {name
+                      .split(" ")
+                      .map((part) => part[0])
+                      .slice(0, 2)
+                      .join("")}
+                  </div>
+                  <div>
+                    <strong>{name}</strong>{" "}
+                    <time>
+                      {new Intl.DateTimeFormat("en-US", {
+                        hour: "numeric",
+                        minute: "2-digit",
+                      }).format(
+                        new Date(Number(message.ts.split(".")[0]) * 1000),
+                      )}
+                    </time>
+                    <MessageEditor
+                      message={message}
+                      allowed={writable && message.user === currentUserId}
+                      state={messageMutation(message.ts)}
+                      onEdit={(text) => onChangeMessage(message, text)}
+                      onDelete={() => onChangeMessage(message)}
+                    />
+                    <ReactionChips {...reactionControls(message)} />
+                  </div>
+                  <div
+                    className="message-actions thread-message-actions"
+                    role="group"
+                    aria-label="Message actions"
+                  >
+                    <ReactionPicker {...reactionControls(message)} />
+                  </div>
+                </article>
+              )}
             </div>
           );
         })}

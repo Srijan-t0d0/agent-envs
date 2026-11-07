@@ -5,7 +5,14 @@ import {
   useState,
   type KeyboardEvent,
 } from "react";
-import { loadHistory, type Channel, type Message, type User } from "./api";
+import {
+  loadHistory,
+  loadProfile,
+  type Channel,
+  type Message,
+  type User,
+} from "./api";
+import { Profile, type ExistingDm } from "./Profile";
 import {
   ReactionChips,
   ReactionPicker,
@@ -13,10 +20,23 @@ import {
 } from "./Reactions";
 import { Icon, Unavailable } from "./icons";
 import { ThreadView } from "./ThreadView";
+import { MessageEditor, type MessageMutation } from "./MessageEditor";
 
 type Props = {
+  embedded?: boolean;
+  prospective?: boolean;
   channel: Channel;
   users: User[];
+  currentUserId: string;
+  worldTime: number;
+  resolveMessage(message: Message): Message | null;
+  messageMutation(ts: string): MessageMutation | undefined;
+  onChangeMessage(message: Message, text?: string): Promise<boolean>;
+  messageEpoch: number;
+  metadataEpoch: number;
+  onMessagePerson(id: string): void;
+  existingDm: ExistingDm;
+  onDetails(members: boolean): void;
   reactionControls(message: Message): ReactionControls;
   reactionReadEpoch(): number;
   onReactionRead(messages: Message[], epoch: number): void;
@@ -51,8 +71,20 @@ function microseconds(ts: string): bigint {
 }
 
 export function ChannelView({
+  embedded = false,
+  prospective = false,
   channel,
   users,
+  currentUserId,
+  worldTime,
+  resolveMessage,
+  messageMutation,
+  onChangeMessage,
+  messageEpoch,
+  metadataEpoch,
+  onMessagePerson,
+  existingDm,
+  onDetails,
   reactionControls,
   reactionReadEpoch,
   onReactionRead,
@@ -67,6 +99,25 @@ export function ChannelView({
 }: Props) {
   const reactionRead = useRef({ reactionReadEpoch, onReactionRead });
   reactionRead.current = { reactionReadEpoch, onReactionRead };
+  const [profileId, setProfileId] = useState<string>();
+  const [profile, setProfile] = useState<User>();
+  const [profileError, setProfileError] = useState("");
+  const profileOpener = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!profileId) return;
+    const abort = new AbortController();
+    setProfile(undefined);
+    setProfileError("");
+    loadProfile(profileId, abort.signal)
+      .then(setProfile)
+      .catch((reason: unknown) => {
+        if (!abort.signal.aborted)
+          setProfileError(
+            reason instanceof Error ? reason.message : "Profile unavailable.",
+          );
+      });
+    return () => abort.abort();
+  }, [profileId]);
   const [thread, setThread] = useState<string>();
   const threadOpener = useRef<HTMLElement>(null);
   function openThread(ts: string, opener: HTMLElement) {
@@ -100,6 +151,22 @@ export function ChannelView({
     seenCursors.current = new Set();
     setHistory(undefined);
     setError("");
+    if (embedded && !channel.is_member) {
+      setError(
+        "This channel is unavailable until you join it from the channel directory.",
+      );
+      return () => {
+        active = false;
+        abort.abort();
+      };
+    }
+    if (prospective) {
+      setHistory({ messages: [], hasMore: false, nextCursor: "" });
+      return () => {
+        active = false;
+        abort.abort();
+      };
+    }
     const reactionEpoch = reactionRead.current.reactionReadEpoch();
     loadHistory(channel.id, "", abort.signal)
       .then((result) => {
@@ -120,7 +187,32 @@ export function ChannelView({
       active = false;
       abort.abort();
     };
-  }, [channel.id, attempt]);
+  }, [channel.id, channel.is_member, prospective, embedded, attempt]);
+  useEffect(() => {
+    if (!metadataEpoch || prospective) return;
+    const abort = new AbortController();
+    void loadHistory(channel.id, "", abort.signal)
+      .then((latest) => {
+        if (abort.signal.aborted) return;
+        setHistory((current) =>
+          current
+            ? {
+                ...current,
+                messages: [
+                  ...new Map(
+                    [...current.messages, ...latest.messages].map((row) => [
+                      row.ts,
+                      row,
+                    ]),
+                  ).values(),
+                ],
+              }
+            : latest,
+        );
+      })
+      .catch(() => {});
+    return () => abort.abort();
+  }, [channel.id, metadataEpoch, prospective]);
   async function loadOlder() {
     if (!history?.nextCursor || loadingOlder.current) return;
     const signal = controller.current?.signal;
@@ -194,20 +286,24 @@ export function ChannelView({
       if (!byTimestamp.has(posted.ts)) byTimestamp.set(posted.ts, posted);
   for (const [ts, message] of byTimestamp) {
     const parent = threadParent(ts);
-    if (parent && (parent.reply_count ?? 0) >= (message.reply_count ?? 0))
+    if (parent?.deleted) byTimestamp.set(ts, parent);
+    else if (!message.deleted && parent && parent.reply_count !== undefined)
       byTimestamp.set(ts, {
         ...message,
         reply_count: parent.reply_count,
         thread_ts: parent.thread_ts,
       });
   }
-  const messages = [...byTimestamp.values()].sort((a, b) =>
-    microseconds(a.ts) < microseconds(b.ts)
-      ? -1
-      : microseconds(a.ts) > microseconds(b.ts)
-        ? 1
-        : 0,
-  );
+  const messages = [...byTimestamp.values()]
+    .map(resolveMessage)
+    .filter((message): message is Message => message !== null)
+    .sort((a, b) =>
+      microseconds(a.ts) < microseconds(b.ts)
+        ? -1
+        : microseconds(a.ts) > microseconds(b.ts)
+          ? 1
+          : 0,
+    );
   const lastTs = messages.at(-1)?.ts;
   useEffect(() => {
     if (timeline.current)
@@ -227,8 +323,20 @@ export function ChannelView({
   useEffect(() => {
     if (!composer.pending && composer.confirmed.length) editor.current?.focus();
   }, [composer.pending, composer.confirmed.length]);
+  const isDm = Boolean(channel.is_im || channel.is_mpim);
+  const otherIds = (channel.members ?? []).filter((id) => id !== currentUserId);
+  const isSelf = Boolean(
+    channel.is_im &&
+    channel.members?.length === 1 &&
+    channel.members[0] === currentUserId,
+  );
+  const profileUser = channel.is_im
+    ? users.find((user) => user.id === (otherIds[0] ?? currentUserId))
+    : undefined;
   const writable =
-    Boolean(history) && channel.is_member && !channel.is_archived;
+    (prospective || Boolean(history)) &&
+    channel.is_member &&
+    !channel.is_archived;
   function onKey(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (
       event.key === "Enter" &&
@@ -241,56 +349,72 @@ export function ChannelView({
   }
   return (
     <>
-      <header className="channel-header">
-        <Unavailable name="Star channel">
-          <Icon name="star" />
-        </Unavailable>
-        <h1>
-          <Icon name={channel.is_private ? "lock" : "hash"} />
-          {channel.name}
-        </h1>
-        <div className="channel-header-tools">
-          <span
-            className="member-count"
-            aria-label={`${channel.num_members} members`}
-          >
-            <Icon name="people" />
-            {channel.num_members}
-          </span>
-          <Unavailable name="Huddle">
-            <Icon name="headphones" />
-            <span>Huddle</span>
-          </Unavailable>
-          <Unavailable name="Channel notifications">
-            <Icon name="bell" />
-          </Unavailable>
-          <Unavailable name="Search channel">
-            <Icon name="search" />
-          </Unavailable>
-          <Unavailable name="Channel actions">
-            <Icon name="more" />
-          </Unavailable>
-        </div>
-      </header>
-      <div className="channel-tabs">
-        <span className="messages-tab">
-          <Icon name="chat" />
-          Messages
-        </span>
-        <Unavailable name="Add canvas">
-          <Icon name="files" />
-          Add canvas
-        </Unavailable>
-        <Unavailable name="Add channel tab">
-          <Icon name="plus" />
-        </Unavailable>
-      </div>
+      {!embedded ? (
+        <>
+          <header className="channel-header">
+            <Unavailable name="Star channel">
+              <Icon name="star" />
+            </Unavailable>
+            <h1>
+              <button
+                className="channel-title-button"
+                onClick={() => onDetails(false)}
+                aria-label={`Details for ${channel.name}`}
+              >
+                {!isDm ? (
+                  <Icon name={channel.is_private ? "lock" : "hash"} />
+                ) : null}
+                {channel.name}
+              </button>
+            </h1>
+            {channel.topic?.value ? (
+              <p className="channel-topic">{channel.topic.value}</p>
+            ) : null}
+            <div className="channel-header-tools">
+              <button
+                className="member-count"
+                aria-label={`${channel.num_members} members`}
+                onClick={() => onDetails(true)}
+              >
+                <Icon name="people" />
+                {channel.num_members}
+              </button>
+              <Unavailable name="Huddle">
+                <Icon name="headphones" />
+                <span>Huddle</span>
+              </Unavailable>
+              <Unavailable name="Channel notifications">
+                <Icon name="bell" />
+              </Unavailable>
+              <Unavailable name="Search channel">
+                <Icon name="search" />
+              </Unavailable>
+              <Unavailable name="Channel actions">
+                <Icon name="more" />
+              </Unavailable>
+            </div>
+          </header>
+          <div className="channel-tabs">
+            <span className="messages-tab">
+              <Icon name="chat" />
+              Messages
+            </span>
+            <Unavailable name="Add canvas">
+              <Icon name="files" />
+              Add canvas
+            </Unavailable>
+            <Unavailable name="Add channel tab">
+              <Icon name="plus" />
+            </Unavailable>
+          </div>
+        </>
+      ) : null}
       <div className="channel-body">
         <div className="channel-column">
           <section
             ref={timeline}
             className="timeline"
-            aria-label={`Messages in #${channel.name}`}
+            aria-label={`Messages in ${isDm ? "" : "#"}${channel.name}`}
             aria-busy={(!history && !error) || olderLoading}
             onScroll={(event) => {
               const top = event.currentTarget.scrollTop;
@@ -341,24 +465,109 @@ export function ChannelView({
             {history &&
             !history.nextCursor &&
             !olderLoading &&
-            !messages.length ? (
-              <div className="empty-channel">
-                <h2>
-                  <Icon name="hash" />
-                  {channel.name}
-                </h2>
-                <p>
-                  This channel has no messages yet. Write the first message
-                  below.
-                </p>
+            (isDm || !messages.length) ? (
+              <div
+                className={`empty-channel${isDm ? " dm-intro" : ""}${channel.is_mpim ? " group-intro" : ""}`}
+              >
+                {channel.is_mpim ? (
+                  <>
+                    <div className="group-intro-avatars" aria-hidden="true">
+                      {otherIds.map((id) => (
+                        <div className="dm-intro-avatar" key={id}>
+                          {(
+                            users.find((user) => user.id === id)?.real_name ??
+                            id
+                          )
+                            .slice(0, 1)
+                            .toUpperCase()}
+                        </div>
+                      ))}
+                    </div>
+                    <p className="group-intro-copy">
+                      This is the very beginning of your direct message history
+                      with{" "}
+                      {otherIds.map((id, index) => (
+                        <span key={id}>
+                          {index > 0
+                            ? index === otherIds.length - 1
+                              ? " and "
+                              : ", "
+                            : ""}
+                          <button
+                            className="group-intro-mention"
+                            onClick={(event) => {
+                              profileOpener.current = event.currentTarget;
+                              setProfileId(id);
+                            }}
+                          >
+                            @
+                            {users.find((user) => user.id === id)?.real_name ??
+                              id}
+                          </button>
+                        </span>
+                      ))}
+                      .
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <div className={isDm ? "dm-intro-heading" : undefined}>
+                      {isDm ? (
+                        <div className="dm-intro-avatar" aria-hidden="true">
+                          {channel.name.slice(0, 1).toUpperCase()}
+                        </div>
+                      ) : null}
+                      <h2>
+                        {!isDm ? <Icon name="hash" /> : null}
+                        {isSelf ? `${channel.name} (you)` : channel.name}
+                      </h2>
+                    </div>
+                    <p>
+                      {isSelf ? (
+                        <>
+                          <strong>This is your space.</strong> Draft messages,
+                          list your to-dos, or keep links and files handy. You
+                          can also talk to yourself here, but please bear in
+                          mind you’ll have to supply both sides of the
+                          conversation.
+                        </>
+                      ) : isDm ? (
+                        profileUser && otherIds.length ? (
+                          `This conversation is just between ${profileUser.real_name} and you. Check out their profile to learn more about them.`
+                        ) : (
+                          "This is the beginning of your direct message history."
+                        )
+                      ) : (
+                        "This channel has no messages yet. Write the first message below."
+                      )}
+                    </p>
+                    {isSelf ? (
+                      <Unavailable name="Edit Profile">
+                        Edit Profile
+                      </Unavailable>
+                    ) : null}
+                    {profileUser ? (
+                      <button
+                        ref={profileOpener}
+                        onClick={() => setProfileId(profileUser.id)}
+                      >
+                        {isSelf ? "View your profile" : "View profile"}
+                      </button>
+                    ) : null}
+                  </>
+                )}
               </div>
             ) : null}
             {history && messages.length ? (
               <ol className="message-list">
                 {messages.map((message, index) => {
-                  const author = users.find((u) => u.id === message.user);
+                  const author = message.deleted
+                    ? undefined
+                    : users.find((u) => u.id === message.user);
                   const name =
-                    author?.real_name || author?.name || "Unknown user";
+                    author?.real_name ||
+                    author?.name ||
+                    (!message.deleted ? message.user : "Unknown user");
                   const previous = messages[index - 1];
                   const date = dateOf(message.ts);
                   const day = dayFormat.format(date);
@@ -366,10 +575,90 @@ export function ChannelView({
                     !previous || dayFormat.format(dateOf(previous.ts)) !== day;
                   const grouped =
                     previous &&
+                    !previous.deleted &&
+                    !previous.subtype &&
+                    !message.deleted &&
+                    !message.subtype &&
                     !startsDay &&
                     previous.user === message.user &&
                     microseconds(message.ts) - microseconds(previous.ts) <
                       300_000_000n;
+                  if (!message.deleted && message.subtype)
+                    return (
+                      <li key={message.ts} className="message-item">
+                        {startsDay ? (
+                          <div className="day-divider">
+                            <span>{day}</span>
+                          </div>
+                        ) : null}
+                        <div
+                          className="message-system"
+                          data-message-ts={message.ts}
+                        >
+                          <Icon
+                            name={
+                              message.subtype === "group_name"
+                                ? "people"
+                                : "hash"
+                            }
+                          />
+                          <p className="message-text">
+                            {name}{" "}
+                            {message.subtype === "group_name"
+                              ? message.name
+                                ? message.old_name
+                                  ? `renamed the conversation from “${message.old_name}” to “${message.name}”`
+                                  : `named the conversation “${message.name}”`
+                                : `removed the conversation name “${message.old_name}”`
+                              : message.subtype === "channel_name"
+                                ? `renamed the channel to #${message.name}`
+                                : message.subtype === "channel_purpose"
+                                  ? message.purpose
+                                    ? `set the description to “${message.purpose}”`
+                                    : "cleared the description"
+                                  : message.topic
+                                    ? `set the topic to “${message.topic}”`
+                                    : "cleared the topic"}
+                            .{" "}
+                            <time
+                              dateTime={date.toISOString()}
+                              title={date.toLocaleString()}
+                            >
+                              {timeFormat.format(date)}
+                            </time>
+                          </p>
+                        </div>
+                      </li>
+                    );
+                  if (message.deleted)
+                    return (
+                      <li key={message.ts} className="message-item">
+                        {startsDay ? (
+                          <div className="day-divider">
+                            <span>{day}</span>
+                          </div>
+                        ) : null}
+                        <article
+                          className="message-row"
+                          data-message-ts={message.ts}
+                        >
+                          <p className="message-text">
+                            This message was deleted.
+                          </p>
+                          {!embedded && message.reply_count ? (
+                            <button
+                              className="reply-count"
+                              onClick={(event) =>
+                                openThread(message.ts, event.currentTarget)
+                              }
+                            >
+                              {message.reply_count}{" "}
+                              {message.reply_count === 1 ? "reply" : "replies"}
+                            </button>
+                          ) : null}
+                        </article>
+                      </li>
+                    );
                   return (
                     <li
                       key={message.ts}
@@ -419,9 +708,24 @@ export function ChannelView({
                             {timeFormat.format(date)}
                           </time>
                         )}
-                        <p className="message-text">{message.text}</p>
-                        <ReactionChips {...reactionControls(message)} />
-                        {message.reply_count ? (
+                        <MessageEditor
+                          message={message}
+                          allowed={
+                            !embedded &&
+                            writable &&
+                            message.user === currentUserId
+                          }
+                          state={messageMutation(message.ts)}
+                          onEdit={(text) => onChangeMessage(message, text)}
+                          onDelete={() => onChangeMessage(message)}
+                        />
+                        <ReactionChips
+                          {...reactionControls(message)}
+                          disabled={
+                            embedded || reactionControls(message).disabled
+                          }
+                        />
+                        {!embedded && message.reply_count ? (
                           <button
                             className="reply-count"
                             onClick={(event) =>
@@ -432,31 +736,30 @@ export function ChannelView({
                             {message.reply_count === 1 ? "reply" : "replies"}
                           </button>
                         ) : null}
-                        <div
-                          className="message-actions"
-                          role="group"
-                          aria-label="Message actions"
-                        >
-                          <ReactionPicker {...reactionControls(message)} />
-                          <button
-                            className="thread-action"
-                            aria-label="Reply in thread"
-                            onClick={(event) =>
-                              openThread(message.ts, event.currentTarget)
-                            }
+                        {!embedded ? (
+                          <div
+                            className="message-actions"
+                            role="group"
+                            aria-label="Message actions"
                           >
-                            <Icon name="chat" />
-                          </button>
-                          <Unavailable name="Forward message">
-                            <Icon name="forward" />
-                          </Unavailable>
-                          <Unavailable name="Add to-do">
-                            <Icon name="todo" />
-                          </Unavailable>
-                          <Unavailable name="More message actions">
-                            <Icon name="more" />
-                          </Unavailable>
-                        </div>
+                            <ReactionPicker {...reactionControls(message)} />
+                            <button
+                              className="thread-action"
+                              aria-label="Reply in thread"
+                              onClick={(event) =>
+                                openThread(message.ts, event.currentTarget)
+                              }
+                            >
+                              <Icon name="chat" />
+                            </button>
+                            <Unavailable name="Forward message">
+                              <Icon name="forward" />
+                            </Unavailable>
+                            <Unavailable name="Add to-do">
+                              <Icon name="todo" />
+                            </Unavailable>
+                          </div>
+                        ) : null}
                       </article>
                     </li>
                   );
@@ -517,8 +820,16 @@ export function ChannelView({
               </div>
               <textarea
                 ref={editor}
-                aria-label={`Message #${channel.name}`}
-                placeholder={`Message #${channel.name}`}
+                aria-label={
+                  isSelf
+                    ? "Jot something down"
+                    : `Message ${isDm ? "" : "#"}${channel.name}`
+                }
+                placeholder={
+                  isSelf
+                    ? "Jot something down"
+                    : `Message ${isDm ? "" : "#"}${channel.name}`
+                }
                 value={composer.draft}
                 onChange={(event) => onDraft(event.target.value)}
                 onKeyDown={onKey}
@@ -556,8 +867,10 @@ export function ChannelView({
             <p id="composer-help" className="composer-help">
               {composer.pending ? (
                 <span role="status">Sending…</span>
+              ) : channel.is_archived ? (
+                "This channel is archived. Open details to unarchive it."
               ) : !channel.is_member ? (
-                "Join actions are unavailable. You cannot post in this channel."
+                "You are not a member. Open channel details to join."
               ) : (
                 <>
                   <strong>Enter</strong> to send ·{" "}
@@ -568,12 +881,55 @@ export function ChannelView({
             </p>
           </div>
         </div>
+        {profileId ? (
+          <section
+            className="people-view"
+            aria-label="Profile"
+            onKeyDown={(event) => {
+              if (event.key === "Escape") {
+                setProfileId(undefined);
+                profileOpener.current?.focus();
+              }
+            }}
+          >
+            <header>
+              <button
+                autoFocus
+                onClick={() => {
+                  setProfileId(undefined);
+                  profileOpener.current?.focus();
+                }}
+              >
+                Close profile
+              </button>
+              <h1>Profile</h1>
+            </header>
+            {profileError ? (
+              <p role="alert">{profileError}</p>
+            ) : profile ? (
+              <Profile
+                user={profile}
+                currentUserId={currentUserId}
+                worldTime={worldTime}
+                onMessage={onMessagePerson}
+                existingDm={existingDm}
+              />
+            ) : (
+              <p role="status">Loading profile…</p>
+            )}
+          </section>
+        ) : null}
         {thread ? (
           <ThreadView
             key={thread}
             channel={channel.id}
             root={thread}
             users={users}
+            currentUserId={currentUserId}
+            resolveMessage={resolveMessage}
+            messageMutation={messageMutation}
+            onChangeMessage={onChangeMessage}
+            messageEpoch={messageEpoch}
             reactionControls={reactionControls}
             reactionReadEpoch={reactionReadEpoch}
             onReactionRead={onReactionRead}

@@ -92,7 +92,7 @@ test("a late history response cannot replace the newly selected channel", async 
   const arrived = new Promise<void>((resolve) => {
     intercepted = resolve;
   });
-  await page.route("**/api/conversations.history**", async (route) => {
+  await page.route("**/ui/history**", async (route) => {
     if (
       new URL(route.request().url()).searchParams.get("channel") !== "C0000GEN"
     )

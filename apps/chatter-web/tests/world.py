@@ -14,7 +14,7 @@ from sqlalchemy.pool import NullPool
 from sqlmodel import Session, SQLModel, col
 
 from chatter.dev import configured_port
-from chatter.models import Channel, Emoji, Member, Message, Reaction
+from chatter.models import Channel, Emoji, Member, Message, Reaction, User
 from chatter.world import drop_world, fresh_world
 
 SECRET = "Secret project pineapple must not leak"
@@ -24,6 +24,10 @@ def add_private_channel(url: str) -> None:
     engine = create_engine(url, poolclass=NullPool)
     try:
         with Session(engine) as session:
+            # Default picker fixtures cover real-name fallback for blank display names.
+            for user in session.scalars(select(User)).all():
+                user.display_name = ""
+                session.add(user)
             session.add(
                 Channel(
                     id="CSECRET",
@@ -171,7 +175,100 @@ def main() -> None:
         serve()
         return
     url = os.environ["CHATTER_WORLD_URL"]
-    if command == "history":
+    if command == "profile-fixture":
+        engine = create_engine(url, poolclass=NullPool)
+        try:
+            with Session(engine) as session:
+                user = session.get(User, "U0000BEN")
+                assert user is not None
+                user.title = "Engineer"
+                user.email = "ben@example.test"
+                user.phone = "555-0100"
+                user.status_text = "Focused"
+                user.status_emoji = ":computer:"
+                user.tz_offset = 19800
+                user.tz_label = "India Standard Time"
+                session.add(user)
+                session.commit()
+        finally:
+            engine.dispose()
+    elif command == "directory-roles-fixture":
+        engine = create_engine(url, poolclass=NullPool)
+        try:
+            with Session(engine) as session:
+                ana = session.get(User, "U0000ANA")
+                ben = session.get(User, "U0000BEN")
+                cho = session.get(User, "U0000CHO")
+                dia = session.get(User, "U0000DIA")
+                assert ana and ben and cho and dia
+                ana.is_owner = True
+                ben.is_admin = True
+                cho.is_restricted = True
+                dia.is_invited_user = True
+                session.add_all(
+                    [
+                        ana,
+                        ben,
+                        cho,
+                        dia,
+                        User(
+                            id="UDELETED",
+                            name="former",
+                            real_name="Former User",
+                            deleted=True,
+                        ),
+                        User(id="UREGULAR", name="regular", real_name="Regular User"),
+                    ]
+                )
+                session.commit()
+        finally:
+            engine.dispose()
+    elif command == "display-name-fixture":
+        engine = create_engine(url, poolclass=NullPool)
+        try:
+            with Session(engine) as session:
+                user = session.get(User, "U0000BEN")
+                assert user is not None
+                user.display_name = "Tangerine Voyager"
+                session.add(user)
+                session.commit()
+        finally:
+            engine.dispose()
+    elif command == "profile-group-fixtures":
+        engine = create_engine(url, poolclass=NullPool)
+        try:
+            with Session(engine) as session:
+                for channel_id, members in (
+                    ("GOUTSIDER", ("U0000BEN", "U0000CHO", "U0000DIA")),
+                    ("GNOBEN", ("U0000ANA", "U0000CHO", "U0000DIA")),
+                ):
+                    session.add(
+                        Channel(
+                            id=channel_id,
+                            name=channel_id,
+                            kind="mpim",
+                            is_private=True,
+                            created=1790859600,
+                            creator=members[0],
+                        )
+                    )
+                    session.flush()
+                    session.add_all(
+                        Member(channel_id=channel_id, user_id=member)
+                        for member in members
+                    )
+                    session.add(
+                        Message(
+                            channel_id=channel_id,
+                            ts=1793446800000400,
+                            user_id=members[0],
+                            text=f"Private fixture {channel_id}",
+                        )
+                    )
+                session.commit()
+        finally:
+            engine.dispose()
+    elif command == "history":
         add_history(url, int(sys.argv[2]) if len(sys.argv) > 2 else 105)
     elif command == "replies":
         add_replies(url, int(sys.argv[2]), int(sys.argv[3]))
@@ -181,6 +278,20 @@ def main() -> None:
             with Session(engine) as session:
                 session.add(Emoji(name=sys.argv[2]))
                 session.commit()
+        finally:
+            engine.dispose()
+    elif command == "member-rows":
+        engine = create_engine(url, poolclass=NullPool)
+        try:
+            with Session(engine) as session:
+                print(
+                    json.dumps(
+                        [
+                            row.model_dump()
+                            for row in session.scalars(select(Member)).all()
+                        ]
+                    )
+                )
         finally:
             engine.dispose()
     elif command == "reaction-rows":

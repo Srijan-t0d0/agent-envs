@@ -81,6 +81,49 @@ def test_visibility_table(
             assert history["ok"] is True
 
 
+def test_info_and_members_visibility_and_pagination(
+    client: TestClient, world_url: str
+) -> None:
+    from sqlmodel import select
+
+    from chatter.models import Member
+
+    engine = create_engine(world_url)
+    try:
+        with Session(engine) as session:
+            expected = list(
+                session.exec(
+                    select(Member.user_id)
+                    .where(Member.channel_id == "C0000GEN")
+                    .order_by(Member.user_id)
+                ).all()
+            )
+        info = call(client, "info", channel="C0000GEN", include_num_members=True)
+        assert info["channel"]["num_members"] == len(expected)
+        assert "num_members" not in call(client, "info", channel="C0000GEN")["channel"]
+        result = []
+        cursor = ""
+        while True:
+            page = call(client, "members", channel="C0000GEN", limit=1, cursor=cursor)
+            result.extend(page["members"])
+            cursor = page["response_metadata"]["next_cursor"]
+            if not cursor:
+                break
+        assert result == expected
+        assert (
+            call(client, "members", channel="C0000GEN", cursor="bad")["error"]
+            == "invalid_cursor"
+        )
+        for method in ("info", "members"):
+            assert call(client, method, "xoxp-ben", channel="C0000LDS") == {
+                "ok": False,
+                "error": "channel_not_found",
+            }
+            assert call(client, method, "xoxp-cho", channel="C0000ENG")["ok"]
+    finally:
+        engine.dispose()
+
+
 @pytest.mark.parametrize("verb", ["GET", "POST"])
 @pytest.mark.parametrize("method", ["list", "history"])
 def test_verbs_and_auth(client: TestClient, verb: str, method: str) -> None:
@@ -111,11 +154,19 @@ def test_channel_projection_and_filters(client: TestClient) -> None:
     assert general == {
         "id": "C0000GEN",
         "name": "general",
+        "name_normalized": "general",
+        "context_team_id": "T0000CHAT",
+        "created": 1790856000,
+        "creator": "U0000ANA",
         "is_channel": True,
+        "is_im": False,
+        "is_mpim": False,
         "is_private": False,
         "is_archived": False,
         "is_member": True,
         "num_members": 5,
+        "topic": {"value": "", "creator": "", "last_set": 0},
+        "purpose": {"value": "", "creator": "", "last_set": 0},
     }
     private = call(client, "list", types="private_channel")
     assert [channel["id"] for channel in private["channels"]] == ["C0000LDS"]
@@ -192,7 +243,7 @@ def test_integer_limit_clamps(client: TestClient, method: str, limit: int) -> No
         ("list", {"limit": "bad"}, "invalid_limit"),
         ("list", {"limit": 1.5}, "invalid_limit"),
         ("list", {"limit": True}, "invalid_limit"),
-        ("list", {"types": "im"}, "invalid_types"),
+        ("list", {"types": "unsupported"}, "invalid_types"),
         ("list", {"types": ["public_channel"]}, "invalid_types"),
         ("list", {"cursor": "bad"}, "invalid_cursor"),
         (

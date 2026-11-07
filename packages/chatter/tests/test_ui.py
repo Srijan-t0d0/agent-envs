@@ -19,7 +19,7 @@ from sqlmodel import Session
 
 from chatter import dev, seed
 from chatter.api import METHODS, create_app
-from chatter.models import User
+from chatter.models import User, WorldMeta
 from chatter.ui import create_ui_app
 from chatter.world import drop_world
 
@@ -38,13 +38,16 @@ def test_bootstrap_public_users(ui_client: TestClient) -> None:
     body = response.json()
     body["users"].sort(key=lambda user: user["id"])
     assert body == {
+        "world_time": seed.CLOCK_US // 1_000_000,
         "current_user_id": "U0000BEN",
+        "recent_channels": ["C0000ENG", "C0000GEN", "C0000RND", "C0000OLD"],
         "emoji_names": sorted(seed.EMOJI),
         "users": [
             {
                 "id": uid,
                 "name": name,
                 "real_name": real_name,
+                "display_name": name,
                 "is_bot": is_bot,
                 "deleted": False,
             }
@@ -82,22 +85,32 @@ def test_bootstrap_reads_live_world(ui_client: TestClient, world_url: str) -> No
             user = session.get(User, "U0000ANA")
             assert user is not None
             user.real_name = "Changed name"
+            user.display_name = "Distinct display"
+            user.email = "private@example.test"
+            user.phone = "private-phone"
             user.deleted = True
-            session.add(user)
+            clock = session.get(WorldMeta, "clock_us")
+            assert clock is not None
+            clock.value = str(seed.CLOCK_US + 120_000_000)
+            session.add_all([user, clock])
             session.commit()
     finally:
         engine.dispose()
     response = ui_client.get(
-        "/ui/bootstrap", headers={"Authorization": "Bearer xoxp-ana"}
+        "/ui/bootstrap", headers={"Authorization": "Bearer xoxp-ben"}
     )
     assert response.status_code == 200
+    assert response.json()["world_time"] == seed.CLOCK_US // 1_000_000 + 120
     ana = next(user for user in response.json()["users"] if user["id"] == "U0000ANA")
     assert ana["real_name"] == "Changed name"
+    assert ana["display_name"] == "Distinct display"
+    assert "private@example.test" not in response.text
+    assert "private-phone" not in response.text
     assert ana["deleted"] is True
 
 
 def test_existing_api_behavior(ui_client: TestClient, world_url: str) -> None:
-    assert len(METHODS) == 7
+    assert len(METHODS) == 23
     with TestClient(create_app(world_url)) as original:
         for method in METHODS:
             for headers in (

@@ -8,8 +8,38 @@ class User(SQLModel, table=True):
     id: str = Field(primary_key=True)
     name: str
     real_name: str
+    display_name: str = Field(default="", sa_column_kwargs={"server_default": ""})
+    title: str = Field(default="", sa_column_kwargs={"server_default": ""})
+    phone: str = Field(default="", sa_column_kwargs={"server_default": ""})
+    email: str = Field(default="", sa_column_kwargs={"server_default": ""})
+    status_text: str = Field(default="", sa_column_kwargs={"server_default": ""})
+    status_emoji: str = Field(default="", sa_column_kwargs={"server_default": ""})
     is_bot: bool = False
     deleted: bool = False
+    locale: str = Field(default="en-US", sa_column_kwargs={"server_default": "en-US"})
+    tz: str = Field(default="UTC", sa_column_kwargs={"server_default": "UTC"})
+    tz_label: str = Field(
+        default="Coordinated Universal Time",
+        sa_column_kwargs={"server_default": "Coordinated Universal Time"},
+    )
+    tz_offset: int = Field(default=0, sa_column_kwargs={"server_default": "0"})
+    is_admin: bool = Field(default=False, sa_column_kwargs={"server_default": "false"})
+    is_owner: bool = Field(default=False, sa_column_kwargs={"server_default": "false"})
+    is_primary_owner: bool = Field(
+        default=False, sa_column_kwargs={"server_default": "false"}
+    )
+    is_restricted: bool = Field(
+        default=False, sa_column_kwargs={"server_default": "false"}
+    )
+    is_ultra_restricted: bool = Field(
+        default=False, sa_column_kwargs={"server_default": "false"}
+    )
+    is_app_user: bool = Field(
+        default=False, sa_column_kwargs={"server_default": "false"}
+    )
+    is_invited_user: bool = Field(
+        default=False, sa_column_kwargs={"server_default": "false"}
+    )
 
 
 class Token(SQLModel, table=True):
@@ -24,6 +54,16 @@ class Channel(SQLModel, table=True):
     is_archived: bool = False
     created: int
     creator: str = Field(foreign_key="user.id")
+    kind: str = "channel"
+    dm_key: str | None = Field(default=None, unique=True)
+    group_display_name: str = Field(default="", sa_column_kwargs={"server_default": ""})
+    locale: str = Field(default="en-US", sa_column_kwargs={"server_default": "en-US"})
+    topic: str = Field(default="", sa_column_kwargs={"server_default": ""})
+    topic_creator: str = Field(default="", sa_column_kwargs={"server_default": ""})
+    topic_last_set: int = Field(default=0, sa_column_kwargs={"server_default": "0"})
+    purpose: str = Field(default="", sa_column_kwargs={"server_default": ""})
+    purpose_creator: str = Field(default="", sa_column_kwargs={"server_default": ""})
+    purpose_last_set: int = Field(default=0, sa_column_kwargs={"server_default": "0"})
 
 
 class Member(SQLModel, table=True):
@@ -43,6 +83,11 @@ class Message(SQLModel, table=True):
     user_id: str = Field(foreign_key="user.id")
     text: str
     thread_ts: int | None = Field(default=None, sa_type=BigInteger)
+    edited_ts: int | None = Field(default=None, sa_type=BigInteger)
+    subtype: str | None = None
+    old_value: str | None = None
+    new_value: str | None = None
+    deleted: bool = Field(default=False, sa_column_kwargs={"server_default": "false"})
 
 
 class Emoji(SQLModel, table=True):

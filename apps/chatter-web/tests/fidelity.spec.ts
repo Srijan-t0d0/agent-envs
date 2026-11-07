@@ -15,7 +15,7 @@ test("message actions are revealed on hover and keyboard focus, with threads and
   await expect(actions).toBeHidden();
   await row.hover();
   await expect(actions).toBeVisible();
-  for (const name of ["Forward message", "Add to-do", "More message actions"]) {
+  for (const name of ["Forward message", "Add to-do"]) {
     await expect(
       actions.getByRole("button", { name: `${name} (not available)` }),
     ).toBeDisabled();
@@ -28,7 +28,7 @@ test("message actions are revealed on hover and keyboard focus, with threads and
   ).toBeEnabled();
   await page.mouse.move(0, 0);
   await expect(actions).toBeHidden();
-  await page.getByRole("link", { name: "#random", exact: true }).focus();
+  await page.getByRole("button", { name: "5 members" }).focus();
   await page.keyboard.press("Tab");
   const focused = page.locator(".message-row:focus-visible");
   await expect(focused).toHaveCount(1);
@@ -44,7 +44,7 @@ test("narrow channel keeps composer and focused message actions within the viewp
   await page.goto("/");
   const row = page.locator(".message-row").first();
   await expect(row).toBeVisible();
-  await page.getByRole("link", { name: "#random", exact: true }).focus();
+  await page.getByRole("button", { name: "Details for general" }).focus();
   await page.keyboard.press("Tab");
   await expect(row).toBeFocused();
   const actions = row.getByRole("group", {

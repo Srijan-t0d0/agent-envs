@@ -1,16 +1,30 @@
 import { useEffect, useRef, useState, type MouseEvent } from "react";
+import "./channel-management.css";
 import {
   ApiRejection,
   loadWorkspace,
+  manageChannel,
+  replacePrivateChannel,
   loadReplies,
   mutateReaction,
+  updateMessage,
+  deleteMessage,
+  openDm,
+  openDmResult,
+  setGroupName as saveGroupName,
   postMessage,
+  postNamedGroup,
   type Channel,
   type Message,
   type Reaction,
   type Workspace,
 } from "./api";
 import { ChannelView } from "./ChannelView";
+import type { MessageMutation } from "./MessageEditor";
+import { People } from "./People";
+import { Details } from "./Details";
+import { CreateChannel } from "./CreateChannel";
+import { RecipientPicker } from "./RecipientPicker";
 import type { ReactionControls } from "./Reactions";
 import { Icon, Unavailable } from "./icons";
 
@@ -35,6 +49,43 @@ export function App() {
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
   const [selected, setSelected] = useState(selectedFromUrl);
+  const [picking, setPicking] = useState(false);
+  const [channelDirectory, setChannelDirectory] = useState(false);
+  const [createChannel, setCreateChannel] = useState(false);
+  const createChannelButton = useRef<HTMLButtonElement>(null);
+  const [channelName, setChannelName] = useState("");
+  const [privateChannel, setPrivateChannel] = useState(false);
+  const [channelSearch, setChannelSearch] = useState("");
+  const [showArchived, setShowArchived] = useState(false);
+  const [managementError, setManagementError] = useState("");
+  const [managementPending, setManagementPending] = useState(false);
+  const [managementUnknown, setManagementUnknown] = useState(false);
+  const [directory, setDirectory] = useState(
+    () => new URLSearchParams(window.location.search).get("view") === "people",
+  );
+  const [details, setDetails] = useState<"about" | "members">();
+  const [recipients, setRecipients] = useState<string[]>([]);
+  const [groupName, setGroupName] = useState("");
+  const [pickerTarget, setPickerTarget] = useState<string>();
+  const recipientKey = useRef("");
+  recipientKey.current = pickerTarget
+    ? `channel:${pickerTarget}`
+    : JSON.stringify([...recipients].sort());
+  const [pickerChannel, setPickerChannel] = useState<string | null>();
+  const [pickerVersion, setPickerVersion] = useState(0);
+  const [dmError, setDmError] = useState("");
+  const [dmPending, setDmPending] = useState(false);
+  const [dmUnknown, setDmUnknown] = useState(false);
+  const managementLock = useRef(false);
+  const navigationGeneration = useRef(0);
+  const previewGeneration = useRef(0);
+  const workspaceGeneration = useRef(0);
+  async function refreshWorkspace(signal: AbortSignal) {
+    const generation = ++workspaceGeneration.current;
+    const value = await loadWorkspace(signal);
+    if (generation === workspaceGeneration.current) setWorkspace(value);
+    return value;
+  }
   const [composers, setComposers] = useState<Record<string, ComposeState>>({});
   const pending = useRef(new Set<string>());
   const [reactionState, setReactionState] = useState<
@@ -86,7 +137,10 @@ export function App() {
           !state.recover &&
           (reactionVersions.current[key] ?? 0) <= started
         )
-          next[key] = { ...state, reactions: message.reactions ?? [] };
+          next[key] = {
+            ...state,
+            reactions: message.deleted ? [] : (message.reactions ?? []),
+          };
       }
       return next;
     });
@@ -101,7 +155,7 @@ export function App() {
         reactionVersions.current[reactionKey(channel, ts)] =
           ++reactionEpoch.current;
         patchReaction(reactionKey(channel, ts), {
-          reactions: target.reactions ?? [],
+          reactions: target.deleted ? [] : (target.reactions ?? []),
           pending: false,
           error: "",
           recover: false,
@@ -175,7 +229,9 @@ export function App() {
   ): ReactionControls {
     const state = reactionState[reactionKey(channel.id, message.ts)];
     return {
-      reactions: state?.reactions ?? message.reactions ?? [],
+      reactions: message.deleted
+        ? []
+        : (state?.reactions ?? message.reactions ?? []),
       names: workspace?.emojiNames ?? [],
       userId: workspace?.userId ?? "",
       disabled: !channel.is_member || channel.is_archived,
@@ -187,20 +243,118 @@ export function App() {
       onRefresh: () => void recoverReaction(channel.id, message.ts),
     };
   }
+  const [messagePatches, setMessagePatches] = useState<
+    Record<string, Message | null>
+  >({});
+  const [messageMutations, setMessageMutations] = useState<
+    Record<string, MessageMutation>
+  >({});
+  const [messageEpoch, setMessageEpoch] = useState(0);
+  const [metadataEpoch, setMetadataEpoch] = useState<Record<string, number>>(
+    {},
+  );
+  function refreshMetadataHistory(id: string) {
+    setMetadataEpoch((current) => ({
+      ...current,
+      [id]: (current[id] ?? 0) + 1,
+    }));
+  }
+  const messageLocks = useRef(new Set<string>());
+  const messageVersion = useRef(0);
+  function resolveMessage(channel: string, message: Message): Message | null {
+    const key = reactionKey(channel, message.ts);
+    if (!Object.hasOwn(messagePatches, key)) return message;
+    const patch = messagePatches[key];
+    if (!patch) return null;
+    if (patch.deleted) {
+      const count = threadParents[key]?.reply_count ?? patch.reply_count;
+      return count ? { ...patch, reply_count: count } : null;
+    }
+    return message.deleted
+      ? patch
+      : { ...message, text: patch.text, edited: patch.edited };
+  }
+  async function changeMessage(
+    channel: string,
+    message: Message,
+    text?: string,
+  ): Promise<boolean> {
+    if (message.deleted) return false;
+    const key = reactionKey(channel, message.ts);
+    if (messageLocks.current.has(key) || messageMutations[key]?.unknown)
+      return false;
+    messageLocks.current.add(key);
+    messageVersion.current++;
+    setMessageMutations((old) => ({ ...old, [key]: { pending: true } }));
+    try {
+      const updated =
+        text === undefined
+          ? (await deleteMessage(channel, message.ts), null)
+          : await updateMessage(channel, message.ts, text);
+      setMessagePatches((old) => ({
+        ...old,
+        [key]: updated
+          ? { ...message, ...updated }
+          : message.thread_ts && message.thread_ts !== message.ts
+            ? null
+            : (message.reply_count ?? 0) > 0
+              ? {
+                  deleted: true,
+                  ts: message.ts,
+                  thread_ts: message.ts,
+                  reply_count: message.reply_count!,
+                }
+              : null,
+      }));
+      if (!updated && message.thread_ts && message.thread_ts !== message.ts) {
+        const parentKey = reactionKey(channel, message.thread_ts);
+        setThreadParents((old) => {
+          const parent = old[parentKey];
+          if (!parent) return old;
+          const count = Math.max(0, (parent.reply_count ?? 0) - 1);
+          return { ...old, [parentKey]: { ...parent, reply_count: count } };
+        });
+      }
+      setMessageMutations((old) => ({ ...old, [key]: {} }));
+      setMessageEpoch((n) => n + 1);
+      return true;
+    } catch (reason) {
+      const rejected = reason instanceof ApiRejection;
+      setMessageMutations((old) => ({
+        ...old,
+        [key]: rejected
+          ? { error: `Action rejected: ${reason.message}.` }
+          : {
+              unknown: true,
+              error:
+                "Message outcome unknown. Reload and check before trying again; it may have been saved.",
+            },
+      }));
+      return false;
+    } finally {
+      messageLocks.current.delete(key);
+    }
+  }
   const [threadParents, setThreadParents] = useState<Record<string, Message>>(
     {},
   );
   function rememberParent(channel: string, parent: Message) {
     const key = JSON.stringify([channel, parent.ts]);
     setThreadParents((previous) => {
-      if ((previous[key]?.reply_count ?? 0) > (parent.reply_count ?? 0))
-        return previous;
       return { ...previous, [key]: parent };
     });
   }
 
   useEffect(() => {
-    const onPop = () => setSelected(selectedFromUrl());
+    const onPop = () => {
+      navigationGeneration.current++;
+      setChannelDirectory(false);
+      setSelected(selectedFromUrl());
+      setDirectory(
+        new URLSearchParams(window.location.search).get("view") === "people",
+      );
+      setPicking(false);
+    };
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
   }, []);
@@ -208,10 +362,10 @@ export function App() {
     const controller = new AbortController();
     let active = true;
     setError("");
-    loadWorkspace(controller.signal)
+    const navigation = navigationGeneration.current;
+    refreshWorkspace(controller.signal)
       .then((value) => {
-        if (!active) return;
-        setWorkspace(value);
+        if (!active || navigation !== navigationGeneration.current) return;
         if (selectedFromUrl() === null) {
           const channel =
             value.channels.find((c) => c.name === "general") ??
@@ -246,8 +400,17 @@ export function App() {
     )
       return;
     event.preventDefault();
+    navigateChannel(channel);
+  }
+  function navigateChannel(channel: Channel) {
+    navigationGeneration.current++;
+    setPicking(false);
+    setDirectory(false);
+    setChannelDirectory(false);
+    setDetails(undefined);
     const url = new URL(window.location.href);
     url.searchParams.set("channel", channel.id);
+    url.searchParams.delete("view");
     window.history.pushState(null, "", url);
     setSelected(channel.id);
   }
@@ -257,23 +420,30 @@ export function App() {
       [channel]: { ...(previous[channel] ?? emptyComposer), ...patch },
     }));
   }
-  async function send(channel: string, threadTs?: string) {
-    const key = threadTs ? JSON.stringify([channel, threadTs]) : channel;
+  async function send(channel: string, threadTs?: string, picker = false) {
+    const key = picker
+      ? "picker"
+      : threadTs
+        ? JSON.stringify([channel, threadTs])
+        : channel;
     const state = composers[key] ?? emptyComposer;
     if (!state.draft.trim() || pending.current.has(key)) return;
     pending.current.add(key);
     updateComposer(key, { pending: true, error: "" });
     try {
       const posted = await postMessage(channel, state.draft, threadTs);
-      if (threadTs)
+      if (threadTs) {
+        const version = messageVersion.current;
         void loadReplies(channel, threadTs)
           .then((page) => {
+            if (version !== messageVersion.current) return;
             const parent = page.messages.find(
               (message) => message.ts === threadTs,
             );
             if (parent) rememberParent(channel, parent);
           })
           .catch(() => {});
+      }
       setComposers((previous) => {
         const current = previous[key] ?? emptyComposer;
         return {
@@ -283,11 +453,26 @@ export function App() {
             pending: false,
             error: "",
             draft: current.draft === state.draft ? "" : current.draft,
-            confirmed: [
-              ...current.confirmed.filter((m) => m.ts !== posted.ts),
-              posted,
-            ],
+            confirmed: picker
+              ? current.confirmed
+              : [
+                  ...current.confirmed.filter((m) => m.ts !== posted.ts),
+                  posted,
+                ],
           },
+          ...(picker
+            ? {
+                [channel]: {
+                  ...(previous[channel] ?? emptyComposer),
+                  confirmed: [
+                    ...(previous[channel]?.confirmed ?? []).filter(
+                      (m) => m.ts !== posted.ts,
+                    ),
+                    posted,
+                  ],
+                },
+              }
+            : {}),
         };
       });
     } catch (reason: unknown) {
@@ -302,11 +487,296 @@ export function App() {
     }
   }
 
-  const channel = workspace?.channels.find((c) => c.id === selected);
+  async function previewDm(ids: string[]) {
+    const navigation = navigationGeneration.current;
+    const preview = ++previewGeneration.current;
+    const key = JSON.stringify([...ids].sort());
+    try {
+      const id = await openDm(ids, true);
+      if (
+        navigation === navigationGeneration.current &&
+        preview === previewGeneration.current &&
+        key === recipientKey.current
+      )
+        setPickerChannel(id);
+    } catch (reason) {
+      if (
+        navigation !== navigationGeneration.current ||
+        preview !== previewGeneration.current ||
+        key !== recipientKey.current
+      )
+        return;
+      if (
+        reason instanceof ApiRejection &&
+        reason.message === "channel_not_found"
+      )
+        setPickerChannel(null);
+      else
+        setDmError(
+          `Could not preview conversation: ${reason instanceof Error ? reason.message : "Connection interrupted"}.`,
+        );
+    }
+  }
+  async function sendPicker() {
+    const state = composers.picker ?? emptyComposer;
+    if (
+      (!recipients.length && !pickerTarget) ||
+      !state.draft.trim() ||
+      pending.current.has("picker") ||
+      dmUnknown
+    )
+      return;
+    const ids = [...recipients];
+    const key = pickerTarget
+      ? `channel:${pickerTarget}`
+      : JSON.stringify([...ids].sort());
+    const navigation = navigationGeneration.current;
+    pending.current.add("picker");
+    setDmPending(true);
+    setDmError("");
+    updateComposer("picker", { pending: true, error: "" });
+    let stage: "open" | "post" | "refresh" = "open";
+    try {
+      const opened = pickerTarget
+        ? { id: pickerTarget, created: false }
+        : await openDmResult(ids);
+      const id = opened.id;
+      const observed = workspace!.channels.find(
+        (item) => item.id === pickerChannel,
+      );
+      const naming =
+        Boolean(groupName.trim()) &&
+        (pickerChannel === null ||
+          (observed?.is_mpim &&
+            observed.id === id &&
+            !observed.group_display_name));
+      if (
+        groupName.trim() &&
+        pickerChannel !== null &&
+        (!observed || observed.id !== id)
+      )
+        throw new ApiRejection("conversation_changed");
+      stage = "post";
+      const posted = naming
+        ? await postNamedGroup(id, state.draft, groupName)
+        : await postMessage(id, state.draft);
+      if (naming) refreshMetadataHistory(id);
+      setComposers((previous) => {
+        const current = previous.picker ?? emptyComposer;
+        return {
+          ...previous,
+          picker: {
+            ...current,
+            pending: false,
+            draft:
+              navigation === navigationGeneration.current &&
+              key === recipientKey.current &&
+              current.draft === state.draft
+                ? ""
+                : current.draft,
+          },
+          [id]: {
+            ...(previous[id] ?? emptyComposer),
+            confirmed: [
+              ...(previous[id]?.confirmed ?? []).filter(
+                (m) => m.ts !== posted.ts,
+              ),
+              posted,
+            ],
+          },
+        };
+      });
+      stage = "refresh";
+      await refreshWorkspace(new AbortController().signal);
+      if (
+        navigation !== navigationGeneration.current ||
+        key !== recipientKey.current
+      )
+        return;
+      previewGeneration.current++;
+      const url = new URL(window.location.href);
+      url.searchParams.set("channel", id);
+      url.searchParams.delete("view");
+      window.history.pushState(null, "", url);
+      setSelected(id);
+      setPickerChannel(id);
+      setPicking(false);
+    } catch (reason) {
+      if (stage !== "refresh" && reason instanceof ApiRejection) {
+        if (
+          navigation === navigationGeneration.current &&
+          key === recipientKey.current
+        )
+          if (stage === "post") setDmUnknown(true);
+        setDmError(
+          stage === "post"
+            ? `Send rejected: ${reason.message}. The message was not sent. Reload before trying again.`
+            : `Action rejected: ${reason.message}.`,
+        );
+      } else {
+        setDmUnknown(true);
+        setDmError(
+          stage === "open"
+            ? "Conversation outcome unknown. Reload before trying again; it may have been opened."
+            : stage === "post"
+              ? "Send outcome unknown. Reload and check history before trying again; the message and name may have been saved."
+              : "Message sent, but refresh failed. Reload to see the current state.",
+        );
+      }
+      updateComposer("picker", { pending: false });
+    } finally {
+      pending.current.delete("picker");
+      setDmPending(false);
+    }
+  }
+  async function manage(
+    method: string,
+    args: Record<string, unknown>,
+  ): Promise<boolean> {
+    if (managementLock.current || managementPending || managementUnknown)
+      return false;
+    managementLock.current = true;
+    const navigation = navigationGeneration.current;
+    setManagementPending(true);
+    setManagementError("");
+    let confirmed = false;
+    try {
+      const id =
+        method === "replacePrivate"
+          ? await replacePrivateChannel(
+              args.channel as string,
+              args.users as string[],
+            )
+          : method === "groupName"
+            ? (await saveGroupName(
+                args.channel as string,
+                args.name as string,
+                false,
+                args.expected_name as string,
+              ),
+              undefined)
+            : await manageChannel(method, args);
+      confirmed = true;
+      if (
+        ["groupName", "rename", "setTopic", "setPurpose"].includes(method) &&
+        typeof args.channel === "string"
+      )
+        refreshMetadataHistory(args.channel);
+      const updated = await refreshWorkspace(new AbortController().signal);
+      if (
+        (method === "create" || method === "replacePrivate") &&
+        id &&
+        navigation === navigationGeneration.current
+      ) {
+        const url = new URL(window.location.href);
+        url.searchParams.set("channel", id);
+        url.searchParams.delete("view");
+        window.history.pushState(null, "", url);
+        setSelected(id);
+        setChannelDirectory(false);
+        setDetails(undefined);
+        setCreateChannel(false);
+        setChannelName((current) => (current === args.name ? "" : current));
+      }
+      if (
+        method === "leave" &&
+        navigation === navigationGeneration.current &&
+        !updated.channels.some((c) => c.id === args.channel)
+      )
+        setDetails(undefined);
+      return true;
+    } catch (reason) {
+      if (!confirmed && reason instanceof ApiRejection)
+        setManagementError(`Action rejected: ${reason.message}.`);
+      else {
+        setManagementUnknown(true);
+        setManagementError(
+          confirmed
+            ? "Saved, but refresh failed. Reload to see the current state."
+            : "Action outcome unknown. Reload before trying again; it may have been saved.",
+        );
+      }
+      return false;
+    } finally {
+      managementLock.current = false;
+      setManagementPending(false);
+    }
+  }
+  function messagePerson(id: string) {
+    navigationGeneration.current++;
+    setDetails(undefined);
+    setDirectory(false);
+    recipientKey.current = JSON.stringify([id]);
+    setRecipients([id]);
+    setGroupName("");
+    setPickerTarget(undefined);
+    setPickerVersion((version) => version + 1);
+    setPickerChannel(undefined);
+    setPicking(true);
+    void previewDm([id]);
+  }
+  function existingDm(id: string) {
+    if (!workspace) return [];
+    return workspace.channels
+      .filter(
+        (item) =>
+          (item.is_im || item.is_mpim) &&
+          item.is_member &&
+          !item.is_archived &&
+          item.members?.includes(workspace.userId) &&
+          item.members.includes(id) &&
+          (item.is_mpim ||
+            item.members.length === (id === workspace.userId ? 1 : 2)),
+      )
+      .map((channel) => ({
+        id: channel.id,
+        label: dmName(channel),
+        participantCount: channel.members!.filter(
+          (member) => member !== workspace.userId,
+        ).length,
+        open: () => navigateChannel(channel),
+      }));
+  }
+  function dmName(item: Channel): string {
+    if (item.is_mpim && item.group_display_name) return item.group_display_name;
+    const ids = item.members?.filter((id) => id !== workspace?.userId) ?? [];
+    if (!ids.length && item.members?.includes(workspace?.userId ?? ""))
+      ids.push(workspace!.userId);
+    return ids
+      .map((id) => workspace?.users.find((u) => u.id === id)?.real_name ?? id)
+      .join(", ");
+  }
+  const selectedChannel = workspace?.channels.find(
+    (c) => c.id === (picking ? pickerChannel : selected),
+  );
+  const prospectiveChannel: Channel | undefined =
+    picking && recipients.length > 0 && pickerChannel == null && workspace
+      ? {
+          id: "",
+          name: "",
+          is_private: true,
+          is_archived: false,
+          is_member: true,
+          num_members: new Set([...recipients, workspace.userId]).size,
+          is_im: new Set([...recipients, workspace.userId]).size <= 2,
+          is_mpim: new Set([...recipients, workspace.userId]).size > 2,
+          members: [...new Set([...recipients, workspace.userId])],
+        }
+      : undefined;
+  const activeChannel = selectedChannel ?? prospectiveChannel;
+  const channel =
+    activeChannel && (activeChannel.is_im || activeChannel.is_mpim)
+      ? { ...activeChannel, name: dmName(activeChannel) }
+      : activeChannel;
   const currentUser = workspace?.users.find((u) => u.id === workspace.userId);
-  const composer = channel
-    ? (composers[channel.id] ?? emptyComposer)
-    : emptyComposer;
+  const composer = picking
+    ? {
+        ...(composers["picker"] ?? emptyComposer),
+        confirmed: channel ? (composers[channel.id]?.confirmed ?? []) : [],
+      }
+    : channel
+      ? (composers[channel.id] ?? emptyComposer)
+      : emptyComposer;
   return (
     <div className="workspace-shell">
       <a className="skip-link" href="#channel-main">
@@ -373,9 +843,22 @@ export function App() {
           <Unavailable name="Workspace actions">
             <Icon name="chevron" />
           </Unavailable>
-          <Unavailable name="New message">
+          <button
+            aria-label="New message"
+            onClick={() => {
+              navigationGeneration.current++;
+              setChannelDirectory(false);
+              setDirectory(false);
+              setRecipients([]);
+              setGroupName("");
+              setPickerTarget(undefined);
+              setPickerVersion((version) => version + 1);
+              setPickerChannel(undefined);
+              setPicking(true);
+            }}
+          >
             <Icon name="compose" />
-          </Unavailable>
+          </button>
         </header>
         <div className="sidebar-content">
           <button
@@ -391,10 +874,20 @@ export function App() {
               <Icon name="headphones" />
               Huddles
             </Unavailable>
-            <Unavailable name="Directories">
+            <button
+              onClick={() => {
+                navigationGeneration.current++;
+                setChannelDirectory(false);
+                setDirectory(true);
+                setPicking(false);
+                const url = new URL(window.location.href);
+                url.searchParams.set("view", "people");
+                window.history.pushState(null, "", url);
+              }}
+            >
               <Icon name="directory" />
               Directories
-            </Unavailable>
+            </button>
           </div>
           <div className="sidebar-section-label">
             <Icon name="star" />
@@ -411,34 +904,77 @@ export function App() {
             {!workspace && !error ? (
               <p role="status">Loading channels…</p>
             ) : null}
-            {workspace?.channels.map((item) => (
-              <a
-                key={item.id}
-                href={`?channel=${encodeURIComponent(item.id)}`}
-                aria-label={`#${item.name}`}
-                aria-current={selected === item.id ? "page" : undefined}
-                onClick={(event) => navigate(event, item)}
-              >
-                <Icon name={item.is_private ? "lock" : "hash"} />
-                <span>{item.name}</span>
-                {!item.is_member ? <small>Not joined</small> : null}
-              </a>
-            ))}
+            {workspace?.channels
+              .filter(
+                (item) => !item.is_im && !item.is_mpim && !item.is_archived,
+              )
+              .map((item) => (
+                <a
+                  key={item.id}
+                  href={`?channel=${encodeURIComponent(item.id)}`}
+                  aria-label={`#${item.name}`}
+                  aria-current={selected === item.id ? "page" : undefined}
+                  onClick={(event) => navigate(event, item)}
+                >
+                  <Icon name={item.is_private ? "lock" : "hash"} />
+                  <span>{item.name}</span>
+                  {!item.is_member ? <small>Not joined</small> : null}
+                </a>
+              ))}
             {workspace && !workspace.channels.length ? (
               <p>No visible channels.</p>
             ) : null}
           </nav>
-          <Unavailable name="Add channels" className="sidebar-add">
+          <button
+            className="sidebar-add"
+            onClick={() => {
+              navigationGeneration.current++;
+              setChannelDirectory(true);
+              setDirectory(false);
+              setPicking(false);
+              setDetails(undefined);
+            }}
+          >
             <Icon name="plus" />
             Add channels
-          </Unavailable>
+          </button>
           <div className="sidebar-section-label">
             <Icon name="chevron" />
             Direct messages
           </div>
-          <p className="sidebar-exclusion">
-            Direct messages and apps are not available.
-          </p>
+          <nav className="channel-list" aria-label="Direct messages">
+            {workspace?.channels
+              .filter((item) => item.is_im || item.is_mpim)
+              .map((item) => (
+                <a
+                  key={item.id}
+                  href={`?channel=${encodeURIComponent(item.id)}`}
+                  aria-current={selected === item.id ? "page" : undefined}
+                  onClick={(event) => {
+                    setPicking(false);
+                    navigate(event, item);
+                  }}
+                >
+                  <Icon name="chat" />
+                  <span>{dmName(item)}</span>
+                </a>
+              ))}
+            <button
+              onClick={() => {
+                navigationGeneration.current++;
+                setChannelDirectory(false);
+                setDirectory(false);
+                setRecipients([]);
+                setGroupName("");
+                setPickerTarget(undefined);
+                setPickerVersion((version) => version + 1);
+                setPickerChannel(undefined);
+                setPicking(true);
+              }}
+            >
+              New direct message
+            </button>
+          </nav>
         </div>
         <div className="scope-note">Local test workspace · Limited slice</div>
       </aside>
@@ -455,41 +991,262 @@ export function App() {
           <div className="state-panel" role="status">
             Loading workspace…
           </div>
-        ) : channel ? (
-          <ChannelView
-            key={channel.id}
-            channel={channel}
-            users={workspace.users}
-            reactionControls={(message) => reactionControls(channel, message)}
-            reactionReadEpoch={() => reactionEpoch.current}
-            onReactionRead={(messages, epoch) =>
-              observeReactions(channel.id, messages, epoch)
-            }
-            composer={composer}
-            onDraft={(draft) => updateComposer(channel.id, { draft })}
-            onSend={() => void send(channel.id)}
-            threadParent={(ts) =>
-              threadParents[JSON.stringify([channel.id, ts])]
-            }
-            onThreadParent={(parent) => rememberParent(channel.id, parent)}
-            threadComposer={(ts) =>
-              composers[JSON.stringify([channel.id, ts])] ?? emptyComposer
-            }
-            onThreadDraft={(ts, draft) =>
-              updateComposer(JSON.stringify([channel.id, ts]), { draft })
-            }
-            onThreadSend={(ts) => void send(channel.id, ts)}
+        ) : channelDirectory ? (
+          <div className="people-view">
+            <header>
+              <h1>Channels</h1>
+              <span className="people-tab">Channels</span>
+            </header>
+            <div className="people-search">
+              <label>
+                Search channels
+                <input
+                  type="search"
+                  value={channelSearch}
+                  onChange={(e) => setChannelSearch(e.target.value)}
+                />
+              </label>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={showArchived}
+                  onChange={(e) => setShowArchived(e.target.checked)}
+                />{" "}
+                Show archived channels
+              </label>
+              <button
+                ref={createChannelButton}
+                onClick={() => {
+                  navigationGeneration.current++;
+                  setChannelName("");
+                  setPrivateChannel(false);
+                  if (!managementUnknown) setManagementError("");
+                  setCreateChannel(true);
+                }}
+              >
+                Create channel
+              </button>
+            </div>
+            {createChannel ? (
+              <CreateChannel
+                team={workspace.team}
+                name={channelName}
+                onName={setChannelName}
+                isPrivate={privateChannel}
+                onPrivacy={setPrivateChannel}
+                pending={managementPending}
+                unknown={managementUnknown}
+                error={managementError}
+                onClose={() => {
+                  navigationGeneration.current++;
+                  setCreateChannel(false);
+                  createChannelButton.current?.focus();
+                }}
+                onCreate={() =>
+                  void manage("create", {
+                    name: channelName,
+                    is_private: privateChannel,
+                  })
+                }
+              />
+            ) : null}
+            <nav className="channel-directory" aria-label="Browse channels">
+              {workspace.channels
+                .filter(
+                  (c) =>
+                    !c.is_im &&
+                    !c.is_mpim &&
+                    c.is_archived === showArchived &&
+                    c.name.toLowerCase().includes(channelSearch.toLowerCase()),
+                )
+                .map((c) => (
+                  <a
+                    key={c.id}
+                    href={`?channel=${encodeURIComponent(c.id)}`}
+                    onClick={(e) => {
+                      setChannelDirectory(false);
+                      navigate(e, c);
+                    }}
+                  >
+                    # {c.name}
+                    <small>
+                      {c.num_members} members {c.is_member ? "· Joined" : ""}
+                      {c.is_archived ? " · Archived" : ""}
+                    </small>
+                  </a>
+                ))}
+            </nav>
+          </div>
+        ) : directory ? (
+          <People
+            currentUserId={workspace.userId}
+            worldTime={workspace.worldTime}
+            onMessage={messagePerson}
+            existingDm={existingDm}
           />
         ) : (
-          <div className="state-panel">
-            <h1>Channel unavailable</h1>
-            <p role="alert">
-              This channel does not exist or is not accessible. Choose a channel
-              from the sidebar.
-            </p>
-          </div>
+          <>
+            {picking ? (
+              <>
+                <header className="new-message-header">
+                  <h1>New message</h1>
+                </header>
+                <RecipientPicker
+                  key={pickerVersion}
+                  users={workspace.users}
+                  channels={workspace.channels}
+                  recentChannels={workspace.recentChannels}
+                  currentUserId={workspace.userId}
+                  recipients={recipients}
+                  target={pickerTarget}
+                  busy={dmPending || dmUnknown}
+                  groupName={groupName}
+                  onGroupName={setGroupName}
+                  canName={
+                    pickerChannel === null ||
+                    Boolean(
+                      selectedChannel?.is_mpim &&
+                      !selectedChannel.group_display_name,
+                    )
+                  }
+                  onChange={(ids, target) => {
+                    navigationGeneration.current++;
+                    const nextKey = target
+                      ? `channel:${target}`
+                      : JSON.stringify([...ids].sort());
+                    if (nextKey !== recipientKey.current) setGroupName("");
+                    recipientKey.current = nextKey;
+                    setRecipients(ids);
+                    setPickerTarget(target);
+                    setPickerChannel(target);
+                    setDmError("");
+                    if (ids.length) void previewDm(ids);
+                  }}
+                />
+                {dmPending ? <p role="status">Opening conversation…</p> : null}
+                {dmError && !dmUnknown ? <p role="alert">{dmError}</p> : null}
+              </>
+            ) : null}
+            {channel ? (
+              <ChannelView
+                key={channel.id}
+                embedded={picking}
+                prospective={picking && pickerChannel == null}
+                channel={channel}
+                users={workspace.users}
+                currentUserId={workspace.userId}
+                worldTime={workspace.worldTime}
+                resolveMessage={(message) =>
+                  resolveMessage(channel.id, message)
+                }
+                messageMutation={(ts) =>
+                  messageMutations[reactionKey(channel.id, ts)]
+                }
+                onChangeMessage={(message, text) =>
+                  changeMessage(channel.id, message, text)
+                }
+                messageEpoch={messageEpoch}
+                metadataEpoch={metadataEpoch[channel.id] ?? 0}
+                onMessagePerson={messagePerson}
+                existingDm={existingDm}
+                onDetails={(members) => {
+                  navigationGeneration.current++;
+                  setDetails(members ? "members" : "about");
+                }}
+                reactionControls={(message) =>
+                  reactionControls(channel, message)
+                }
+                reactionReadEpoch={() => reactionEpoch.current}
+                onReactionRead={(messages, epoch) =>
+                  observeReactions(channel.id, messages, epoch)
+                }
+                composer={composer}
+                onDraft={(draft) =>
+                  updateComposer(picking ? "picker" : channel.id, { draft })
+                }
+                onSend={() => void (picking ? sendPicker() : send(channel.id))}
+                threadParent={(ts) =>
+                  threadParents[JSON.stringify([channel.id, ts])]
+                }
+                onThreadParent={(parent) => rememberParent(channel.id, parent)}
+                threadComposer={(ts) =>
+                  composers[JSON.stringify([channel.id, ts])] ?? emptyComposer
+                }
+                onThreadDraft={(ts, draft) =>
+                  updateComposer(JSON.stringify([channel.id, ts]), { draft })
+                }
+                onThreadSend={(ts) => void send(channel.id, ts)}
+              />
+            ) : picking ? (
+              <div className="new-message-empty">
+                <div className="new-message-empty-copy">
+                  <strong>Draft a message, without distractions</strong>
+                  <p>Select a recipient to start a message.</p>
+                </div>
+                <div className="composer-area">
+                  <div className="composer">
+                    <div className="formatting-tools" aria-hidden="true">
+                      B　I　U　S　¶　↗
+                    </div>
+                    <textarea
+                      aria-label="Message (select a recipient first)"
+                      placeholder="Start a new message"
+                      value={composer.draft}
+                      onChange={(event) =>
+                        updateComposer("picker", { draft: event.target.value })
+                      }
+                      rows={1}
+                    />
+                    <div className="composer-actions">
+                      <span className="plain-text-badge">Aa</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div className="state-panel">
+                <h1>Channel unavailable</h1>
+                <p role="alert">
+                  This channel does not exist or is not accessible. Choose a
+                  channel from the sidebar.
+                </p>
+              </div>
+            )}
+          </>
         )}
       </main>
+      {dmUnknown ? (
+        <div className="management-error" role="alert">
+          {dmError}{" "}
+          <button onClick={() => window.location.reload()}>Reload</button>
+        </div>
+      ) : null}
+      {managementError && !(channelDirectory && createChannel) ? (
+        <div className="management-error" role="alert">
+          {managementError}{" "}
+          {managementUnknown ? (
+            <button onClick={() => window.location.reload()}>Reload</button>
+          ) : (
+            <button onClick={() => setManagementError("")}>Dismiss</button>
+          )}
+        </div>
+      ) : null}
+      {details && channel && workspace ? (
+        <Details
+          key={channel.id}
+          channel={channel}
+          users={workspace.users}
+          currentUserId={workspace.userId}
+          worldTime={workspace.worldTime}
+          initialMembers={details === "members"}
+          onClose={() => setDetails(undefined)}
+          onMessage={messagePerson}
+          existingDm={existingDm}
+          onManage={manage}
+          managementError={managementError}
+          managementUnknown={managementUnknown}
+        />
+      ) : null}
     </div>
   );
 }

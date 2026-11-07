@@ -10,24 +10,23 @@ web
 
 ## Users and purpose
 
-Local operators and agents use a disposable, seeded Chatter workspace. The browser and HTTP interfaces must act on the same PostgreSQL world. The current workflow is channel selection, reading top-level messages with older-history scrolling, plain-text posting, durable thread conversations, parent/reply reactions and reload persistence.
+Local operators and agents use a disposable, seeded Chatter workspace. The browser and HTTP interfaces must act on the same PostgreSQL world. Implemented workflows include channels and direct/group conversations, people and read-only profiles, conversation creation/membership/details/archive management, older-history scrolling, plain-text posting, durable threads, reactions and reload persistence. The [vertical-1 capability checklist](../../docs/chatter-ui/verticals/01-acceptance.md#current-closeout) records current acceptance; implementation alone is not completion. Text-only message edit/delete is preserved vertical-2 work, not acceptance of that vertical.
 
 ## Reference and design principles
 
 - Reconstruct the observed Slack dark workspace shell; avoid a generic chat redesign.
 - Use measured geometry, colors, typography and selected/focus states. Preserve independently licensed asset substitutions and disclose their visual impact.
-- Preserve the existing six-method backend contracts; extend only the approved, specified subset below. No browser-only message persistence, duplicated writes, timestamp generation or speculative optimistic success.
-- Keep the shipped interface small and working while expanding it one verified feature at a time. Unimplemented controls stay disabled or explicitly excluded until connected.
+- Preserve the existing six-method backend contracts while implementing required vertical API behavior. No browser-only message persistence, duplicated writes, timestamp generation or speculative optimistic success.
+- Keep the shipped interface small and working while completing each vertical under the [completion policy](../../docs/chatter-ui/README.md#vertical-completion-policy). Unimplemented controls stay disabled until connected; only the user can approve scope exclusions.
 - Handle loading, empty, inaccessible, failed and uncertain-outcome states without losing drafts or revealing hidden data. Use keyboard-accessible controls, semantic labels, readable contrast and no decorative motion.
 
 ## Architecture
 
 `api.ts` owns HTTP response parsing, channel pagination and wire-shape checks. `App.tsx` owns workspace loading, URL selection and per-channel draft/send state. `ChannelView.tsx` owns one selected channel's history and presentation. Its key and effect cleanup isolate late responses. Native fetch and React state suffice; no general repository interface, global-state library, speculative adapter layer or design-system dependency is introduced.
 
-## Approved refinement sequence
+## Historical refinement sequence
 
-Work proceeds in this order, with independent verification and a focused commit
-for each completed logical step:
+The original refinement proceeded in this order, with independent verification for each logical step:
 
 1. **Shell fidelity:** measured sidebar/header/message/composer styling, authored
    icons, and accessible hover/focus states; no fake source onboarding content.
@@ -42,15 +41,9 @@ for each completed logical step:
 5. **Integration:** combined workflows, keyboard/narrow states, full regressions
    and honest original-versus-implementation evidence.
 
-The detailed acceptance cases, model/role assignments and mandatory Ponytail,
-codebase-design, React and review brief are in
-[the implementation plan](../../docs/chatter-ui/implementation-plan.md).
-The implementation plan records acceptance of the shell, history, thread and
-reaction controls. Existing architecture and the
-server-side credential proxy remain the baseline; new
-modules must earn their interface through real complexity/locality needs.
+The [feature reports](../../docs/chatter-ui/README.md#evidence-layout) record the historical acceptance and its limits. Existing architecture and the server-side credential proxy remain the baseline; new modules must earn their interface through real complexity/locality needs.
 
-## Deferred
+## Outside the historical increment
 
 DMs, search, files, settings, message editing/deletion, realtime transport,
 rich-text editing, production login, generated frontend wire types and rollout

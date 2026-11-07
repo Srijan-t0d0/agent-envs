@@ -13,7 +13,7 @@ test("confirmed reply remains visible when refresh fails", async ({
     writes++;
     await route.continue();
   });
-  await page.route("**/api/conversations.replies**", (route) =>
+  await page.route("**/ui/replies**", (route) =>
     route.fulfill({ status: 503 }),
   );
   await page
@@ -138,7 +138,7 @@ test("narrow pointer opens, closes and reopens a thread without overflow", async
 
 test("repeated thread cursors stop and allow retry", async ({ page }) => {
   let continuations = 0;
-  await page.route("**/api/conversations.replies**", (route) => {
+  await page.route("**/ui/replies**", (route) => {
     if (new URL(route.request().url()).searchParams.get("cursor"))
       continuations++;
     return route.fulfill({
@@ -193,7 +193,7 @@ test("late thread read cannot replace a different thread", async ({ page }) => {
     finished = resolve;
   });
   await page.route(
-    "**/api/conversations.replies**",
+    "**/ui/replies**",
     async (route) => {
       const response = await route.fetch();
       arrived();

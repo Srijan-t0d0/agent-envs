@@ -55,25 +55,30 @@ Playwright uses disposable real Postgres worlds, real HTTP, deterministic read/w
 
 ## Backend UI display contract
 
-`chatter.ui.create_ui_app(url)` wraps `chatter.api.create_app(url)` (the original six methods plus bounded `reactions.remove`) and adds **GET `/ui/bootstrap`**. It accepts a valid Bearer header only. Missing/invalid credentials return HTTP 401. Success returns:
+`chatter.ui.create_ui_app(url)` wraps `chatter.api.create_app(url)` with the public methods documented in [`SPEC.md`](../../packages/chatter/SPEC.md), and adds **GET `/ui/bootstrap`** plus authenticated internal group naming/atomic named sending, private-channel replacement and deleted-thread display reads. It accepts a valid Bearer header only. Missing, invalid or deactivated-account credentials return HTTP 401. Success returns:
 
 ```ts
 {
+  world_time: number; // Frozen world-clock Unix seconds, not the host clock.
   current_user_id: string;
   emoji_names: string[];
   users: Array<{
     id: string;
     name: string;
     real_name: string;
+    display_name: string;
     is_bot: boolean;
     deleted: boolean;
   }>;
+  recent_channels: string[];
 }
 ```
 
-These public display fields are read from the same world's user table and sorted emoji-name registry. No token, membership, channel or private-channel payload is exposed. Tests verify same-world changes and preserve `/api`'s existing Slack-shaped auth/errors. The endpoint is separate from the Slack-shaped methods and does not add a parallel state store.
+These display fields are read from the same world's user table, sorted emoji-name registry and persisted frozen clock. Profile local time uses `world_time` and the user's stored timezone offset; browser timezone and wall-clock passage do not change it. Recent conversation IDs are derived only from the caller's memberships and stored messages; the bootstrap includes no token or other users' private-conversation contents. Tests verify same-world changes and preserve `/api`'s existing Slack-shaped auth/errors. The endpoint is separate from the Slack-shaped methods and does not add a parallel state store.
 
-## Deliberate limits
+## Current implementation limits
+
+These are implementation descriptions, not approved vertical scope exclusions; see the [completion policy](../../docs/chatter-ui/README.md#vertical-completion-policy).
 
 - Fetch all visible channel-list pages, including empty intermediate pages; show public and caller-visible private channels, excluding archived ones. Public channels without membership remain listed but cannot be read/posted into.
 - Initially display the newest history page chronologically; load older cursor pages on upward scroll while preserving the visible message. Underfilled pages load automatically until the timeline can scroll or history ends. Read failures offer explicit retry; thread replies remain outside the channel timeline.
@@ -82,7 +87,7 @@ These public display fields are read from the same world's user table and sorted
 - Put channel selection in `?channel=...`; inaccessible/unknown IDs produce an unavailable state without probing/displaying hidden channel information. Thread selection itself is not persisted across a full reload; reopen it through the parent.
 - No optimistic successful posts or automatic write retries. Keep drafts until confirmed success. An unconfirmed send may have committed: reload or reopen the relevant channel/thread and inspect its messages before manually retrying.
 - Drafts and confirmed response display state exist only in React memory; PostgreSQL history remains authoritative after reload. Draft persistence across a full reload is not implemented.
-- Unsupported controls are visibly disabled and labeled unavailable; source account onboarding, proprietary art, Slackbot prompts, admin sections, avatars and some source sidebar entries are excluded/substituted rather than faked.
+- Unsupported controls are visibly disabled and labeled unavailable; source account onboarding, proprietary art, Slackbot prompts, admin sections, avatars and some source sidebar entries are missing or substituted rather than faked.
 - Source SVG geometry was inspectable, but extracted Slack assets/CSS are not shipped. Independently authored line icons and Fontsource Lato (OFL-1.1) are used. Runtime MIT notices are in `public/THIRD-PARTY-NOTICES.txt`; the full font license is in `public/lato-LICENSE.txt`. Both ship in the build.
 - Frontend response shapes currently have explicit TypeScript/runtime checks; automatic OpenAPI/schema-to-TypeScript generation was discussed but is not implemented in this slice. Chatter's dynamic method route requires an explicit wire-schema source before safe generation; database table types are not a substitute for wire types.
 

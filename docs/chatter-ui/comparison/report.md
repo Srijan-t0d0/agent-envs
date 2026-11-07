@@ -1,5 +1,7 @@
 # Chatter UI implementation and comparison
 
+Historical evidence for the original increment; acceptance statements describe the scope tested then, not completion under the current [vertical completion policy](../README.md#vertical-completion-policy).
+
 ## Result
 
 The bounded channel workflow is implemented over the existing PostgreSQL application: switch channels, read chronological top-level history, edit a plain-text draft, send once and observe the saved message after reload. The frontend has **12 passing browser tests** and the backend has **550 passing tests**. All nine required backend verification commands pass.

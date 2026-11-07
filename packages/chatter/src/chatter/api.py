@@ -12,14 +12,29 @@ from starlette.exceptions import HTTPException
 
 from chatter.arguments import require, validate_text
 from chatter.conversations import (
+    chat_delete,
     chat_post_message,
+    chat_update,
+    conversations_archive,
+    conversations_create,
     conversations_history,
+    conversations_info,
+    conversations_invite,
+    conversations_join,
+    conversations_leave,
     conversations_list,
+    conversations_members,
+    conversations_open,
+    conversations_rename,
     conversations_replies,
+    conversations_set_purpose,
+    conversations_set_topic,
+    conversations_unarchive,
     reactions_add,
     reactions_remove,
 )
-from chatter.models import Token, User
+from chatter.models import Token, User, WorldMeta
+from chatter.users import users_info, users_list
 from chatter.wire import ApiError
 
 __all__ = [
@@ -38,10 +53,13 @@ Handler = Callable[[AsyncSession, User, dict[str, Any]], Awaitable[dict[str, Any
 async def auth_test(
     session: AsyncSession, user: User, args: dict[str, Any]
 ) -> dict[str, Any]:
+    metadata = {
+        key: await session.get(WorldMeta, key) for key in ("team", "team_id", "url")
+    }
+    assert all(value is not None for value in metadata.values())
     return {
-        "team": "Chatter",
-        "team_id": "T0000CHAT",
-        "url": "https://chatter.test/",
+        key: value.value for key, value in metadata.items() if value is not None
+    } | {
         "user": user.name,
         "user_id": user.id,
     }
@@ -49,9 +67,25 @@ async def auth_test(
 
 METHODS: dict[str, Handler] = {
     "auth.test": auth_test,
+    "users.list": users_list,
+    "users.info": users_info,
+    "conversations.create": conversations_create,
+    "conversations.join": conversations_join,
+    "conversations.leave": conversations_leave,
+    "conversations.invite": conversations_invite,
+    "conversations.rename": conversations_rename,
+    "conversations.setTopic": conversations_set_topic,
+    "conversations.setPurpose": conversations_set_purpose,
+    "conversations.archive": conversations_archive,
+    "conversations.unarchive": conversations_unarchive,
     "conversations.list": conversations_list,
+    "conversations.info": conversations_info,
+    "conversations.members": conversations_members,
+    "conversations.open": conversations_open,
     "conversations.history": conversations_history,
     "chat.postMessage": chat_post_message,
+    "chat.update": chat_update,
+    "chat.delete": chat_delete,
     "conversations.replies": conversations_replies,
     "reactions.add": reactions_add,
     "reactions.remove": reactions_remove,
@@ -125,6 +159,8 @@ def create_app(url: str) -> FastAPI:
                 )
                 if user is None:
                     raise ApiError("invalid_auth")
+                if user.deleted:
+                    raise ApiError("account_inactive")
                 if body_error is not None:
                     raise body_error
                 # Resolve at request time so late registrations also work.

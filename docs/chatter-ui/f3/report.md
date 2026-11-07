@@ -1,5 +1,7 @@
 # F3 — Durable thread conversations
 
+Historical feature evidence; acceptance here is not vertical completion under the current [completion policy](../README.md#vertical-completion-policy).
+
 ## Result
 
 The message action and reply-count control open a real thread panel using the

@@ -1,0 +1,432 @@
+.invite-dialog {
+  width: min(602px, calc(100vw - 32px));
+  padding: 24px 28px;
+  border: 1px solid #34373b;
+  border-radius: 8px;
+  background: #1a1d21;
+  color: var(--text);
+}
+.invite-dialog::backdrop {
+  background: #0009;
+}
+.invite-dialog header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+.invite-dialog h2 {
+  margin: 0;
+  font-size: 18px;
+}
+.invite-dialog header small {
+  font-size: 13px;
+}
+.details-dialog .invite-dialog header button {
+  border: 0;
+  font-size: 25px;
+  line-height: 1;
+}
+.invite-body {
+  margin-top: 30px;
+}
+.invite-label {
+  font-size: 14px;
+  margin: 18px 0 10px;
+}
+.invite-input {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  align-items: center;
+  border: 1px solid #777;
+  border-radius: 10px;
+  padding: 8px 12px;
+  min-height: 44px;
+}
+.invite-input:focus-within {
+  outline: 2px solid #1d789d;
+}
+.invite-input input {
+  flex: 1;
+  min-width: 120px;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+}
+.invite-chip {
+  background: #303a46;
+  border-radius: 4px;
+  padding: 3px 4px 3px 8px;
+}
+.details-dialog .invite-chip button {
+  padding: 0 4px;
+  border: 0;
+}
+.invite-suggestions {
+  max-height: 210px;
+  overflow-y: auto;
+}
+.invite-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 6px;
+  cursor: pointer;
+}
+.invite-option.active,
+.invite-option:hover {
+  background: #30343a;
+}
+.invite-avatar {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 4px;
+  background: #526b80;
+  font-size: 13px;
+}
+.invite-plus {
+  margin-left: auto;
+  font-size: 22px;
+  color: #aaa;
+}
+.invite-empty {
+  color: var(--muted);
+}
+.invite-dialog footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 28px;
+}
+.details-dialog .invite-dialog footer button {
+  padding: 8px 16px;
+}
+.details-dialog .invite-dialog .invite-add {
+  background: #39855e;
+  color: white;
+  border-color: #39855e;
+}
+.details-dialog .invite-dialog .invite-add:disabled {
+  background: #26292d;
+  color: #999;
+  border-color: #26292d;
+}
+
+.invite-warning {
+  width: min(522px, calc(100vw - 32px));
+  padding: 24px;
+}
+.invite-warning h2 {
+  max-width: 440px;
+  font-size: 22px;
+  line-height: 1.35;
+}
+.invite-warning > p {
+  margin: 18px 0;
+  line-height: 1.5;
+}
+.invite-warning-choice label {
+  display: block;
+  padding: 10px 0;
+  cursor: pointer;
+}
+.invite-warning-choice input {
+  accent-color: #a8c8e8;
+  margin-right: 8px;
+}
+.invite-warning-choice p {
+  margin: 4px 0 0 25px;
+  color: var(--muted);
+}
+.invite-warning footer {
+  margin-top: 48px;
+}
+
+.channel-edit-dialog {
+  width: min(522px, calc(100vw - 32px));
+  padding: 24px;
+  border: 0;
+  border-radius: 8px;
+  color: var(--text);
+  background: #1a1d21;
+}
+.channel-edit-dialog::backdrop {
+  background: #0009;
+}
+.channel-edit-dialog header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 18px;
+}
+.details-dialog .channel-edit-dialog header button[aria-label="Close edit"] {
+  border: 0;
+  padding: 0 4px;
+  font-size: 24px;
+}
+.channel-edit-dialog .sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.channel-edit-dialog input {
+  width: 100%;
+  padding: 11px;
+  color: var(--text);
+  background: transparent;
+  border: 1px solid #777;
+  border-radius: 5px;
+  font: inherit;
+}
+.channel-edit-dialog p {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.4;
+  margin: 8px 0 0;
+}
+.channel-edit-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 20px;
+}
+.details-dialog .channel-edit-actions button {
+  min-width: 80px;
+  padding: 8px 14px;
+}
+.details-dialog .channel-edit-actions .channel-edit-save {
+  background: #39855e;
+  border-color: #39855e;
+  color: white;
+  font-weight: 700;
+}
+.channel-directory {
+  padding: 8px 16px;
+}
+.channel-directory a {
+  display: block;
+  padding: 14px 8px;
+  border-bottom: 1px solid var(--border);
+  color: var(--text);
+  text-decoration: none;
+  font-weight: 700;
+}
+.channel-directory a:hover {
+  background: #292c30;
+}
+.channel-directory small {
+  display: block;
+  color: var(--muted);
+  font-weight: 400;
+  margin-top: 5px;
+}
+.details-dialog div.details-content div.detail-section button.detail-edit {
+  float: right;
+  padding: 0;
+  border: 0;
+  color: #63c7df;
+}
+.details-dialog .detail-section {
+  background: #1a1d21;
+}
+.details-dialog .details-content > p {
+  color: var(--muted);
+  font-size: 13px;
+}
+.details-content select {
+  display: block;
+  width: 100%;
+  padding: 8px;
+  margin: 6px 0;
+}
+.sidebar-add {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+  color: inherit;
+  min-height: 28px;
+}
+.management-error {
+  position: fixed;
+  bottom: 16px;
+  right: 16px;
+  background: #3b2026;
+  color: #ffd5d9;
+  padding: 12px;
+  border-radius: 6px;
+  z-index: 5;
+}
+.people-search label:has(input[type="checkbox"]) {
+  display: flex;
+  align-items: center;
+  margin: 12px 0;
+}
+.people-search input[type="checkbox"] {
+  width: auto;
+}
+.archive-confirmation {
+  width: min(520px, calc(100vw - 32px));
+  padding: 28px;
+  color: var(--text);
+  background: #1a1d21;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.archive-confirmation::backdrop {
+  background: #0009;
+}
+.archive-confirmation h2 {
+  margin: 0 0 24px;
+}
+.archive-confirmation li {
+  margin: 6px 0;
+}
+.archive-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 32px;
+}
+.archive-actions button {
+  padding: 8px 14px;
+  border: 1px solid #777;
+  border-radius: 5px;
+}
+.archive-actions .archive-confirm {
+  background: #c13250;
+  color: white;
+  border-color: #c13250;
+}
+
+.create-channel-dialog {
+  width: min(522px, calc(100vw - 32px));
+  padding: 24px 28px;
+  border: 1px solid #34373b;
+  border-radius: 8px;
+  background: #1a1d21;
+  color: var(--text);
+}
+.create-channel-dialog::backdrop {
+  background: #0009;
+}
+.create-channel-dialog header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.create-channel-dialog h2 {
+  margin: 0;
+  font-size: 22px;
+}
+.create-channel-dialog header button {
+  border: 0;
+  background: none;
+  color: inherit;
+  font-size: 26px;
+  line-height: 1;
+  cursor: pointer;
+}
+.create-channel-dialog form > label,
+.create-channel-dialog legend {
+  display: block;
+  font-weight: 700;
+  margin: 24px 0 12px;
+}
+.create-name-input {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid #777;
+  border-radius: 5px;
+  padding: 0 12px;
+  color: #bbb;
+}
+.create-name-input:focus-within {
+  outline: 3px solid #1d789d;
+  border-color: #82c9ea;
+}
+.create-name-input input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  padding: 12px 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 18px;
+}
+.create-help {
+  margin: 5px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.4;
+}
+.create-channel-name {
+  margin: 2px 0 0;
+  font-size: 13px;
+}
+.create-channel-dialog fieldset {
+  padding: 0;
+  margin: 24px 0 0;
+  border: 0;
+}
+.create-channel-dialog legend {
+  margin-bottom: 8px;
+}
+.create-channel-dialog fieldset label {
+  font-weight: 400;
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 6px 0;
+}
+.create-channel-dialog input[type="radio"] {
+  accent-color: #a8c8e8;
+  margin: 0;
+}
+.create-channel-dialog small {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 14px;
+}
+.create-channel-dialog footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 44px;
+  color: var(--muted);
+}
+.create-channel-dialog footer div {
+  display: flex;
+  gap: 12px;
+}
+.create-channel-dialog footer button {
+  min-width: 80px;
+  padding: 8px 14px;
+  border: 1px solid #555;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text);
+  font-weight: 700;
+  cursor: pointer;
+}
+.create-channel-dialog footer .create-primary {
+  border-color: #39855e;
+  background: #39855e;
+  color: white;
+}
+.create-channel-dialog footer button:disabled {
+  background: #24272b;
+  border-color: #24272b;
+  color: #999;
+  cursor: default;
+}

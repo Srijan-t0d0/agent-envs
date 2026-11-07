@@ -4,7 +4,7 @@ import json
 import socket
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
@@ -17,7 +17,7 @@ from sqlmodel import Session, col, create_engine, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from chatter.api import METHODS, create_app, require
-from chatter.models import Reaction
+from chatter.models import Channel, Reaction
 from chatter.wire import ApiError
 from chatter.world import User
 
@@ -371,6 +371,208 @@ def test_sdk_remove_reactions_and_concurrency(base_url: str, world_url: str) -> 
         ]
 
 
+def test_sdk_dm_concurrent_open(base_url: str, world_url: str) -> None:
+    barrier = threading.Barrier(2)
+
+    def open_dm(token: str, users: str) -> str:
+        client = WebClient(token=token, base_url=base_url, retry_handlers=[])
+        barrier.wait(timeout=10)
+        channel_id = client.conversations_open(users=users)["channel"]["id"]
+        assert isinstance(channel_id, str)
+        return channel_id
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        a = pool.submit(open_dm, "xoxp-ana", "U0000BEN,U0000CHO")
+        b = pool.submit(open_dm, "xoxp-ben", "U0000CHO,U0000ANA")
+        channel = a.result()
+        assert b.result() == channel
+    client = WebClient(token="xoxp-ana", base_url=base_url, retry_handlers=[])
+    full = client.conversations_open(channel=channel, return_im=True)["channel"]
+    assert full == client.conversations_info(channel=channel)["channel"]
+    assert client.conversations_open(channel=channel)["channel"] == {"id": channel}
+    posted = client.chat_postMessage(channel=channel, text="SDK group DM")
+    assert (
+        client.conversations_history(channel=channel)["messages"][0]["ts"]
+        == posted["ts"]
+    )
+    with Session(create_engine(world_url)) as session:
+        assert (
+            len(
+                session.exec(
+                    select(Channel).where(
+                        Channel.dm_key == "U0000ANA,U0000BEN,U0000CHO"
+                    )
+                ).all()
+            )
+            == 1
+        )
+        row = session.get(Channel, channel)
+        assert row is not None
+        assert (full["created"], full["creator"], full["is_private"]) == (
+            row.created,
+            row.creator,
+            row.is_private,
+        )
+
+
+def test_sdk_conversation_info_and_members(base_url: str, world_url: str) -> None:
+    from chatter.models import Member
+
+    client = WebClient(token="xoxp-ana", base_url=base_url, retry_handlers=[])
+    engine = create_engine(world_url)
+    try:
+        with Session(engine) as session:
+            expected = list(
+                session.exec(
+                    select(Member.user_id)
+                    .where(Member.channel_id == "C0000GEN")
+                    .order_by(Member.user_id)
+                ).all()
+            )
+        info = client.conversations_info(channel="C0000GEN", include_num_members=True)
+        assert info["channel"]["num_members"] == len(expected)
+        members = []
+        cursor = ""
+        while True:
+            page = client.conversations_members(
+                channel="C0000GEN", limit=1, cursor=cursor
+            )
+            members.extend(page["members"])
+            cursor = page["response_metadata"]["next_cursor"]
+            if not cursor:
+                break
+        assert members == expected
+        dm = client.conversations_open(users="U0000BEN")["channel"]["id"]
+        assert set(client.conversations_members(channel=dm)["members"]) == {
+            "U0000ANA",
+            "U0000BEN",
+        }
+        outsider = WebClient(token="xoxp-cho", base_url=base_url, retry_handlers=[])
+        for method in (outsider.conversations_info, outsider.conversations_members):
+            with pytest.raises(SlackApiError) as caught:
+                method(channel=dm)
+            assert caught.value.response["error"] == "channel_not_found"
+        other = WebClient(token="xoxp-ben", base_url=base_url, retry_handlers=[])
+        for method in (other.conversations_info, other.conversations_members):
+            with pytest.raises(SlackApiError) as caught:
+                method(channel="C0000LDS")
+            assert caught.value.response["error"] == "channel_not_found"
+    finally:
+        engine.dispose()
+
+
+def test_sdk_channel_management_and_concurrent_create(
+    base_url: str, world_url: str
+) -> None:
+    barrier = threading.Barrier(2)
+
+    def create(_: int) -> str:
+        sdk = WebClient(token="xoxp-ana", base_url=base_url, retry_handlers=[])
+        barrier.wait(timeout=10)
+        try:
+            return str(sdk.conversations_create(name="sdk-channel")["channel"]["id"])
+        except SlackApiError as exc:
+            return str(exc.response["error"])
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(create, range(2)))
+    assert results.count("name_taken") == 1
+    channel = next(value for value in results if value != "name_taken")
+    sdk = WebClient(token="xoxp-ana", base_url=base_url, retry_handlers=[])
+    with pytest.raises(SlackApiError) as caught:
+        sdk.conversations_invite(channel=channel, users="U0000BEN,missing,U0000ANA")
+    assert caught.value.response["errors"] == [
+        {"user": "missing", "ok": False, "error": "user_not_found"},
+        {"user": "U0000ANA", "ok": False, "error": "cant_invite_self"},
+    ]
+    engine = create_engine(world_url)
+    try:
+        with Session(engine) as session:
+            from chatter.models import Member
+
+            assert session.get(Member, (channel, "U0000BEN")) is None
+    finally:
+        engine.dispose()
+    barrier = threading.Barrier(2)
+
+    def invite(_: int) -> str:
+        worker = WebClient(token="xoxp-ana", base_url=base_url, retry_handlers=[])
+        barrier.wait(timeout=10)
+        try:
+            worker.conversations_invite(channel=channel, users="U0000BEN")
+            return "ok"
+        except SlackApiError as exc:
+            return str(exc.response["error"])
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        assert sorted(pool.map(invite, range(2))) == ["already_in_channel", "ok"]
+    assert sdk.conversations_setTopic(channel=channel, topic="Topic")["ok"]
+    assert sdk.conversations_setPurpose(channel=channel, purpose="Purpose")["ok"]
+    assert sdk.conversations_rename(channel=channel, name="sdk-renamed")["ok"]
+    assert sdk.conversations_archive(channel=channel)["ok"]
+    assert sdk.conversations_unarchive(channel=channel)["ok"]
+    ben = WebClient(token="xoxp-ben", base_url=base_url, retry_handlers=[])
+    assert ben.conversations_leave(channel=channel)["ok"]
+    assert ben.conversations_join(channel=channel)["ok"]
+    engine = create_engine(world_url)
+    try:
+        with Session(engine) as session:
+            rows = session.exec(
+                select(Channel).where(Channel.name == "sdk-renamed")
+            ).all()
+            assert len(rows) == 1 and rows[0].id == channel
+            assert rows[0].topic == "Topic" and rows[0].purpose == "Purpose"
+    finally:
+        engine.dispose()
+
+
+def test_sdk_users(base_url: str, world_url: str) -> None:
+    engine = create_engine(world_url)
+    try:
+        with Session(engine) as session:
+            from chatter.models import User
+
+            target = session.get(User, "U0000ANA")
+            assert target is not None
+            target.display_name = "SDK Display"
+            target.title = "SDK Title"
+            session.add(target)
+            session.commit()
+        client = WebClient(token="xoxp-ana", base_url=base_url, retry_handlers=[])
+        profile = client.users_info(user="U0000ANA")["user"]["profile"]
+        assert (profile["display_name"], profile["title"]) == (
+            "SDK Display",
+            "SDK Title",
+        )
+    finally:
+        engine.dispose()
+    client = WebClient(token="xoxp-ana", base_url=base_url, retry_handlers=[])
+    first = client.users_list(limit=1)
+    assert first["ok"] and len(first["members"]) == 1
+    next_page = client.users_list(
+        limit=1, cursor=first["response_metadata"]["next_cursor"]
+    )
+    assert next_page["members"][0]["id"] != first["members"][0]["id"]
+    user = first["members"][0]
+    assert client.users_info(user=user["id"])["user"] == user
+    assert "locale" not in user
+    assert (
+        client.users_info(user=user["id"], include_locale=True)["user"]["locale"]
+        == "en-US"
+    )
+    assert client.users_list(include_locale=True)["members"][0]["locale"] == "en-US"
+    assert "locale" not in client.conversations_info(channel="C0000GEN")["channel"]
+    assert (
+        client.conversations_info(channel="C0000GEN", include_locale=True)["channel"][
+            "locale"
+        ]
+        == "en-US"
+    )
+    with pytest.raises(SlackApiError) as caught:
+        client.users_info(user="U_NOT_FOUND")
+    assert caught.value.response["error"] == "user_not_found"
+
+
 def test_slack_sdk(base_url: str) -> None:
     client = WebClient(token="xoxp-ana", base_url=base_url)
     response = client.auth_test()
@@ -405,6 +607,35 @@ def test_sdk_iterators(base_url: str) -> None:
     ] == ["1793446200.000500", "1793444400.000200", "1793440800.000100"]
     for page in [channel_pages[-1], history_pages[-1]]:
         assert page["response_metadata"]["next_cursor"] == ""
+
+
+def test_sdk_text_update_delete(base_url: str, world_url: str) -> None:
+    sdk = WebClient(token="xoxp-ana", base_url=base_url, retry_handlers=[])
+    other = WebClient(token="xoxp-ben", base_url=base_url, retry_handlers=[])
+    channel = "C0000GEN"
+    ts = sdk.chat_postMessage(channel=channel, text="SDK original")["ts"]
+    reply = sdk.chat_postMessage(channel=channel, text="SDK reply", thread_ts=ts)["ts"]
+    with pytest.raises(SlackApiError) as rejected:
+        other.chat_delete(channel=channel, ts=ts)
+    assert rejected.value.response["error"] == "cant_delete_message"
+    assert (
+        sdk.chat_update(channel=channel, ts=ts, text="SDK changed")["message"][
+            "edited"
+        ]["user"]
+        == "U0000ANA"
+    )
+    assert sdk.chat_delete(channel=channel, ts=ts)["ts"] == ts
+    engine = create_engine(world_url)
+    try:
+        with Session(engine) as session:
+            from chatter.models import Message
+
+            parent = session.get(Message, (channel, int(ts.replace(".", ""))))
+            child = session.get(Message, (channel, int(reply.replace(".", ""))))
+            assert parent is not None and parent.deleted and not parent.text
+            assert child is not None and child.text == "SDK reply" and not child.deleted
+    finally:
+        engine.dispose()
 
 
 def test_sdk_thread_and_reaction_methods(base_url: str) -> None:
@@ -447,6 +678,190 @@ def test_sdk_thread_and_reaction_methods(base_url: str) -> None:
             channel="C0000GEN", timestamp=replies[0]["ts"], name="eyes"
         )
     assert caught.value.response["error"] == "already_reacted"
+
+
+def test_sdk_channel_metadata_events(base_url: str, world_url: str) -> None:
+    from chatter.models import Message
+
+    sdk = WebClient(token="xoxp-ana", base_url=base_url, retry_handlers=[])
+    ben = WebClient(token="xoxp-ben", base_url=base_url, retry_handlers=[])
+    channel = sdk.conversations_create(name="history-test", is_private=True)["channel"][
+        "id"
+    ]
+    sdk.conversations_invite(channel=channel, users="U0000BEN")
+    sdk.conversations_rename(channel=channel, name="history-renamed")
+    ben.conversations_setTopic(channel=channel, topic="Plan")
+    sdk.conversations_setPurpose(channel=channel, purpose="Build")
+    sdk.conversations_rename(channel=channel, name="history-renamed")
+    sdk.conversations_setTopic(channel=channel, topic="Plan")
+    sdk.conversations_setPurpose(channel=channel, purpose="Build")
+    rejected: list[tuple[Callable[[], Any], str]] = [
+        (
+            lambda: ben.conversations_rename(channel=channel, name="unauthorized"),
+            "not_authorized",
+        ),
+        (
+            lambda: sdk.conversations_rename(channel=channel, name="Invalid Name"),
+            "invalid_name_specials",
+        ),
+        (
+            lambda: sdk.conversations_setTopic(channel=channel, topic="x" * 251),
+            "too_long",
+        ),
+        (
+            lambda: WebClient(
+                token="xoxp-dia", base_url=base_url, retry_handlers=[]
+            ).conversations_setPurpose(channel=channel, purpose="secret"),
+            "channel_not_found",
+        ),
+    ]
+    for operation, error in rejected:
+        with pytest.raises(SlackApiError) as caught:
+            operation()
+        assert caught.value.response["error"] == error
+    events = sdk.conversations_history(channel=channel)["messages"]
+    assert [event["subtype"] for event in reversed(events)] == [
+        "channel_name",
+        "channel_topic",
+        "channel_purpose",
+    ]
+    rename, topic, purpose = reversed(events)
+    assert (rename["user"], rename["old_name"], rename["name"]) == (
+        "U0000ANA",
+        "history-test",
+        "history-renamed",
+    )
+    assert (topic["user"], topic["topic"]) == ("U0000BEN", "Plan")
+    assert (purpose["user"], purpose["purpose"]) == ("U0000ANA", "Build")
+    assert rename["ts"] < topic["ts"] < purpose["ts"]
+    assert all(event["type"] == "message" and event["text"] for event in events)
+    for operation in [
+        lambda: sdk.chat_update(channel=channel, ts=rename["ts"], text="forged"),
+        lambda: sdk.chat_delete(channel=channel, ts=rename["ts"]),
+        lambda: sdk.reactions_add(channel=channel, timestamp=rename["ts"], name="wave"),
+        lambda: sdk.chat_postMessage(
+            channel=channel, thread_ts=rename["ts"], text="reply"
+        ),
+    ]:
+        with pytest.raises(SlackApiError):
+            operation()
+    engine = create_engine(world_url)
+    try:
+        with Session(engine) as session:
+            rows = session.exec(
+                select(Message)
+                .where(Message.channel_id == channel)
+                .order_by(col(Message.ts))
+            ).all()
+            assert [
+                (row.subtype, row.user_id, row.old_value, row.new_value) for row in rows
+            ] == [
+                ("channel_name", "U0000ANA", "history-test", "history-renamed"),
+                ("channel_topic", "U0000BEN", "", "Plan"),
+                ("channel_purpose", "U0000ANA", "", "Build"),
+            ]
+    finally:
+        engine.dispose()
+
+
+def test_sdk_public_object_contract(base_url: str, world_url: str) -> None:
+    from chatter.models import Member, WorldMeta
+
+    engine = create_engine(world_url)
+    try:
+        with Session(engine) as session:
+            team = session.get(WorldMeta, "team_id")
+            ana = session.get(User, "U0000ANA")
+            assert team is not None and ana is not None
+            team.value = "TCHANGED"
+            ana.real_name = "José 李"
+            ana.display_name = "Zoë 王"
+            ana.tz = "Asia/Kolkata"
+            ana.tz_label = "India Standard Time"
+            ana.tz_offset = 19800
+            ana.is_admin = True
+            ana.locale = "fr-FR"
+            session.add_all([team, ana])
+            session.commit()
+        sdk = WebClient(token="xoxp-ana", base_url=base_url, retry_handlers=[])
+        outsider = WebClient(token="xoxp-ben", base_url=base_url, retry_handlers=[])
+        assert sdk.auth_test()["team_id"] == "TCHANGED"
+        user = sdk.users_info(user="U0000ANA", include_locale=True)["user"]
+        assert (user["team_id"], user["profile"]["team"]) == ("TCHANGED", "TCHANGED")
+        assert (
+            user["profile"]["real_name_normalized"],
+            user["profile"]["display_name_normalized"],
+        ) == ("José ", "Zoë ")
+        assert (
+            user["tz"],
+            user["tz_label"],
+            user["tz_offset"],
+            user["is_admin"],
+            user["locale"],
+        ) == ("Asia/Kolkata", "India Standard Time", 19800, True, "fr-FR")
+        assert "locale" not in sdk.users_info(user="U0000ANA")["user"]
+        users = [u for page in sdk.users_list(limit=1) for u in page["members"]]
+        assert next(u for u in users if u["id"] == "U0000ANA")["team_id"] == "TCHANGED"
+        created = sdk.conversations_create(name="contract-test", is_private=True)[
+            "channel"
+        ]
+        renamed = sdk.conversations_rename(
+            channel=created["id"], name="contract-renamed"
+        )["channel"]
+        assert renamed["name_normalized"] == "contract-renamed"
+        assert renamed["context_team_id"] == "TCHANGED" and renamed["is_channel"]
+        with pytest.raises(SlackApiError) as error:
+            outsider.conversations_info(channel=created["id"])
+        assert error.value.response["error"] == "channel_not_found"
+        listed = [
+            c
+            for page in sdk.conversations_list(
+                types="public_channel,private_channel", limit=1
+            )
+            for c in page["channels"]
+        ]
+        assert any(
+            c["id"] == created["id"] and c["name_normalized"] == "contract-renamed"
+            for c in listed
+        )
+        assert all(c["context_team_id"] == "TCHANGED" for c in listed)
+        assert (
+            sdk.conversations_info(channel="C0000GEN")["channel"]["name_normalized"]
+            == "general"
+        )
+        opened = sdk.conversations_open(users="U0000CHO,U0000BEN", return_im=True)[
+            "channel"
+        ]
+        assert opened["members"] == ["U0000CHO", "U0000BEN", "U0000ANA"]
+        assert opened["is_mpim"] and opened["is_channel"]
+        reverse = sdk.conversations_open(users="U0000BEN,U0000CHO", return_im=True)[
+            "channel"
+        ]
+        assert reverse["id"] == opened["id"]
+        assert reverse["members"] == ["U0000BEN", "U0000CHO", "U0000ANA"]
+        assert set(
+            sdk.conversations_info(channel=opened["id"])["channel"]["members"]
+        ) == set(opened["members"])
+        dm = sdk.conversations_open(users="U0000BEN", return_im=True)["channel"]
+        self_dm = sdk.conversations_open(users="U0000ANA", return_im=True)["channel"]
+        assert dm["user"] == "U0000BEN" and set(dm["members"]) == {
+            "U0000ANA",
+            "U0000BEN",
+        }
+        assert self_dm["user"] == "U0000ANA" and self_dm["members"] == ["U0000ANA"]
+        bot = WebClient(token="xoxb-opsbot", base_url=base_url, retry_handlers=[])
+        bot_group = bot.conversations_open(users="U0000ANA,U0000BEN", return_im=True)[
+            "channel"
+        ]
+        assert bot_group["is_channel"] and bot_group["is_mpim"]
+        with Session(engine) as session:
+            assert set(
+                session.exec(
+                    select(Member.user_id).where(Member.channel_id == opened["id"])
+                ).all()
+            ) == set(opened["members"])
+    finally:
+        engine.dispose()
 
 
 def test_real_socket_concurrent_posts_have_consecutive_timestamps(

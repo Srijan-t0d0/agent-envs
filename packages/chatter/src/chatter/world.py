@@ -41,6 +41,11 @@ __all__ = [
 _ADMIN_DEFAULT = "postgresql://postgres:chatter@127.0.0.1:55432/postgres"
 _LOCK_ID = 0x43484154544552
 _WORLD_NAME = re.compile(r"chatter_world_[0-9a-f]{32}")
+_WORKSPACE_META = {
+    "team_id": "T0000CHAT",
+    "team": "Chatter",
+    "url": "https://chatter.test/",
+}
 
 
 def _admin_url() -> URL:
@@ -64,7 +69,13 @@ def _seed_database(url: URL) -> None:
                 session.add(Emoji(name=name))
             for user_id, name, real_name, is_bot in seed.USERS:
                 session.add(
-                    User(id=user_id, name=name, real_name=real_name, is_bot=is_bot)
+                    User(
+                        id=user_id,
+                        name=name,
+                        real_name=real_name,
+                        display_name=name,
+                        is_bot=is_bot,
+                    )
                 )
             session.flush()
             for channel_id, name, private, archived, created, creator in seed.CHANNELS:
@@ -111,6 +122,8 @@ def _seed_database(url: URL) -> None:
                 )
                 session.flush()
             session.add(WorldMeta(key="clock_us", value=str(seed.CLOCK_US)))
+            for key, value in _WORKSPACE_META.items():
+                session.add(WorldMeta(key=key, value=value))
             session.commit()
     finally:
         engine.dispose()
@@ -139,7 +152,9 @@ def _template_fingerprint() -> str:
         )
     }
     payload = json.dumps(
-        {"ddl": sorted(ddl), "seed": values}, sort_keys=True, separators=(",", ":")
+        {"ddl": sorted(ddl), "seed": values, "workspace": _WORKSPACE_META},
+        sort_keys=True,
+        separators=(",", ":"),
     )
     return hashlib.sha256(payload.encode()).hexdigest()[:32]
 
