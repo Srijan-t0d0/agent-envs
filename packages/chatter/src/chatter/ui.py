@@ -2,6 +2,7 @@
 
 import unicodedata
 import uuid
+from typing import Any
 
 from fastapi import FastAPI, HTTPException, Request
 from pydantic import BaseModel
@@ -9,17 +10,20 @@ from sqlalchemy import func
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from chatter import compose_drafts
 from chatter.api import create_app
 from chatter.conversations import (
     add_metadata_event,
     channel_name,
     chat_post_message,
     conversations_history,
+    conversations_open,
     conversations_replies,
     ensure_name_available,
     lock_names,
     management_channel,
 )
+from chatter.drafts import get_draft, list_drafts, save_draft, send_draft
 from chatter.models import Channel, Emoji, Member, Message, Token, User, WorldMeta
 from chatter.wire import ApiError
 
@@ -39,6 +43,7 @@ class GroupName(BaseModel):
 class GroupSend(BaseModel):
     channel: str
     text: str
+    blocks: Any = None
     name: str
     expected_name: str
 
@@ -70,10 +75,10 @@ async def locked_group(
     name = name.strip()
     if channel.is_archived:
         raise ApiError("is_archived")
-    if only_if_empty and channel.group_display_name:
-        raise ApiError("name_already_set")
     if expected_name is not None and channel.group_display_name != expected_name:
         raise ApiError("name_changed")
+    if only_if_empty and channel.group_display_name:
+        raise ApiError("name_already_set")
     return channel, name
 
 
@@ -106,6 +111,181 @@ class Bootstrap(BaseModel):
 
 def create_ui_app(url: str) -> FastAPI:
     app = create_app(url)
+
+    @app.get("/ui/scheduled")
+    @app.post("/ui/draft-schedule")
+    @app.post("/ui/compose-draft-schedule")
+    @app.post("/ui/scheduled-edit")
+    @app.post("/ui/scheduled-update")
+    @app.post("/ui/scheduled-reschedule")
+    @app.post("/ui/scheduled-send")
+    @app.post("/ui/scheduled-cancel")
+    @app.post("/ui/scheduled-delete")
+    async def scheduled(request: Request) -> dict[str, object]:
+        from chatter import scheduled_ui
+
+        header = request.headers.get("authorization", "")
+        token = header.removeprefix("Bearer ") if header.startswith("Bearer ") else ""
+        if not token or "\0" in token:
+            raise HTTPException(status_code=401, detail="Unauthorized")
+        async with app.state.sessions() as session:
+            credential = await session.get(Token, token)
+            user = await session.get(User, credential.user_id) if credential else None
+            if user is None or user.deleted:
+                raise HTTPException(status_code=401, detail="Unauthorized")
+            try:
+                if request.method == "GET":
+                    return {
+                        "ok": True,
+                        **await scheduled_ui.list_scheduled(session, user),
+                    }
+                try:
+                    body = await request.json()
+                except ValueError:
+                    raise ApiError("invalid_arguments") from None
+                if not isinstance(body, dict):
+                    raise ApiError("invalid_arguments")
+                if request.url.path == "/ui/draft-schedule":
+                    result = await scheduled_ui.draft_schedule(session, user, body)
+                elif request.url.path == "/ui/compose-draft-schedule":
+                    result = await scheduled_ui.compose_schedule(session, user, body)
+                else:
+                    action = request.url.path.removeprefix("/ui/scheduled-")
+                    result = await scheduled_ui.action(session, user, action, body)
+                return {"ok": True, **result}
+            except ApiError as exc:
+                await session.rollback()
+                return {"ok": False, "error": exc.code, **exc.fields}
+
+    @app.api_route("/ui/compose-draft", methods=["GET", "POST"])
+    @app.post("/ui/compose-send")
+    @app.get("/ui/compose-drafts")
+    async def compose(request: Request) -> dict[str, object]:
+        header = request.headers.get("authorization", "")
+        token = header.removeprefix("Bearer ") if header.startswith("Bearer ") else ""
+        if not token or "\0" in token:
+            raise HTTPException(status_code=401, detail="Unauthorized")
+        async with app.state.sessions() as session:
+            credential = await session.get(Token, token)
+            user = await session.get(User, credential.user_id) if credential else None
+            if user is None or user.deleted:
+                raise HTTPException(status_code=401, detail="Unauthorized")
+            try:
+                if request.url.path == "/ui/compose-drafts":
+                    return {
+                        "ok": True,
+                        "drafts": await compose_drafts.list_drafts(session, user),
+                    }
+                if request.method == "GET":
+                    return {
+                        "ok": True,
+                        "draft": await compose_drafts.get_draft(
+                            session, user, request.query_params.get("id")
+                        ),
+                    }
+                try:
+                    body = await request.json()
+                except ValueError:
+                    raise ApiError("invalid_arguments") from None
+                if not isinstance(body, dict):
+                    raise ApiError("invalid_arguments")
+                if request.url.path != "/ui/compose-send":
+                    return {
+                        "ok": True,
+                        "draft": await compose_drafts.save_draft(session, user, body),
+                    }
+                data = compose_drafts.validate(body, user)
+                draft = await compose_drafts.locked(session, user, data["id"])
+                current = compose_drafts.projection(data["id"], draft)
+                if draft is not None and draft.scheduled_id is not None:
+                    raise ApiError("draft_conflict", draft=current)
+                if draft is None or any(data[key] != current[key] for key in data):
+                    raise ApiError("draft_conflict", draft=current)
+                if draft.deleted or (not draft.text.strip() and not draft.blocks):
+                    raise ApiError("no_text")
+                if not draft.channel and not draft.users:
+                    raise ApiError("invalid_arguments")
+                await compose_drafts.validate_target(session, user, data)
+                channel_id = draft.channel
+                if draft.users:
+                    opened = await conversations_open(
+                        session, user, {"users": ",".join(draft.users)}, commit=False
+                    )
+                    channel_id = opened["channel"]["id"]
+                group_name = None
+                if draft.name.strip():
+                    group_name = await locked_group(
+                        session,
+                        user,
+                        channel_id,
+                        draft.name,
+                        draft.expected_name,
+                        only_if_empty=True,
+                    )
+                message_args: dict[str, Any] = {"channel": channel_id}
+                if draft.blocks:
+                    message_args["blocks"] = draft.blocks
+                else:
+                    message_args["text"] = draft.text
+                    if draft.blocks is not None:
+                        message_args["blocks"] = draft.blocks
+                if draft.thread_ts and draft.channel == channel_id:
+                    message_args["thread_ts"] = draft.thread_ts
+                result = await chat_post_message(
+                    session, user, message_args, commit=False
+                )
+                if group_name is not None:
+                    await update_group_name(session, user, *group_name)
+                draft.text = ""
+                draft.blocks = None
+                draft.deleted = True
+                draft.revision += 1
+                session.add(draft)
+                await session.commit()
+                return {
+                    "ok": True,
+                    **result,
+                    "draft": compose_drafts.projection(draft.id, draft),
+                }
+            except ApiError as exc:
+                await session.rollback()
+                return {"ok": False, "error": exc.code, **exc.fields}
+
+    @app.api_route("/ui/draft", methods=["GET", "POST"])
+    @app.post("/ui/draft-send")
+    @app.get("/ui/drafts")
+    async def drafts(request: Request) -> dict[str, object]:
+        header = request.headers.get("authorization", "")
+        token = header.removeprefix("Bearer ") if header.startswith("Bearer ") else ""
+        if not token or "\0" in token:
+            raise HTTPException(status_code=401, detail="Unauthorized")
+        async with app.state.sessions() as session:
+            credential = await session.get(Token, token)
+            user = await session.get(User, credential.user_id) if credential else None
+            if user is None or user.deleted:
+                raise HTTPException(status_code=401, detail="Unauthorized")
+            try:
+                if request.url.path == "/ui/drafts":
+                    return {"ok": True, "drafts": await list_drafts(session, user)}
+                if request.method == "GET":
+                    return {
+                        "ok": True,
+                        "draft": await get_draft(
+                            session, user, dict(request.query_params)
+                        ),
+                    }
+                try:
+                    body = await request.json()
+                except ValueError:
+                    raise ApiError("invalid_arguments") from None
+                if not isinstance(body, dict):
+                    raise ApiError("invalid_arguments")
+                if request.url.path == "/ui/draft-send":
+                    return {"ok": True, **await send_draft(session, user, body)}
+                return {"ok": True, "draft": await save_draft(session, user, body)}
+            except ApiError as exc:
+                await session.rollback()
+                return {"ok": False, "error": exc.code, **exc.fields}
 
     @app.get("/ui/bootstrap")
     async def bootstrap(request: Request) -> Bootstrap:
@@ -223,7 +403,15 @@ def create_ui_app(url: str) -> FastAPI:
                 result = await chat_post_message(
                     session,
                     user,
-                    {"channel": channel.id, "text": body.text},
+                    {
+                        "channel": channel.id,
+                        "text": body.text,
+                        **(
+                            {"blocks": body.blocks}
+                            if "blocks" in body.model_fields_set
+                            else {}
+                        ),
+                    },
                     commit=False,
                 )
                 await update_group_name(session, user, channel, name)

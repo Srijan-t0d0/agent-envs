@@ -64,7 +64,7 @@ export default defineConfig(({ command }) => {
       },
       proxy: {
         "/api/": proxy,
-        "^/ui/(?:bootstrap|replace-private-channel|group-name|group-send|history|replies)(?:\\?|$)":
+        "^/ui/(?:bootstrap|replace-private-channel|group-name|group-send|history|replies|drafts|draft|draft-send|draft-schedule|compose-drafts|compose-draft|compose-send|compose-draft-schedule|scheduled|scheduled-edit|scheduled-update|scheduled-reschedule|scheduled-send|scheduled-cancel|scheduled-delete)(?:\\?|$)":
           proxy,
       },
     },

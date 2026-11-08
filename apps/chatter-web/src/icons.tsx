@@ -14,6 +14,7 @@ type IconName =
   | "settings"
   | "chevron"
   | "compose"
+  | "copy"
   | "headphones"
   | "directory"
   | "star"
@@ -77,6 +78,12 @@ const paths: Record<IconName, ReactNode> = {
   compose: (
     <>
       <path d="M10 4H4v16h16v-6M9 15l2-6 9-7 3 3-9 8-5 2Z" />
+    </>
+  ),
+  copy: (
+    <>
+      <rect x="8" y="8" width="12" height="13" rx="2" />
+      <path d="M16 8V3H3v13h5" />
     </>
   ),
   headphones: (

@@ -38,7 +38,7 @@ test("a committed send with a dropped response keeps its draft and never retries
   await expect(page.getByText(welcome, { exact: true })).toBeVisible();
   const text = `Unconfirmed synthetic ${randomUUID()}`;
   let posts = 0;
-  await page.route("**/api/chat.postMessage", async (route) => {
+  await page.route("**/ui/draft-send", async (route) => {
     posts++;
     const response = await route.fetch();
     expect((await response.json()).ok).toBe(true);
@@ -80,7 +80,7 @@ test("a send completing after navigation cannot alter the other channel", async 
   const saved = new Promise<void>((resolve) => {
     committed = resolve;
   });
-  await page.route("**/api/chat.postMessage", async (route) => {
+  await page.route("**/ui/draft-send", async (route) => {
     const response = await route.fetch();
     committed();
     await held;
@@ -94,7 +94,7 @@ test("a send completing after navigation cannot alter the other channel", async 
     await page
       .getByLabel("Message #engineering")
       .fill("Unsent engineering draft");
-    const response = page.waitForResponse("**/api/chat.postMessage");
+    const response = page.waitForResponse("**/ui/draft-send");
     release();
     await response;
     await expect(page.getByLabel("Message #engineering")).toHaveValue(

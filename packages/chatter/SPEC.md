@@ -4,7 +4,8 @@ This is the target contract for a seeded Slack RL world. The package implements
 `chatter.wire`, a Postgres world, and an HTTP adapter with `auth.test`,
 `conversations.list`, `conversations.history`, `chat.postMessage`,
 `conversations.replies` and `reactions.add`, plus the bounded `reactions.remove`
-extension, channel-management methods, and `users.list` and `users.info` projections below. No live
+extension, channel-management methods, bounded scheduled-message methods, and
+`users.list` and `users.info` projections below. No live
 Slack credentials or network access are needed by the world.
 
 This document records the current bounded implementation, not proof of a completed vertical. Apply the [vertical completion policy](../../docs/chatter-ui/README.md#vertical-completion-policy) to required public API fields and behavior as well as UI and persistence; documented omissions are gaps where required by the vertical.
@@ -244,16 +245,19 @@ Method validation stops at the first failing check, in this order:
 - **Errors:** `channel_not_found`, `no_permission`, `thread_not_found` (invalid
   timestamp or no message at `ts`), `invalid_cursor`.
 
-### `chat.update` and `chat.delete` (bounded text-only implementation)
+### `chat.update` and `chat.delete` (bounded text/rich implementation)
 
 Both require `channel` and `ts`, membership, and authorship; private nonmembers
 receive `channel_not_found`, public nonmembers `no_permission`, and other authors
 `cant_update_message` / `cant_delete_message`. Archived conversations return
-`is_inactive`. Update requires nonempty `text` (at most 4,000 characters) and
-returns `channel`, `ts`, `text`, and a bounded message projection. It records an
-`edited` user and deterministic, monotonically increasing timestamp using the
-world clock. Blocks, attachments, markdown, metadata, files and broadcasting are
-not supported. Delete returns `channel` and `ts`, clears stored text and reactions,
+`is_inactive`. Update accepts `text` or supported `blocks` and returns `channel`,
+`ts`, `text`, and a bounded message projection. Text/fallback is limited to 4,000
+characters. Nonempty blocks without text generate a fallback; text without blocks
+removes prior formatting. Explicit `blocks: []` removes blocks and retains previous
+text when text is omitted; null is not the same as that empty-array operation.
+It records an `edited` user and deterministic, monotonically increasing timestamp
+using the world clock. Attachments, `markdown_text`, metadata, files and broadcasting
+remain unsupported. Delete returns `channel` and `ts`, clears stored text, blocks and reactions,
 and retains a deleted row so reply foreign keys remain intact. Deleted messages
 are omitted from history and reply counts, and cannot be mutated or reacted to.
 Replies to a deleted parent remain in storage. The public `conversations.replies`
@@ -292,9 +296,9 @@ Frontend integration uses these routes to display the placeholder and retain thr
 
 ### `chat.postMessage`
 
-- **Arguments:** required `channel`; `text`; optional `thread_ts` (parent
-  timestamp). Since blocks and attachments are unsupported, nonempty text is
-  necessary for a successful call.
+- **Arguments:** required `channel`; `text` or supported `blocks`; optional
+  `thread_ts` (parent timestamp). Rich-only messages generate their public text
+  fallback from blocks. Attachments remain unsupported.
 - **Response:** `ok`, `channel`, `ts`, `message` (the posted message object).
 - **Behavior:** append as the authenticated user, using
   `make_ts(world_meta.clock_us, last channel timestamp)`, never real time.
@@ -305,9 +309,91 @@ Frontend integration uses these routes to display the placeholder and retain thr
   `thread_ts` posts to the channel timeline. No implicit channel joins.
   Failed calls persist no changes.
 - **Errors:** `channel_not_found`, `not_in_channel`, `is_archived`, `no_text`
-  (text absent or empty), `invalid_arguments` (malformed/unknown `thread_ts`).
+  (text absent/empty without blocks), `invalid_blocks` (unsupported/malformed rich
+  content), `invalid_arguments` (malformed/unknown `thread_ts`).
   The latter is an explicit clone validation policy; the current method page
   does not list `thread_not_found` for posting.
+
+### Supported rich blocks
+
+Messages, ordinary drafts and independent New message drafts store nullable JSON
+blocks in Postgres. Public live-message projections include `blocks` when present;
+deleted placeholders expose neither text nor blocks. Private draft DTOs always
+include `blocks: list | null`, and formatting participates in revision equality and
+atomic send/consume. Draft text is visible authoring text, not public mrkdwn fallback.
+
+The bounded schema accepts `rich_text` sections, ordered/bullet lists, quote and
+preformatted elements; text/link/user/channel/emoji inline elements; bold, italic,
+underline, strike and code marks; plain-text `header` blocks with optional source
+level 1–3; and `divider`. Optional root `block_id`, list indent/border and supported
+inline metadata are validated. JSON-string form blocks are accepted. Limits are
+100 root blocks, 1,000 elements per array, 2,000 total nodes and 40,000 string
+characters; unknown fields/types, malformed Unicode and unsafe URLs return
+`invalid_blocks`. Links allow only HTTP, HTTPS and nonempty mailto destinations.
+This is not full Block Kit or complete Slack message support.
+
+Fallback joins top-level content with spaces, retains internal list/quote/code
+newlines, and does not invent divider text. Current rich UI verification is
+unfinished; these implementation contracts do not establish source acceptance.
+
+### Scheduled-message backend core — partial V2 implementation
+
+- `chat.scheduleMessage` accepts `channel`, integer Unix-seconds `post_at`, and
+  the existing bounded post text/blocks/thread payload. It creates a pending row,
+  not a live Message or fabricated posted timestamp. The response includes
+  `channel`, `scheduled_message_id`, numeric `post_at` and pending message content
+  with `type: "delayed_message"`. Malformed time values return `invalid_time`;
+  past times return `time_in_past`; times beyond 120 days return `time_too_far`.
+  More than 30 pending messages for a channel in a sliding five-minute window
+  returns `restricted_too_many`. Unsupported post payload features remain explicit
+  errors rather than silently becoming supported by scheduling.
+- `chat.scheduledMessages.list` lists only pending **API-origin** rows created
+  with the **same authenticated token**. UI-origin helper rows are excluded.
+  It supports channel/time filters, finite limits and opaque cursor pagination;
+  entries expose `id`, `channel_id`, `post_at`, `date_created` and `text`.
+  An inaccessible or invalid channel filter returns `invalid_channel`.
+- `chat.deleteScheduledMessage` requires matching channel/public ID/token.
+  Unknown, terminal or due-within-60-seconds rows return
+  `invalid_scheduled_message_id`. Successful cancellation clears stored content.
+  This public restriction does not establish private UI cancellation behavior.
+- Internal `chatter.scheduling.advance_clock(session, seconds)` advances the
+  persisted world clock and drains due jobs transactionally through the existing
+  posting path. No wall clock, background timer or new Slack time-control method
+  is used. Clock-first locking serializes creation/cancellation/delivery;
+  permanent posting errors mark only the affected job failed and retain its body.
+  Token fingerprints are trusted server context, never client-supplied identity
+  or response fields.
+
+Private authenticated UI adapters are separate from these public methods:
+
+- `GET /ui/scheduled` returns owner-only pending UI rows plus authoritative
+  `world_time` and user timezone metadata.
+- `/ui/draft-schedule` and `/ui/compose-draft-schedule` atomically consume the
+  expected ordinary/compose revision and enqueue. Dates/times are interpreted in
+  `User.tz`; nonexistent DST times return `invalid_time`, malformed local inputs
+  return `invalid_arguments`, and ambiguous times choose fold0.
+- `/ui/scheduled-{edit,update,reschedule,send,cancel,delete}` use queue revisions;
+  edit/update/send/cancel additionally protect the persisted compose working-copy
+  revision where supplied. Linked copies carry server-owned `scheduled_id`,
+  `scheduled_revision` and `thread_ts`, remain outside ordinary Drafts, and cannot
+  be sent through generic compose-send. Private cancel has no public 60-second ban.
+- Cancel-to-draft preserves UUID and active edits without replacing unrelated
+  drafts. Requeue can revive only a same-owner UI terminal row, increments its
+  revision, and issues a new public ID; pending/foreign/API collisions cannot be
+  overwritten. Successful delivery clears queue body copies. Unchanged linked
+  edits are consumed; changed edits detach as recoverable ordinary compose drafts.
+- Mutations lock the clock before draft/channel mutexes. Conflicts return
+  `draft_conflict`/`scheduled_conflict` with the current owned projection; missing
+  pending rows return `scheduled_not_found`.
+
+Twenty-one focused backend tests passed, including thread-destination clearing on
+returned compose drafts. A pinned live clone SDK probe also passed bounded wire,
+pagination, token-isolation and cancellation checks; a separate read verified
+UI-origin exclusion. These are clone checks, not live Slack parity.
+Frontend scheduling surfaces are implemented
+but independently reviewed separately. Documentation-derived wire alignment is
+not live-source API/delivery acceptance; DST parity, full UI fidelity and the
+remaining V2 capabilities are not accepted.
 
 ### `reactions.add`
 
@@ -598,12 +684,13 @@ These describe unsupported behavior, not approved exclusions from a vertical's r
 
 - OAuth flows, scopes, token provisioning/revocation, enterprise organizations,
   workspace administration, Slack Connect and real Slack integration.
-- Rate limits, retry headers, billing tiers and tier-specific history limits.
-- Blocks, attachments, files, uploads, rich-text rendering, unfurls, markdown
-  transformations and notification delivery. Text is stored as provided.
+- General request-rate limits, retry headers, billing tiers and tier-specific
+  history limits, beyond the bounded scheduled-message density restriction above.
+- Full Block Kit beyond the bounded rich-text schema, attachments, files, uploads,
+  unfurls, general markdown transformations and notification delivery.
 - Channel name addressing; calls use channel IDs.
-- Scheduled/ephemeral messages, bot impersonation, thread
-  broadcasts, message subtypes other than the group metadata events below,
+- Scheduling beyond the bounded implementation above; ephemeral messages,
+  bot impersonation, thread broadcasts, message subtypes other than the group metadata events below,
   and realtime events/RTM/socket mode.
 - `oldest`, `latest`, time-window/inclusive pagination, full Slack metadata,
   custom emoji management. Only the bounded message/reply reaction removal above

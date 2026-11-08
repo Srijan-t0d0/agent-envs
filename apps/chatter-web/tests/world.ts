@@ -3,6 +3,7 @@ import { createInterface } from "node:readline";
 import { resolve } from "node:path";
 import { test as base, expect } from "@playwright/test";
 import { backend } from "../dev-config";
+import type { ComposeDraft } from "../src/api";
 
 const root = resolve(import.meta.dirname, "../../..");
 const helper = "apps/chatter-web/tests/world.py";
@@ -21,6 +22,16 @@ export type Snapshot = {
 
 type World = {
   snapshot(): Promise<Snapshot>;
+  draftRows(): Promise<
+    {
+      user_id: string;
+      channel_id: string;
+      thread_ts: string;
+      text: string;
+      revision: number;
+    }[]
+  >;
+  composeDraftRows(): Promise<(ComposeDraft & { user_id: string })[]>;
   memberRows(): Promise<{ channel_id: string; user_id: string }[]>;
   addHistory(count?: number): Promise<void>;
   addProfileFixture(): Promise<void>;
@@ -169,6 +180,9 @@ async function startWorld(): Promise<World> {
     return {
       snapshot: async () =>
         JSON.parse(await command("snapshot", url)) as Snapshot,
+      draftRows: async () => JSON.parse(await command("draft-rows", url)),
+      composeDraftRows: async () =>
+        JSON.parse(await command("compose-draft-rows", url)),
       memberRows: async () => JSON.parse(await command("member-rows", url)),
       addProfileFixture: async () => {
         await command("profile-fixture", url);

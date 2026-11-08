@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import type { LiveMessage } from "./api";
+import type { LiveMessage, User, Channel } from "./api";
+import { RichEditor } from "./RichEditor";
+import { RichMessage } from "./RichMessage";
+import { hasRichContent, type RichBlocks } from "./rich-text";
 import { Icon } from "./icons";
 
 export type MessageMutation = {
@@ -14,15 +17,28 @@ export function MessageEditor({
   state,
   onEdit,
   onDelete,
+  users,
+  channels,
+  currentUserId,
+  onUser,
+  onChannel,
 }: {
   message: LiveMessage;
   allowed: boolean;
   state?: MessageMutation;
-  onEdit(text: string): Promise<boolean>;
+  onEdit(text: string, blocks: RichBlocks | null): Promise<boolean>;
   onDelete(): Promise<boolean>;
+  users?: User[];
+  channels?: Channel[];
+  currentUserId?: string;
+  onUser?(id: string): void;
+  onChannel?(id: string): void;
 }) {
   const [mode, setMode] = useState<"view" | "menu" | "edit" | "delete">("view");
   const [text, setText] = useState(message.text);
+  const [blocks, setBlocks] = useState<RichBlocks | null>(
+    message.blocks ?? null,
+  );
   const opener = useRef<HTMLButtonElement>(null);
   const restoreFocus = useRef(false);
   function close() {
@@ -51,33 +67,68 @@ export function MessageEditor({
           className="message-edit"
           onSubmit={(event) => {
             event.preventDefault();
-            if (!locked && text.trim())
-              void onEdit(text).then((ok) => {
+            if (!locked && hasRichContent(text, blocks))
+              void onEdit(text, blocks).then((ok) => {
                 if (ok) close();
               });
           }}
         >
-          <textarea
+          <RichEditor
             autoFocus
-            aria-label="Edit message"
-            value={text}
+            variant="edit"
+            label="Edit message"
+            currentUserId={currentUserId}
+            text={text}
+            blocks={blocks}
+            users={users}
+            channels={channels}
             disabled={locked}
-            onChange={(event) => setText(event.target.value)}
+            onChange={(value, rich) => {
+              setText(value);
+              setBlocks(rich);
+            }}
+            onSend={() => {
+              if (!locked && hasRichContent(text, blocks))
+                void onEdit(text, blocks).then((ok) => {
+                  if (ok) close();
+                });
+            }}
+            actions={
+              <>
+                <button
+                  className="message-edit-action"
+                  type="button"
+                  disabled={state?.pending}
+                  onClick={close}
+                >
+                  Cancel
+                </button>
+                <button
+                  className="message-edit-action"
+                  type="submit"
+                  disabled={locked || !hasRichContent(text, blocks)}
+                >
+                  Save
+                </button>
+              </>
+            }
           />
-          <div>
-            <button type="button" disabled={state?.pending} onClick={close}>
-              Cancel
-            </button>{" "}
-            <button type="submit" disabled={locked || !text.trim()}>
-              Save
-            </button>
-          </div>
         </form>
       ) : (
-        <p className="message-text">
-          {message.text}
-          {message.edited ? " (edited)" : null}
-        </p>
+        <div className="message-text">
+          <RichMessage
+            currentUserId={currentUserId}
+            text={message.text}
+            blocks={message.blocks}
+            users={users}
+            channels={channels}
+            onUser={onUser}
+            onChannel={onChannel}
+          />
+          {message.edited ? (
+            <span className="message-edited"> (edited)</span>
+          ) : null}
+        </div>
       )}
       {allowed && mode !== "edit" ? (
         <div className="lifecycle-menu">
@@ -97,6 +148,7 @@ export function MessageEditor({
                 role="menuitem"
                 onClick={() => {
                   setText(message.text);
+                  setBlocks(message.blocks ?? null);
                   setMode("edit");
                 }}
               >

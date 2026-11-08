@@ -24,9 +24,33 @@ test("name an existing unnamed group on send; named preview is read-only", async
   await expect(page.getByText("Create unnamed")).toBeVisible();
   await reopen();
   const before = await world.snapshot();
+  const draftId = new URL(page.url()).searchParams.get("compose")!;
+  const priorDrafts = await world.composeDraftRows();
   await page.getByLabel("Name this group DM (optional)").fill("Cancelled name");
+  await expect
+    .poll(async () =>
+      (await world.composeDraftRows()).find((row) => row.id === draftId),
+    )
+    .toEqual({
+      id: draftId,
+      user_id: "U0000ANA",
+      users: ["U0000CHO", "U0000BEN"],
+      channel: "",
+      name: "Cancelled name",
+      expected_name: "",
+      text: "",
+      deleted: false,
+      revision: expect.any(Number),
+    });
   await page.getByRole("link", { name: "#general" }).click();
-  expect(await world.snapshot()).toEqual(before);
+  expect(
+    (await world.composeDraftRows()).filter((row) => row.id !== draftId),
+  ).toEqual(priorDrafts.filter((row) => row.id !== draftId));
+  const afterCancel = await world.snapshot();
+  expect(afterCancel).toEqual({
+    ...before,
+    composedraft: afterCancel.composedraft,
+  });
   await reopen();
   await page.getByLabel("Name this group DM (optional)").fill("First name");
   await page
@@ -116,7 +140,7 @@ test("details clears and renames group names", async ({ page }) => {
   await expect(page.getByRole("link", { name: "New words" })).toBeVisible();
 });
 
-test("naming a preview and changing recipients or cancel is read-only", async ({
+test("naming a preview and changing recipients saves only the draft", async ({
   page,
   world,
 }) => {
@@ -128,13 +152,35 @@ test("naming a preview and changing recipients or cancel is read-only", async ({
   await page.getByRole("option", { name: "Ben Okafor" }).click();
   await to.fill("Cho");
   await page.getByRole("option", { name: "Cho Min-jun" }).click();
-  await page.getByLabel("Name this group DM (optional)").fill("Never saved");
+  await page
+    .getByLabel("Name this group DM (optional)")
+    .fill("Unsent group name");
   await page.getByRole("button", { name: "Remove Cho Min-jun" }).click();
   await to.fill("Dia");
   await page.getByRole("option", { name: "Dia Kapoor", exact: true }).click();
   await expect(page.getByLabel("Name this group DM (optional)")).toHaveValue(
     "",
   );
+  const draftId = new URL(page.url()).searchParams.get("compose")!;
+  await expect
+    .poll(async () => await world.composeDraftRows())
+    .toEqual([
+      {
+        id: draftId,
+        user_id: "U0000ANA",
+        users: ["U0000BEN", "U0000DIA"],
+        channel: "",
+        name: "",
+        expected_name: "",
+        text: "",
+        deleted: false,
+        revision: expect.any(Number),
+      },
+    ]);
   await page.getByRole("link", { name: "#general" }).click();
-  expect(await world.snapshot()).toEqual(before);
+  const afterCancel = await world.snapshot();
+  expect(afterCancel).toEqual({
+    ...before,
+    composedraft: afterCancel.composedraft,
+  });
 });

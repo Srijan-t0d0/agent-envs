@@ -114,51 +114,51 @@ test("late preview cannot replace newer recipients", async ({
   expect((await world.snapshot()).channel).toEqual(before.channel);
 });
 
-for (const failure of ["open", "post"] as const) {
-  test(`rejected ${failure} preserves the draft and does not post`, async ({
+for (const failure of ["user_not_found", "message_rejected"] as const) {
+  test(`atomic send rejected with ${failure} preserves the draft and does not post`, async ({
     page,
     world,
   }) => {
     await page.goto("/");
     const before = await world.snapshot();
     let writes = 0;
-    await page.route(
-      `**/api/${failure === "open" ? "conversations.open" : "chat.postMessage"}`,
-      async (route) => {
-        if (
-          failure === "open" &&
-          route.request().postDataJSON().prevent_creation
-        )
-          return route.continue();
-        writes++;
-        await route.fulfill({
-          json: { ok: false, error: "rejected_for_test" },
-        });
-      },
-    );
+    await page.route("**/ui/compose-send", async (route) => {
+      writes++;
+      await route.fulfill({ json: { ok: false, error: failure } });
+    });
     await page
       .getByRole("button", { name: "New message", exact: true })
       .click();
     await select(page, "Ben Okafor");
     const editor = page.getByLabel("Message Ben Okafor");
     await editor.fill("Rejected draft");
+    await expect
+      .poll(async () =>
+        (await world.composeDraftRows()).some(
+          (row) => row.text === "Rejected draft" && !row.deleted,
+        ),
+      )
+      .toBe(true);
+    const beforeSend = await world.snapshot();
+    const draftsBeforeSend = await world.composeDraftRows();
     await editor.press("Enter");
-    await expect(page.getByText(/rejected_for_test/)).toBeVisible();
+    await expect(page.getByText(new RegExp(failure))).toBeVisible();
     await expect(editor).toHaveValue("Rejected draft");
     expect(writes).toBe(1);
     expect((await world.snapshot()).message).toEqual(before.message);
-    if (failure === "open")
-      expect((await world.snapshot()).channel).toEqual(before.channel);
+    expect((await world.snapshot()).channel).toEqual(before.channel);
+    expect(await world.snapshot()).toEqual(beforeSend);
+    expect(await world.composeDraftRows()).toEqual(draftsBeforeSend);
   });
 }
 
-test("unknown post is not retried and keeps the draft", async ({
+test("unknown atomic send is not retried and keeps the draft", async ({
   page,
   world,
 }) => {
   await page.goto("/");
   let writes = 0;
-  await page.route("**/api/chat.postMessage", async (route) => {
+  await page.route("**/ui/compose-send", async (route) => {
     writes++;
     await route.fetch();
     await route.abort();

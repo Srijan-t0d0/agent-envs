@@ -87,7 +87,7 @@ test("lost atomic response locks retries and retains draft", async ({
 }) => {
   const { editor } = await composeExistingGroup(page);
   let sends = 0;
-  await page.route("**/ui/group-send", async (route) => {
+  await page.route("**/ui/compose-send", async (route) => {
     sends++;
     await route.fetch();
     await route.abort();
@@ -112,7 +112,7 @@ test("delayed atomic send cannot navigate away from a later selection", async ({
   let reached!: () => void;
   const waiting = new Promise<void>((resolve) => (reached = resolve));
   const gate = new Promise<void>((resolve) => (release = resolve));
-  await page.route("**/ui/group-send", async (route) => {
+  await page.route("**/ui/compose-send", async (route) => {
     reached();
     await gate;
     await route.continue();

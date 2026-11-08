@@ -21,6 +21,7 @@ from chatter.arguments import (
     validate_text,
 )
 from chatter.models import Channel, Emoji, Member, Message, Reaction, User, WorldMeta
+from chatter.rich_text import fallback, validate_blocks
 from chatter.wire import ApiError, decode_cursor, encode_cursor, make_ts, ts_key
 
 
@@ -250,7 +251,7 @@ async def conversations_members(
 
 
 async def conversations_open(
-    session: AsyncSession, user: User, args: dict[str, Any]
+    session: AsyncSession, user: User, args: dict[str, Any], *, commit: bool = True
 ) -> dict[str, Any]:
     channel_id = args.get("channel")
     users = args.get("users")
@@ -307,7 +308,10 @@ async def conversations_open(
             await session.flush()
             for uid in members:
                 session.add(Member(channel_id=channel.id, user_id=uid))
-            await session.commit()
+            if commit:
+                await session.commit()
+            else:
+                await session.flush()
         else:
             channel = found
     result: dict[str, Any] = {"channel": {"id": channel.id}}
@@ -687,6 +691,8 @@ async def message_objects(
             "text": row.text,
             "ts": make_ts(row.ts, None),
         }
+        if row.blocks is not None:
+            message["blocks"] = row.blocks
         if row.subtype in ("group_name", "channel_name"):
             message.update(
                 subtype=row.subtype, old_name=row.old_value, name=row.new_value
@@ -726,11 +732,15 @@ async def require_channel(
     if not isinstance(channel_id, str):
         raise ApiError("invalid_arguments")
     validate_text(channel_id, "invalid_arguments")
-    query = select(Channel).where(Channel.id == channel_id)
+    query = (
+        select(Channel)
+        .where(Channel.id == channel_id)
+        .execution_options(populate_existing=True)
+    )
     if lock:
         query = query.with_for_update()
     channel = (await session.exec(query)).first()
-    member = await session.get(Member, (channel_id, user.id))
+    member = await session.get(Member, (channel_id, user.id), populate_existing=True)
     if channel is None or (channel.is_private and member is None):
         raise ApiError("channel_not_found")
     if member is None:
@@ -793,14 +803,28 @@ async def add_metadata_event(
     )
 
 
-async def chat_post_message(
-    session: AsyncSession, user: User, args: dict[str, Any], *, commit: bool = True
-) -> dict[str, Any]:
+async def validate_post_message(
+    session: AsyncSession, user: User, args: dict[str, Any]
+) -> tuple[Channel, str, list[dict] | None, int | None]:
     channel = await require_channel(session, user, args, "not_in_channel", lock=True)
     if channel.is_archived:
         raise ApiError("is_archived")
+    if any(
+        key in args
+        for key in (
+            "attachments",
+            "markdown_text",
+            "reply_broadcast",
+            "file_ids",
+            "metadata",
+        )
+    ):
+        raise ApiError("invalid_arguments")
+    blocks = validate_blocks(args.get("blocks"))
     body = args.get("text")
-    if body is None or body == "":
+    if body is None and blocks:
+        body = fallback(blocks)
+    if (body is None or body == "") and not blocks:
         raise ApiError("no_text")
     if not isinstance(body, str):
         raise ApiError("invalid_arguments")
@@ -819,12 +843,20 @@ async def chat_post_message(
         parent = await session.get(Message, (channel.id, parent_ts))
         if parent is None or parent.thread_ts is not None:
             raise ApiError("invalid_arguments")
+    return channel, body, blocks, parent_ts
+
+
+async def chat_post_message(
+    session: AsyncSession, user: User, args: dict[str, Any], *, commit: bool = True
+) -> dict[str, Any]:
+    channel, body, blocks, parent_ts = await validate_post_message(session, user, args)
     ts = await next_message_ts(session, channel.id)
     message = Message(
         channel_id=channel.id,
         ts=timestamp_value(ts, "invalid_arguments"),
         user_id=user.id,
         text=body,
+        blocks=blocks,
         thread_ts=parent_ts,
     )
     session.add(message)
@@ -858,8 +890,17 @@ async def chat_update(
     session: AsyncSession, user: User, args: dict[str, Any]
 ) -> dict[str, Any]:
     channel, message = await mutation_target(session, user, args, "update")
+    blocks = validate_blocks(args["blocks"]) if "blocks" in args else None
     body = args.get("text")
-    if body is None or body == "":
+    if "blocks" in args and blocks and body is None:
+        body = fallback(blocks)
+    elif "blocks" in args and blocks == [] and body is None:
+        body = message.text
+    if body is None or (
+        body == ""
+        and not blocks
+        and not ("blocks" in args and blocks == [] and args.get("text") is None)
+    ):
         raise ApiError("no_text")
     if not isinstance(body, str):
         raise ApiError("invalid_arguments")
@@ -869,7 +910,6 @@ async def chat_update(
     if any(
         key in args
         for key in (
-            "blocks",
             "attachments",
             "markdown_text",
             "reply_broadcast",
@@ -885,6 +925,7 @@ async def chat_update(
         make_ts(int(clock.value), make_ts(previous, None)), "invalid_arguments"
     )
     message.text = body
+    message.blocks = blocks
     session.add(message)
     await session.commit()
     return {
@@ -901,6 +942,7 @@ async def chat_delete(
     channel, message = await mutation_target(session, user, args, "delete")
     message.deleted = True
     message.text = ""
+    message.blocks = None
     message.edited_ts = None
     session.add(message)
     await session.execute(  # ty: ignore[deprecated]

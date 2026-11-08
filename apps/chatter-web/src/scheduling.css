@@ -1,0 +1,495 @@
+.schedule-chevron {
+  border: 0;
+  background: #087e5f;
+  color: white;
+  height: 28px;
+  cursor: pointer;
+  border-radius: 0 4px 4px 0;
+}
+.schedule-chevron:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.schedule-menu,
+.scheduled-more {
+  position: fixed;
+  z-index: 5;
+  width: 240px;
+  padding: 8px 0;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: #222529;
+  box-shadow: 0 4px 8px #0007;
+}
+.schedule-menu button,
+.scheduled-more button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 8px 16px;
+  color: var(--text);
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+.schedule-menu {
+  box-sizing: border-box;
+  width: min(262px, calc(100vw - 16px));
+  max-height: calc(100dvh - 16px);
+  overflow: auto;
+}
+.schedule-menu-heading {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  height: 26px;
+  padding: 0 24px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.schedule-menu button {
+  box-sizing: border-box;
+  height: 30px;
+  padding: 5px 24px;
+}
+.schedule-menu-separator {
+  border-top: 1px solid var(--border);
+}
+.schedule-menu-separator + button {
+  height: 46px;
+}
+.schedule-menu button:hover,
+.scheduled-more button:hover {
+  background: #1264a3;
+}
+.schedule-dialog {
+  box-sizing: border-box;
+  width: min(520px, calc(100vw - 32px));
+  max-width: none;
+  padding: 22px 27px 24px;
+  color: var(--text);
+  background: #1a1d21;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: visible;
+}
+.schedule-dialog::backdrop {
+  background: #0009;
+}
+.schedule-dialog header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+}
+.schedule-dialog h2 {
+  margin: 0;
+  font-size: 18px;
+}
+.schedule-dialog header p {
+  margin: 2px 0 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.schedule-dialog header button {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 24px;
+  cursor: pointer;
+}
+.schedule-fields {
+  display: flex;
+  gap: 12px;
+  margin: 18px 0 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.schedule-date-wrap {
+  flex: 1.6;
+  min-width: 0;
+  position: relative;
+}
+.schedule-time-wrap {
+  flex: 1;
+  min-width: 0;
+  position: relative;
+}
+.schedule-field,
+.schedule-time-wrap input {
+  box-sizing: border-box;
+  width: 100%;
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid #77797d;
+  border-radius: 6px;
+  background: #1a1d21;
+  color: var(--text);
+  font: inherit;
+}
+.schedule-field {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  cursor: pointer;
+}
+.schedule-field:focus-within {
+  outline: 2px solid #63c7df;
+  outline-offset: 2px;
+}
+.schedule-field-label input {
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+.schedule-date-trigger {
+  display: flex;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.schedule-field-label {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.schedule-field-icon,
+.schedule-date-trigger .icon,
+.schedule-time-icon .icon,
+.schedule-time-chevron .icon {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+.schedule-time-icon,
+.schedule-time-chevron {
+  position: absolute;
+  top: 11px;
+  display: flex;
+  color: var(--muted);
+  pointer-events: none;
+}
+.schedule-time-icon {
+  left: 11px;
+}
+.schedule-time-chevron {
+  right: 11px;
+}
+.schedule-time-wrap input {
+  padding-left: 30px;
+  padding-right: 28px;
+}
+.schedule-dialog footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 32px;
+}
+.schedule-dialog footer button,
+.schedule-primary {
+  height: 36px;
+  padding: 0 14px;
+  border: 1px solid #77797d;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font-weight: 700;
+  cursor: pointer;
+}
+.schedule-dialog footer .schedule-primary,
+.schedule-primary {
+  background: #148567;
+  border-color: #148567;
+  color: white;
+}
+.schedule-dialog button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.schedule-error {
+  color: #ffb9b9;
+  font-size: 13px;
+}
+.schedule-calendar {
+  position: fixed;
+  z-index: 2;
+  box-sizing: border-box;
+  width: 349px;
+  max-width: calc(100vw - 16px);
+  height: 372px;
+  max-height: calc(100dvh - 16px);
+  overflow: auto;
+  padding: 24px;
+  border: 1px solid #444;
+  border-radius: 6px;
+  background: #1a1d21;
+  box-shadow: 0 4px 8px #0008;
+}
+.calendar-header {
+  display: flex;
+  align-items: center;
+  height: 32px;
+  gap: 4px;
+}
+.calendar-header strong {
+  flex: 1;
+  text-align: center;
+  font-size: 14px;
+}
+.calendar-header button {
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: 22px;
+  cursor: pointer;
+}
+.calendar-week,
+.calendar-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+.calendar-week {
+  margin-top: 16px;
+  height: 28px;
+  text-align: center;
+  font-size: 12px;
+  align-items: center;
+}
+.calendar-grid button {
+  height: 42px;
+  margin: 0 -1px -1px 0;
+  border: 1px solid #42454a;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+}
+.calendar-grid button.selected {
+  background: #126fa0;
+}
+.calendar-grid button.selected span {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin: auto;
+  border: 1px solid white;
+  border-radius: 50%;
+}
+.schedule-time-list {
+  position: absolute;
+  top: 34px;
+  left: 0;
+  right: 0;
+  z-index: 3;
+  max-height: min(250px, 40vh);
+  overflow: auto;
+  background: #222529;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+.schedule-time-list button {
+  touch-action: pan-y;
+  display: block;
+  width: 100%;
+  padding: 7px 12px;
+  text-align: left;
+  border: 0;
+  color: var(--text);
+  background: transparent;
+  cursor: pointer;
+}
+.schedule-time-list button:hover,
+.schedule-time-list button[aria-selected="true"] {
+  background: #1264a3;
+}
+.scheduled-banner {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 139px;
+  margin: 20px 24px 0;
+  padding: 24px;
+  border-radius: 12px;
+  background: #303237;
+}
+.scheduled-banner strong {
+  font-size: 18px;
+}
+.scheduled-banner p {
+  margin: 4px 0 0;
+}
+.scheduled-banner button {
+  align-self: flex-start;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 24px;
+  cursor: pointer;
+}
+.scheduled-content {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.scheduled-content p {
+  margin: 6px 0;
+  white-space: pre-wrap;
+}
+.scheduled-content small,
+.scheduled-row-header > span {
+  color: var(--muted);
+  font-size: 13px;
+}
+.scheduled-row-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+.scheduled-row-header strong {
+  min-width: 0;
+}
+.scheduled-row-header > span {
+  flex: none;
+  text-align: right;
+}
+.scheduled-actions {
+  position: absolute;
+  top: 4px;
+  right: 8px;
+  display: flex;
+  gap: 2px;
+  opacity: 0;
+  pointer-events: none;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+.scheduled-row:hover .scheduled-actions,
+.scheduled-row:focus-within .scheduled-actions {
+  opacity: 1;
+  pointer-events: auto;
+}
+.scheduled-actions > button {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 5px;
+  background: transparent;
+  color: var(--text);
+  border: 0;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.scheduled-actions > button:hover {
+  background: var(--border);
+}
+.scheduled-actions .icon {
+  width: 18px;
+  height: 18px;
+}
+.scheduled-edit-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+  background: #222529;
+  border-radius: 6px 6px 0 0;
+  font-size: 13px;
+}
+.scheduled-edit-banner .icon {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  color: var(--muted);
+}
+.scheduled-edit-banner button {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #36c5f0;
+  font: inherit;
+  cursor: pointer;
+}
+.scheduled-delete {
+  box-sizing: border-box;
+  width: min(522px, calc(100vw - 32px));
+  min-height: 206px;
+}
+.scheduled-delete .draft-delete-actions {
+  flex-wrap: wrap;
+}
+.scheduled-delete .draft-confirm-delete:focus {
+  outline: 2px solid #63c7df;
+  outline-offset: 2px;
+}
+.scheduled-delete .draft-delete-actions > button:first-child {
+  margin-right: auto;
+}
+@media (hover: none) {
+  .scheduled-actions {
+    opacity: 1;
+    pointer-events: auto;
+    position: static;
+  }
+}
+@media (max-width: 560px) {
+  .scheduled-row-header {
+    flex-wrap: wrap;
+  }
+  .scheduled-banner {
+    margin-inline: 16px;
+  }
+}
+.edit-schedule-options {
+  position: relative;
+}
+.edit-schedule-options > button {
+  height: 36px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+.edit-schedule-menu {
+  position: absolute;
+  right: 0;
+  bottom: 40px;
+  z-index: 2;
+  min-width: 160px;
+  padding: 6px;
+  background: #222529;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+.edit-schedule-menu button {
+  display: block;
+  width: 100%;
+  padding: 8px;
+  text-align: left;
+  color: var(--text);
+  background: transparent;
+  border: 0;
+}
+@media (max-width: 560px) {
+  .schedule-calendar {
+    padding: 16px;
+  }
+  .schedule-fields {
+    gap: 8px;
+  }
+}

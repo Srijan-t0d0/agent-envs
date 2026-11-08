@@ -115,8 +115,17 @@ test("parent and reply reactions persist, share state, and match SQL and SDK", a
   ).toEqual(["U0000BEN"]);
   const end = await world.snapshot();
   for (const key of Object.keys(initial))
-    if (key !== "reaction" && key !== "message")
+    if (key !== "reaction" && key !== "message" && key !== "draft")
       expect(end[key]).toEqual(initial[key]);
+  expect(await world.draftRows()).toEqual([
+    {
+      user_id: "U0000ANA",
+      channel_id: "C0000GEN",
+      thread_ts: stamp(parent.ts),
+      text: "",
+      revision: 2,
+    },
+  ]);
 });
 
 test("uncertain committed write and confirmed refresh failure require read recovery; no retry", async ({

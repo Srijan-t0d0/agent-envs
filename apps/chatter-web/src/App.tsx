@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import "./channel-management.css";
+import "./drafts.css";
 import {
   ApiRejection,
+  isInvalidScheduleTime,
   loadWorkspace,
   manageChannel,
   replacePrivateChannel,
@@ -10,14 +12,13 @@ import {
   updateMessage,
   deleteMessage,
   openDm,
-  openDmResult,
   setGroupName as saveGroupName,
   postMessage,
-  postNamedGroup,
   type Channel,
   type Message,
   type Reaction,
   type Workspace,
+  type ScheduledItem,
 } from "./api";
 import { ChannelView } from "./ChannelView";
 import type { MessageMutation } from "./MessageEditor";
@@ -27,29 +28,66 @@ import { CreateChannel } from "./CreateChannel";
 import { RecipientPicker } from "./RecipientPicker";
 import type { ReactionControls } from "./Reactions";
 import { Icon, Unavailable } from "./icons";
+import { Drafts } from "./Drafts";
+import { DraftStatus, useDrafts } from "./useDrafts";
+import { useComposeDrafts } from "./useComposeDrafts";
+import { RichEditor } from "./RichEditor";
+import { hasRichContent, type RichBlocks } from "./rich-text";
+import { ScheduleButton, scheduledTime, useScheduled } from "./Scheduling";
 
 function selectedFromUrl(): string | null {
   return new URLSearchParams(window.location.search).get("channel");
 }
 type ComposeState = {
   draft: string;
+  blocks: RichBlocks | null;
   pending: boolean;
   error: string;
   confirmed: Message[];
 };
 const emptyComposer: ComposeState = {
   draft: "",
+  blocks: null,
   pending: false,
   error: "",
   confirmed: [],
 };
 
 export function App() {
+  const drafts = useDrafts();
+  const scheduled = useScheduled();
+  const [draftsScheduled, setDraftsScheduled] = useState(false);
+  const [scheduleNotice, setScheduleNotice] = useState("");
+  const [editOptions, setEditOptions] = useState(false);
+  const [composeId, setComposeId] = useState(
+    () =>
+      new URLSearchParams(window.location.search).get("compose") ??
+      crypto.randomUUID(),
+  );
+  const composeDrafts = useComposeDrafts(
+    new URLSearchParams(window.location.search).get("view") === "compose"
+      ? composeId
+      : undefined,
+  );
+  const activeComposeId = useRef(composeId);
+  activeComposeId.current = composeId;
+  const composeEntry = composeDrafts.get(composeId);
+  const composeDraft = composeEntry.current;
+  const pickerKey = `compose:${composeId}`;
+  const [showDrafts, setShowDrafts] = useState(
+    () => new URLSearchParams(window.location.search).get("view") === "drafts",
+  );
+  const [draftThread, setDraftThread] = useState<string | undefined>(
+    () =>
+      new URLSearchParams(window.location.search).get("thread") ?? undefined,
+  );
   const [workspace, setWorkspace] = useState<Workspace>();
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
   const [selected, setSelected] = useState(selectedFromUrl);
-  const [picking, setPicking] = useState(false);
+  const [picking, setPicking] = useState(
+    () => new URLSearchParams(window.location.search).get("view") === "compose",
+  );
   const [channelDirectory, setChannelDirectory] = useState(false);
   const [createChannel, setCreateChannel] = useState(false);
   const createChannelButton = useRef<HTMLButtonElement>(null);
@@ -64,14 +102,25 @@ export function App() {
     () => new URLSearchParams(window.location.search).get("view") === "people",
   );
   const [details, setDetails] = useState<"about" | "members">();
-  const [recipients, setRecipients] = useState<string[]>([]);
-  const [groupName, setGroupName] = useState("");
-  const [pickerTarget, setPickerTarget] = useState<string>();
+  const recipients = composeDraft.users;
+  const groupName = composeDraft.name;
+  const pickerTarget = composeDraft.channel || undefined;
   const recipientKey = useRef("");
-  recipientKey.current = pickerTarget
+  const recipientTargetKey = pickerTarget
     ? `channel:${pickerTarget}`
     : JSON.stringify([...recipients].sort());
-  const [pickerChannel, setPickerChannel] = useState<string | null>();
+  recipientKey.current = recipientTargetKey;
+  const [pickerPreview, setPickerPreview] = useState<{
+    key: string;
+    channel: string | null | undefined;
+  }>({ key: "", channel: undefined });
+  const pickerChannel =
+    pickerPreview.key === recipientTargetKey
+      ? pickerPreview.channel
+      : undefined;
+  function setPickerChannel(channel: string | null | undefined) {
+    setPickerPreview({ key: recipientTargetKey, channel });
+  }
   const [pickerVersion, setPickerVersion] = useState(0);
   const [dmError, setDmError] = useState("");
   const [dmPending, setDmPending] = useState(false);
@@ -272,12 +321,18 @@ export function App() {
     }
     return message.deleted
       ? patch
-      : { ...message, text: patch.text, edited: patch.edited };
+      : {
+          ...message,
+          text: patch.text,
+          blocks: patch.blocks ?? null,
+          edited: patch.edited,
+        };
   }
   async function changeMessage(
     channel: string,
     message: Message,
     text?: string,
+    blocks: RichBlocks | null = null,
   ): Promise<boolean> {
     if (message.deleted) return false;
     const key = reactionKey(channel, message.ts);
@@ -290,7 +345,7 @@ export function App() {
       const updated =
         text === undefined
           ? (await deleteMessage(channel, message.ts), null)
-          : await updateMessage(channel, message.ts, text);
+          : await updateMessage(channel, message.ts, text, blocks);
       setMessagePatches((old) => ({
         ...old,
         [key]: updated
@@ -350,10 +405,22 @@ export function App() {
       navigationGeneration.current++;
       setChannelDirectory(false);
       setSelected(selectedFromUrl());
+      setShowDrafts(
+        new URLSearchParams(window.location.search).get("view") === "drafts",
+      );
+      setDraftThread(
+        new URLSearchParams(window.location.search).get("thread") ?? undefined,
+      );
       setDirectory(
         new URLSearchParams(window.location.search).get("view") === "people",
       );
-      setPicking(false);
+      const compose = new URLSearchParams(window.location.search).get(
+        "compose",
+      );
+      if (compose) setComposeId(compose);
+      setPicking(
+        new URLSearchParams(window.location.search).get("view") === "compose",
+      );
     };
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
@@ -402,8 +469,10 @@ export function App() {
     event.preventDefault();
     navigateChannel(channel);
   }
-  function navigateChannel(channel: Channel) {
+  function navigateChannel(channel: Channel, thread?: string) {
     navigationGeneration.current++;
+    setShowDrafts(false);
+    setDraftThread(thread);
     setPicking(false);
     setDirectory(false);
     setChannelDirectory(false);
@@ -411,6 +480,9 @@ export function App() {
     const url = new URL(window.location.href);
     url.searchParams.set("channel", channel.id);
     url.searchParams.delete("view");
+    url.searchParams.delete("compose");
+    if (thread) url.searchParams.set("thread", thread);
+    else url.searchParams.delete("thread");
     window.history.pushState(null, "", url);
     setSelected(channel.id);
   }
@@ -426,12 +498,23 @@ export function App() {
       : threadTs
         ? JSON.stringify([channel, threadTs])
         : channel;
-    const state = composers[key] ?? emptyComposer;
-    if (!state.draft.trim() || pending.current.has(key)) return;
+    const state = {
+      ...(composers[key] ?? emptyComposer),
+      draft: picker
+        ? (composers[key]?.draft ?? "")
+        : drafts.get(channel, threadTs).text,
+      blocks: picker
+        ? (composers[key]?.blocks ?? null)
+        : drafts.get(channel, threadTs).blocks,
+    };
+    if (!hasRichContent(state.draft, state.blocks) || pending.current.has(key))
+      return;
     pending.current.add(key);
     updateComposer(key, { pending: true, error: "" });
     try {
-      const posted = await postMessage(channel, state.draft, threadTs);
+      const posted = picker
+        ? await postMessage(channel, state.draft, threadTs)
+        : await drafts.send(channel, state.draft, threadTs, state.blocks);
       if (threadTs) {
         const version = messageVersion.current;
         void loadReplies(channel, threadTs)
@@ -487,6 +570,127 @@ export function App() {
     }
   }
 
+  async function scheduleMessage(
+    channelId: string,
+    thread: string,
+    picker: boolean,
+    when: { date: string; time: string },
+  ) {
+    const key = picker
+      ? pickerKey
+      : thread
+        ? JSON.stringify([channelId, thread])
+        : channelId;
+    if (pending.current.has(key))
+      throw new Error("Action already in progress.");
+    pending.current.add(key);
+    updateComposer(key, { pending: true, error: "" });
+    setScheduleNotice("");
+    try {
+      if (picker) {
+        const navigation = navigationGeneration.current;
+        const submittedId = composeId;
+        const generation = composeDrafts.get(submittedId).generation;
+        const expected = {
+          ...composeDrafts.get(submittedId).current,
+          users: [...composeDrafts.get(submittedId).current.users],
+        };
+        if (
+          (!expected.channel && !expected.users.length) ||
+          !hasRichContent(expected.text, expected.blocks)
+        )
+          throw new Error("Select a recipient and enter a message.");
+        await composeDrafts.consume(submittedId, expected, "schedule", when);
+        await refreshWorkspace(new AbortController().signal).catch(() => {
+          setScheduleNotice(
+            "Message scheduled, but conversations could not be refreshed. Reload to update the sidebar.",
+          );
+        });
+        if (
+          navigation === navigationGeneration.current &&
+          submittedId === activeComposeId.current &&
+          generation === composeDrafts.get(submittedId).generation
+        )
+          showScheduled();
+      } else {
+        const value = drafts.get(channelId, thread);
+        await drafts.schedule(
+          channelId,
+          value.text,
+          thread,
+          value.blocks,
+          when,
+        );
+      }
+      void scheduled.refresh().catch(() => {});
+    } catch (reason) {
+      if (!isInvalidScheduleTime(reason))
+        setScheduleNotice(
+          "Schedule not confirmed. Your text is kept; check Scheduled before trying again.",
+        );
+      throw reason;
+    } finally {
+      pending.current.delete(key);
+      updateComposer(key, { pending: false });
+    }
+  }
+  function showScheduled() {
+    navigationGeneration.current++;
+    setDraftsScheduled(true);
+    setShowDrafts(true);
+    setPicking(false);
+    setDirectory(false);
+    setChannelDirectory(false);
+    const url = new URL(window.location.href);
+    url.searchParams.set("view", "drafts");
+    url.searchParams.delete("compose");
+    window.history.pushState(null, "", url);
+    void scheduled.refresh().catch(() => {});
+  }
+  async function editQueued(item: ScheduledItem) {
+    const cached = composeDrafts.get(item.id);
+    if (
+      cached.error &&
+      cached.current.scheduled_id === item.id &&
+      !cached.current.deleted
+    ) {
+      openCompose(item.id);
+      return;
+    }
+    await composeDrafts.adoptScheduled(item.id, item.revision);
+    openCompose(item.id);
+  }
+  async function editScheduledAction(operation: "update" | "send" | "cancel") {
+    const id = composeId;
+    const navigation = navigationGeneration.current;
+    const generation = composeDrafts.get(id).generation;
+    const expected = {
+      ...composeDrafts.get(id).current,
+      users: [...composeDrafts.get(id).current.users],
+    };
+    if (pending.current.has(pickerKey)) return;
+    pending.current.add(pickerKey);
+    setDmPending(true);
+    setDmError("");
+    try {
+      await composeDrafts.consume(id, expected, operation);
+      setEditOptions(false);
+      if (
+        navigation === navigationGeneration.current &&
+        id === activeComposeId.current &&
+        generation === composeDrafts.get(id).generation
+      )
+        showScheduled();
+      void refreshWorkspace(new AbortController().signal).catch(() => {});
+    } catch {
+      setDmError(
+        "Scheduled action not confirmed. Your text is kept; check Scheduled before trying again.",
+      );
+    } finally {
+      pending.current.delete(pickerKey);
+      setDmPending(false);
+    }
+  }
   async function previewDm(ids: string[]) {
     const navigation = navigationGeneration.current;
     const preview = ++previewGeneration.current;
@@ -517,116 +721,104 @@ export function App() {
         );
     }
   }
+  useEffect(() => {
+    if (!picking || composeDrafts.loading || composeDrafts.loadError) return;
+    const draft = composeDrafts.get(composeId).current;
+    setPickerChannel(draft.channel || undefined);
+    if (draft.users.length && !draft.channel) void previewDm(draft.users);
+    else previewGeneration.current++;
+  }, [
+    picking,
+    composeId,
+    recipientTargetKey,
+    composeDrafts.loading,
+    composeDrafts.loadError,
+  ]);
   async function sendPicker() {
-    const state = composers.picker ?? emptyComposer;
     if (
       (!recipients.length && !pickerTarget) ||
-      !state.draft.trim() ||
-      pending.current.has("picker") ||
-      dmUnknown
+      !hasRichContent(composeDraft.text, composeDraft.blocks) ||
+      pending.current.has(pickerKey) ||
+      dmUnknown ||
+      composeEntry.error
     )
       return;
-    const ids = [...recipients];
-    const key = pickerTarget
-      ? `channel:${pickerTarget}`
-      : JSON.stringify([...ids].sort());
+    const draftId = composeId;
+    const key = recipientKey.current;
     const navigation = navigationGeneration.current;
-    pending.current.add("picker");
+    const expected = { ...composeDraft, users: [...composeDraft.users] };
+    pending.current.add(pickerKey);
     setDmPending(true);
     setDmError("");
-    updateComposer("picker", { pending: true, error: "" });
-    let stage: "open" | "post" | "refresh" = "open";
+    updateComposer(pickerKey, { pending: true, error: "" });
+    let sent: Message | undefined;
     try {
-      const opened = pickerTarget
-        ? { id: pickerTarget, created: false }
-        : await openDmResult(ids);
-      const id = opened.id;
-      const observed = workspace!.channels.find(
-        (item) => item.id === pickerChannel,
+      const { channel: id, posted } = await composeDrafts.send(
+        draftId,
+        expected,
       );
-      const naming =
-        Boolean(groupName.trim()) &&
-        (pickerChannel === null ||
-          (observed?.is_mpim &&
-            observed.id === id &&
-            !observed.group_display_name));
-      if (
-        groupName.trim() &&
-        pickerChannel !== null &&
-        (!observed || observed.id !== id)
-      )
-        throw new ApiRejection("conversation_changed");
-      stage = "post";
-      const posted = naming
-        ? await postNamedGroup(id, state.draft, groupName)
-        : await postMessage(id, state.draft);
-      if (naming) refreshMetadataHistory(id);
-      setComposers((previous) => {
-        const current = previous.picker ?? emptyComposer;
-        return {
-          ...previous,
-          picker: {
-            ...current,
-            pending: false,
-            draft:
-              navigation === navigationGeneration.current &&
-              key === recipientKey.current &&
-              current.draft === state.draft
-                ? ""
-                : current.draft,
-          },
-          [id]: {
-            ...(previous[id] ?? emptyComposer),
-            confirmed: [
-              ...(previous[id]?.confirmed ?? []).filter(
-                (m) => m.ts !== posted.ts,
-              ),
-              posted,
-            ],
-          },
-        };
-      });
-      stage = "refresh";
+      sent = posted;
+      if (expected.name.trim()) refreshMetadataHistory(id);
+      setComposers((previous) => ({
+        ...previous,
+        [pickerKey]: {
+          ...(previous[pickerKey] ?? emptyComposer),
+          pending: false,
+        },
+        [id]: {
+          ...(previous[id] ?? emptyComposer),
+          confirmed: [
+            ...(previous[id]?.confirmed ?? []).filter(
+              (message) => message.ts !== posted.ts,
+            ),
+            posted,
+          ],
+        },
+      }));
       await refreshWorkspace(new AbortController().signal);
       if (
         navigation !== navigationGeneration.current ||
-        key !== recipientKey.current
+        key !== recipientKey.current ||
+        draftId !== activeComposeId.current
       )
         return;
       previewGeneration.current++;
       const url = new URL(window.location.href);
       url.searchParams.set("channel", id);
       url.searchParams.delete("view");
+      url.searchParams.delete("compose");
       window.history.pushState(null, "", url);
       setSelected(id);
       setPickerChannel(id);
       setPicking(false);
     } catch (reason) {
-      if (stage !== "refresh" && reason instanceof ApiRejection) {
-        if (
-          navigation === navigationGeneration.current &&
-          key === recipientKey.current
-        )
-          if (stage === "post") setDmUnknown(true);
-        setDmError(
-          stage === "post"
-            ? `Send rejected: ${reason.message}. The message was not sent. Reload before trying again.`
-            : `Action rejected: ${reason.message}.`,
-        );
-      } else {
-        setDmUnknown(true);
-        setDmError(
-          stage === "open"
-            ? "Conversation outcome unknown. Reload before trying again; it may have been opened."
-            : stage === "post"
-              ? "Send outcome unknown. Reload and check history before trying again; the message and name may have been saved."
-              : "Message sent, but refresh failed. Reload to see the current state.",
-        );
+      if (
+        draftId !== activeComposeId.current ||
+        navigation !== navigationGeneration.current
+      )
+        return;
+      if (sent) {
+        const posted = sent;
+        setComposers((previous) => ({
+          ...previous,
+          [pickerKey]: {
+            ...(previous[pickerKey] ?? emptyComposer),
+            confirmed: [posted],
+          },
+        }));
       }
-      updateComposer("picker", { pending: false });
+      setDmUnknown(true);
+      setDmError(
+        sent
+          ? "Message sent, but refresh failed. Reload to see the current state."
+          : reason instanceof ApiRejection
+            ? `Send rejected: ${reason.message}. The message was not sent. Reload before trying again.`
+            : "Send outcome unknown. Reload and check history before trying again; the message and name may have been saved.",
+      );
     } finally {
-      pending.current.delete("picker");
-      setDmPending(false);
+      pending.current.delete(pickerKey);
+      updateComposer(pickerKey, { pending: false });
+      if (draftId === activeComposeId.current) setDmPending(false);
     }
   }
   async function manage(
@@ -702,18 +894,33 @@ export function App() {
       setManagementPending(false);
     }
   }
-  function messagePerson(id: string) {
+  function openCompose(id: string) {
     navigationGeneration.current++;
-    setDetails(undefined);
-    setDirectory(false);
-    recipientKey.current = JSON.stringify([id]);
-    setRecipients([id]);
-    setGroupName("");
-    setPickerTarget(undefined);
-    setPickerVersion((version) => version + 1);
+    setComposeId(id);
+    previewGeneration.current++;
     setPickerChannel(undefined);
+    setDetails(undefined);
+    setChannelDirectory(false);
+    setDirectory(false);
+    setShowDrafts(false);
+    setDmError("");
+    setDmUnknown(false);
+    setDmPending(false);
+    setPickerVersion((version) => version + 1);
     setPicking(true);
-    void previewDm([id]);
+    const url = new URL(window.location.href);
+    url.searchParams.set("view", "compose");
+    url.searchParams.set("compose", id);
+    url.searchParams.delete("thread");
+    window.history.pushState(null, "", url);
+  }
+  function startCompose(users: string[] = []) {
+    const id = crypto.randomUUID();
+    composeDrafts.change(id, { users });
+    openCompose(id);
+  }
+  function messagePerson(id: string) {
+    startCompose([id]);
   }
   function existingDm(id: string) {
     if (!workspace) return [];
@@ -737,6 +944,17 @@ export function App() {
         open: () => navigateChannel(channel),
       }));
   }
+  const draftCount =
+    drafts
+      .list()
+      .filter((value) =>
+        workspace?.channels.some(
+          (item) =>
+            item.id === value.saved.channel &&
+            item.is_member &&
+            !item.is_archived,
+        ),
+      ).length + composeDrafts.list().length;
   function dmName(item: Channel): string {
     if (item.is_mpim && item.group_display_name) return item.group_display_name;
     const ids = item.members?.filter((id) => id !== workspace?.userId) ?? [];
@@ -769,13 +987,30 @@ export function App() {
       ? { ...activeChannel, name: dmName(activeChannel) }
       : activeChannel;
   const currentUser = workspace?.users.find((u) => u.id === workspace.userId);
+  const editingScheduled =
+    !scheduled.error && scheduled.data && composeDraft.scheduled_id
+      ? scheduled.data.messages.find(
+          (item) =>
+            item.id === composeDraft.scheduled_id &&
+            item.revision === composeDraft.scheduled_revision,
+        )
+      : undefined;
   const composer = picking
     ? {
-        ...(composers["picker"] ?? emptyComposer),
+        ...(composers[pickerKey] ?? emptyComposer),
+        pending: Boolean(composers[pickerKey]?.pending) || composeDraft.deleted,
+        sendDisabled: Boolean(composeEntry.error),
+        draft: composeDraft.text,
+        blocks: composeDraft.blocks,
         confirmed: channel ? (composers[channel.id]?.confirmed ?? []) : [],
       }
     : channel
-      ? (composers[channel.id] ?? emptyComposer)
+      ? {
+          ...(composers[channel.id] ?? emptyComposer),
+          sendDisabled: Boolean(drafts.get(channel.id).error),
+          draft: drafts.get(channel.id).text,
+          blocks: drafts.get(channel.id).blocks,
+        }
       : emptyComposer;
   return (
     <div className="workspace-shell">
@@ -843,20 +1078,7 @@ export function App() {
           <Unavailable name="Workspace actions">
             <Icon name="chevron" />
           </Unavailable>
-          <button
-            aria-label="New message"
-            onClick={() => {
-              navigationGeneration.current++;
-              setChannelDirectory(false);
-              setDirectory(false);
-              setRecipients([]);
-              setGroupName("");
-              setPickerTarget(undefined);
-              setPickerVersion((version) => version + 1);
-              setPickerChannel(undefined);
-              setPicking(true);
-            }}
-          >
+          <button aria-label="New message" onClick={() => startCompose()}>
             <Icon name="compose" />
           </button>
         </header>
@@ -870,6 +1092,30 @@ export function App() {
             Find a conversation…
           </button>
           <div className="sidebar-shortcuts">
+            <button
+              aria-label="Drafts & sent"
+              aria-current={showDrafts ? "page" : undefined}
+              aria-description={`${draftCount} saved drafts`}
+              onClick={() => {
+                navigationGeneration.current++;
+                setDraftsScheduled(false);
+                setShowDrafts(true);
+                setPicking(false);
+                setDirectory(false);
+                setChannelDirectory(false);
+                const url = new URL(window.location.href);
+                url.searchParams.set("view", "drafts");
+                window.history.pushState(null, "", url);
+              }}
+            >
+              <Icon name="compose" />
+              Drafts &amp; sent{" "}
+              {draftCount ? (
+                <span className="draft-count" aria-hidden="true">
+                  {draftCount}
+                </span>
+              ) : null}
+            </button>
             <Unavailable name="Huddles">
               <Icon name="headphones" />
               Huddles
@@ -879,6 +1125,7 @@ export function App() {
                 navigationGeneration.current++;
                 setChannelDirectory(false);
                 setDirectory(true);
+                setShowDrafts(false);
                 setPicking(false);
                 const url = new URL(window.location.href);
                 url.searchParams.set("view", "people");
@@ -930,6 +1177,7 @@ export function App() {
             onClick={() => {
               navigationGeneration.current++;
               setChannelDirectory(true);
+              setShowDrafts(false);
               setDirectory(false);
               setPicking(false);
               setDetails(undefined);
@@ -959,21 +1207,7 @@ export function App() {
                   <span>{dmName(item)}</span>
                 </a>
               ))}
-            <button
-              onClick={() => {
-                navigationGeneration.current++;
-                setChannelDirectory(false);
-                setDirectory(false);
-                setRecipients([]);
-                setGroupName("");
-                setPickerTarget(undefined);
-                setPickerVersion((version) => version + 1);
-                setPickerChannel(undefined);
-                setPicking(true);
-              }}
-            >
-              New direct message
-            </button>
+            <button onClick={() => startCompose()}>New direct message</button>
           </nav>
         </div>
         <div className="scope-note">Local test workspace · Limited slice</div>
@@ -987,10 +1221,35 @@ export function App() {
               Try loading again
             </button>
           </div>
-        ) : !workspace ? (
+        ) : drafts.loadError || composeDrafts.loadError ? (
+          <div className="state-panel">
+            <p role="alert">{drafts.loadError || composeDrafts.loadError}</p>
+            <button
+              onClick={() =>
+                drafts.loadError ? drafts.retry() : composeDrafts.retry()
+              }
+            >
+              Retry saved drafts
+            </button>
+          </div>
+        ) : !workspace || drafts.loading || composeDrafts.loading ? (
           <div className="state-panel" role="status">
             Loading workspace…
           </div>
+        ) : showDrafts ? (
+          <Drafts
+            drafts={drafts}
+            composeDrafts={composeDrafts}
+            workspace={workspace}
+            onOpen={navigateChannel}
+            onOpenCompose={openCompose}
+            scheduled={scheduled}
+            initialScheduled={draftsScheduled}
+            onEditScheduled={editQueued}
+            onCancelScheduled={async (item) => {
+              await composeDrafts.cancelRow(item.id, item.revision);
+            }}
+          />
         ) : channelDirectory ? (
           <div className="people-view">
             <header>
@@ -1077,6 +1336,15 @@ export function App() {
                 ))}
             </nav>
           </div>
+        ) : picking &&
+          composeDraft.deleted &&
+          !dmPending &&
+          !composers[pickerKey]?.confirmed.length ? (
+          <div className="state-panel">
+            <h1>Draft unavailable</h1>
+            <p role="alert">This draft has already been sent or deleted.</p>
+            <button onClick={() => startCompose()}>Start a new message</button>
+          </div>
         ) : directory ? (
           <People
             currentUserId={workspace.userId}
@@ -1099,9 +1367,13 @@ export function App() {
                   currentUserId={workspace.userId}
                   recipients={recipients}
                   target={pickerTarget}
-                  busy={dmPending || dmUnknown}
+                  busy={
+                    dmPending || dmUnknown || Boolean(composeDraft.scheduled_id)
+                  }
                   groupName={groupName}
-                  onGroupName={setGroupName}
+                  onGroupName={(name) =>
+                    composeDrafts.change(composeId, { name })
+                  }
                   canName={
                     pickerChannel === null ||
                     Boolean(
@@ -1114,14 +1386,22 @@ export function App() {
                     const nextKey = target
                       ? `channel:${target}`
                       : JSON.stringify([...ids].sort());
-                    if (nextKey !== recipientKey.current) setGroupName("");
+                    composeDrafts.change(composeId, {
+                      users: ids,
+                      channel: target ?? "",
+                      ...(nextKey !== recipientKey.current
+                        ? { name: "", expected_name: "" }
+                        : {}),
+                    });
                     recipientKey.current = nextKey;
-                    setRecipients(ids);
-                    setPickerTarget(target);
-                    setPickerChannel(target);
                     setDmError("");
-                    if (ids.length) void previewDm(ids);
                   }}
+                />
+                <DraftStatus
+                  value={composeEntry}
+                  onRecover={(replace) =>
+                    void composeDrafts.recover(composeId, replace)
+                  }
                 />
                 {dmPending ? <p role="status">Opening conversation…</p> : null}
                 {dmError && !dmUnknown ? <p role="alert">{dmError}</p> : null}
@@ -1129,11 +1409,13 @@ export function App() {
             ) : null}
             {channel ? (
               <ChannelView
-                key={channel.id}
+                key={JSON.stringify([channel.id, draftThread])}
+                initialThread={picking ? undefined : draftThread}
                 embedded={picking}
                 prospective={picking && pickerChannel == null}
                 channel={channel}
                 users={workspace.users}
+                channels={workspace.channels}
                 currentUserId={workspace.userId}
                 worldTime={workspace.worldTime}
                 resolveMessage={(message) =>
@@ -1142,9 +1424,15 @@ export function App() {
                 messageMutation={(ts) =>
                   messageMutations[reactionKey(channel.id, ts)]
                 }
-                onChangeMessage={(message, text) =>
-                  changeMessage(channel.id, message, text)
+                onChangeMessage={(message, text, blocks) =>
+                  changeMessage(channel.id, message, text, blocks)
                 }
+                onMessageChannel={(id) => {
+                  const target = workspace.channels.find(
+                    (item) => item.id === id,
+                  );
+                  if (target) navigateChannel(target);
+                }}
                 messageEpoch={messageEpoch}
                 metadataEpoch={metadataEpoch[channel.id] ?? 0}
                 onMessagePerson={messagePerson}
@@ -1160,20 +1448,151 @@ export function App() {
                 onReactionRead={(messages, epoch) =>
                   observeReactions(channel.id, messages, epoch)
                 }
-                composer={composer}
-                onDraft={(draft) =>
-                  updateComposer(picking ? "picker" : channel.id, { draft })
+                composer={{
+                  ...composer,
+                  draftStatus: picking ? (
+                    composeDraft.scheduled_id ? (
+                      <div className="scheduled-edit-banner">
+                        <Icon name="clock" />
+                        <span>
+                          {editingScheduled && scheduled.data
+                            ? `Your message will be sent ${scheduledTime(editingScheduled.post_at, scheduled.data)}.`
+                            : "Scheduled send time unavailable."}{" "}
+                          <button type="button" onClick={showScheduled}>
+                            See all scheduled messages
+                          </button>
+                        </span>
+                      </div>
+                    ) : undefined
+                  ) : (
+                    <DraftStatus
+                      value={drafts.get(channel.id)}
+                      onRecover={(replace) =>
+                        void drafts.recover(channel.id, "", replace)
+                      }
+                    />
+                  ),
+                }}
+                onDraft={(draft, blocks) =>
+                  picking
+                    ? composeDrafts.change(composeId, { text: draft, blocks })
+                    : drafts.change(channel.id, draft, "", blocks)
                 }
-                onSend={() => void (picking ? sendPicker() : send(channel.id))}
+                onSend={() =>
+                  void (picking
+                    ? composeDraft.scheduled_id
+                      ? editScheduledAction("update")
+                      : sendPicker()
+                    : send(channel.id))
+                }
+                scheduleAction={
+                  !composeDraft.scheduled_id || !picking ? (
+                    <ScheduleButton
+                      clock={scheduled.data}
+                      disabled={
+                        composer.pending ||
+                        !channel.is_member ||
+                        channel.is_archived ||
+                        !hasRichContent(composer.draft, composer.blocks) ||
+                        Boolean(
+                          picking
+                            ? composeEntry.error
+                            : drafts.get(channel.id).error,
+                        )
+                      }
+                      onSchedule={(when) =>
+                        scheduleMessage(channel.id, "", picking, when)
+                      }
+                    />
+                  ) : undefined
+                }
+                editActions={
+                  picking && composeDraft.scheduled_id ? (
+                    <>
+                      <button
+                        type="submit"
+                        className="schedule-primary"
+                        disabled={
+                          composer.pending || Boolean(composeEntry.error)
+                        }
+                      >
+                        Save changes
+                      </button>
+                      <div className="edit-schedule-options">
+                        <button
+                          type="button"
+                          aria-expanded={editOptions}
+                          onClick={() => setEditOptions(!editOptions)}
+                        >
+                          Message options
+                        </button>
+                        {editOptions ? (
+                          <div className="edit-schedule-menu">
+                            <button
+                              type="button"
+                              disabled={
+                                dmPending || Boolean(composeEntry.error)
+                              }
+                              onClick={() => void editScheduledAction("send")}
+                            >
+                              Send now
+                            </button>
+                            <button
+                              type="button"
+                              disabled={
+                                dmPending || Boolean(composeEntry.error)
+                              }
+                              onClick={() => void editScheduledAction("cancel")}
+                            >
+                              Save to drafts
+                            </button>
+                          </div>
+                        ) : null}
+                      </div>
+                    </>
+                  ) : undefined
+                }
+                threadScheduleAction={(ts) => (
+                  <ScheduleButton
+                    clock={scheduled.data}
+                    disabled={
+                      !channel.is_member ||
+                      channel.is_archived ||
+                      Boolean(
+                        composers[JSON.stringify([channel.id, ts])]?.pending,
+                      ) ||
+                      Boolean(drafts.get(channel.id, ts).error) ||
+                      !hasRichContent(
+                        drafts.get(channel.id, ts).text,
+                        drafts.get(channel.id, ts).blocks,
+                      )
+                    }
+                    onSchedule={(when) =>
+                      scheduleMessage(channel.id, ts, false, when)
+                    }
+                  />
+                )}
                 threadParent={(ts) =>
                   threadParents[JSON.stringify([channel.id, ts])]
                 }
                 onThreadParent={(parent) => rememberParent(channel.id, parent)}
-                threadComposer={(ts) =>
-                  composers[JSON.stringify([channel.id, ts])] ?? emptyComposer
-                }
-                onThreadDraft={(ts, draft) =>
-                  updateComposer(JSON.stringify([channel.id, ts]), { draft })
+                threadComposer={(ts) => ({
+                  ...(composers[JSON.stringify([channel.id, ts])] ??
+                    emptyComposer),
+                  sendDisabled: Boolean(drafts.get(channel.id, ts).error),
+                  draft: drafts.get(channel.id, ts).text,
+                  blocks: drafts.get(channel.id, ts).blocks,
+                  draftStatus: (
+                    <DraftStatus
+                      value={drafts.get(channel.id, ts)}
+                      onRecover={(replace) =>
+                        void drafts.recover(channel.id, ts, replace)
+                      }
+                    />
+                  ),
+                })}
+                onThreadDraft={(ts, draft, blocks) =>
+                  drafts.change(channel.id, draft, ts, blocks)
                 }
                 onThreadSend={(ts) => void send(channel.id, ts)}
               />
@@ -1185,21 +1604,18 @@ export function App() {
                 </div>
                 <div className="composer-area">
                   <div className="composer">
-                    <div className="formatting-tools" aria-hidden="true">
-                      B　I　U　S　¶　↗
-                    </div>
-                    <textarea
-                      aria-label="Message (select a recipient first)"
+                    <RichEditor
+                      currentUserId={workspace.userId}
+                      label="Message (select a recipient first)"
                       placeholder="Start a new message"
-                      value={composer.draft}
-                      onChange={(event) =>
-                        updateComposer("picker", { draft: event.target.value })
+                      text={composer.draft}
+                      blocks={composer.blocks}
+                      users={workspace.users}
+                      channels={workspace.channels}
+                      onChange={(text, blocks) =>
+                        composeDrafts.change(composeId, { text, blocks })
                       }
-                      rows={1}
                     />
-                    <div className="composer-actions">
-                      <span className="plain-text-badge">Aa</span>
-                    </div>
                   </div>
                 </div>
               </div>
@@ -1215,6 +1631,13 @@ export function App() {
           </>
         )}
       </main>
+      {scheduleNotice ? (
+        <div className="management-error" role="alert">
+          {scheduleNotice}{" "}
+          <button onClick={showScheduled}>Check Scheduled</button>{" "}
+          <button onClick={() => setScheduleNotice("")}>Dismiss</button>
+        </div>
+      ) : null}
       {dmUnknown ? (
         <div className="management-error" role="alert">
           {dmError}{" "}

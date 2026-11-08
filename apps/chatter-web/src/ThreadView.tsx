@@ -1,5 +1,7 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { loadReplies, type Message, type User } from "./api";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { loadReplies, type Message, type User, type Channel } from "./api";
+import { RichEditor } from "./RichEditor";
+import { hasRichContent, type RichBlocks } from "./rich-text";
 import { Icon, Unavailable } from "./icons";
 import { MessageEditor, type MessageMutation } from "./MessageEditor";
 import {
@@ -10,26 +12,37 @@ import {
 
 type Composer = {
   draft: string;
+  blocks: RichBlocks | null;
   pending: boolean;
   error: string;
   confirmed: Message[];
+  draftStatus?: ReactNode;
+  sendDisabled?: boolean;
 };
 type Props = {
   channel: string;
   root: string;
   users: User[];
+  channels: Channel[];
+  onUser(id: string): void;
+  onChannel(id: string): void;
   currentUserId: string;
   resolveMessage(message: Message): Message | null;
   messageMutation(ts: string): MessageMutation | undefined;
-  onChangeMessage(message: Message, text?: string): Promise<boolean>;
+  onChangeMessage(
+    message: Message,
+    text?: string,
+    blocks?: RichBlocks | null,
+  ): Promise<boolean>;
   messageEpoch: number;
   reactionControls(message: Message): ReactionControls;
   reactionReadEpoch(): number;
   onReactionRead(messages: Message[], epoch: number): void;
   writable: boolean;
   composer: Composer;
-  onDraft(text: string): void;
+  onDraft(text: string, blocks: RichBlocks | null): void;
   onSend(): void;
+  scheduleAction?: ReactNode;
   onClose(): void;
   onParent(message: Message): void;
 };
@@ -38,6 +51,9 @@ export function ThreadView({
   channel,
   root,
   users,
+  channels,
+  onUser,
+  onChannel,
   currentUserId,
   resolveMessage,
   messageMutation,
@@ -50,13 +66,14 @@ export function ThreadView({
   composer,
   onDraft,
   onSend,
+  scheduleAction,
   onClose,
   onParent,
 }: Props) {
   const [messages, setMessages] = useState<Message[]>();
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
-  const editor = useRef<HTMLTextAreaElement>(null);
+  const editor = useRef<HTMLDivElement>(null);
   const parentCallback = useRef(onParent);
   parentCallback.current = onParent;
   const reactionRead = useRef({ reactionReadEpoch, onReactionRead });
@@ -123,16 +140,6 @@ export function ThreadView({
       const bTime = BigInt(b.ts.replace(".", ""));
       return aTime < bTime ? -1 : aTime > bTime ? 1 : 0;
     });
-  function onKey(event: KeyboardEvent<HTMLTextAreaElement>) {
-    if (
-      event.key === "Enter" &&
-      !event.shiftKey &&
-      !event.nativeEvent.isComposing
-    ) {
-      event.preventDefault();
-      if (writable && !composer.pending) onSend();
-    }
-  }
   return (
     <section
       className="thread-panel"
@@ -201,11 +208,18 @@ export function ThreadView({
                       )}
                     </time>
                     <MessageEditor
+                      currentUserId={currentUserId}
                       message={message}
                       allowed={writable && message.user === currentUserId}
                       state={messageMutation(message.ts)}
-                      onEdit={(text) => onChangeMessage(message, text)}
+                      onEdit={(text, blocks) =>
+                        onChangeMessage(message, text, blocks)
+                      }
                       onDelete={() => onChangeMessage(message)}
+                      users={users}
+                      channels={channels}
+                      onUser={onUser}
+                      onChannel={onChannel}
                     />
                     <ReactionChips {...reactionControls(message)} />
                   </div>
@@ -221,6 +235,7 @@ export function ThreadView({
             </div>
           );
         })}
+        {composer.draftStatus}
         {composer.error ? (
           <p className="send-error" role="alert">
             {composer.error}
@@ -230,57 +245,48 @@ export function ThreadView({
           className="composer thread-composer"
           onSubmit={(event) => {
             event.preventDefault();
-            if (writable && !composer.pending) onSend();
+            if (writable && !composer.pending && !composer.sendDisabled)
+              onSend();
           }}
         >
-          <div className="formatting-tools" aria-label="Formatting unavailable">
-            {[
-              "Bold",
-              "Italic",
-              "Underline",
-              "Strikethrough",
-              "Paragraph",
-              "Link",
-              "Ordered list",
-              "Bulleted list",
-            ].map((label, i) => (
-              <Unavailable key={label} name={label}>
-                <span>{["B", "I", "U", "S", "¶", "↗", "☷", "☰"][i]}</span>
-              </Unavailable>
-            ))}
-          </div>
-          <textarea
-            ref={editor}
-            aria-label="Reply to thread"
+          <RichEditor
+            currentUserId={currentUserId}
+            editorRef={editor}
+            label="Reply to thread"
             placeholder="Reply to thread…"
-            value={composer.draft}
-            onChange={(event) => onDraft(event.target.value)}
-            onKeyDown={onKey}
+            text={composer.draft}
+            blocks={composer.blocks}
+            users={users}
+            channels={channels}
+            onChange={onDraft}
+            onSend={() => {
+              if (!composer.sendDisabled) onSend();
+            }}
             disabled={!writable || composer.pending}
-            rows={1}
-          />
-          <label className="thread-broadcast">
-            <input type="checkbox" disabled /> Also send to channel (not
-            available)
-          </label>
-          <div className="composer-actions">
-            <Unavailable name="Attach">
-              <Icon name="plus" />
-            </Unavailable>
-            <span className="plain-text-badge">Aa</span>
-            <Unavailable name="Emoji">
-              <Icon name="emoji" />
-            </Unavailable>
-            <span className="composer-action-space" />
-            <button
-              className="send-button"
-              type="submit"
-              aria-label="Send reply"
-              disabled={!writable || !composer.draft.trim() || composer.pending}
-            >
-              <Icon name="send" />
-            </button>
-          </div>
+            actions={
+              <>
+                <button
+                  className="send-button"
+                  type="submit"
+                  aria-label="Send reply"
+                  disabled={
+                    !writable ||
+                    !hasRichContent(composer.draft, composer.blocks) ||
+                    composer.pending ||
+                    composer.sendDisabled
+                  }
+                >
+                  <Icon name="send" />
+                </button>
+                {scheduleAction}
+              </>
+            }
+          >
+            <label className="thread-broadcast">
+              <input type="checkbox" disabled /> Also send to channel (not
+              available)
+            </label>
+          </RichEditor>
         </form>
       </div>
     </section>

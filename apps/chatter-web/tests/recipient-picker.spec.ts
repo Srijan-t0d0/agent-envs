@@ -186,7 +186,7 @@ test("rejected recipient is shown without leaving the picker", async ({
   ).toBeVisible();
 });
 
-test("lost open response locks the picker without retrying", async ({
+test("lost atomic send response locks the picker without retrying", async ({
   page,
   world,
 }) => {
@@ -194,9 +194,7 @@ test("lost open response locks the picker without retrying", async ({
   await expect(page.getByRole("link", { name: "#general" })).toBeVisible();
   const before = await world.snapshot();
   let writes = 0;
-  await page.route("**/api/conversations.open", async (route) => {
-    if (route.request().postDataJSON().prevent_creation)
-      return route.continue();
+  await page.route("**/ui/compose-send", async (route) => {
     writes++;
     await route.fetch();
     await route.abort();
@@ -208,13 +206,32 @@ test("lost open response locks the picker without retrying", async ({
   await page.getByRole("option", { name: "Ben Okafor" }).click();
   const editor = page.getByLabel("Message Ben Okafor");
   await expect(editor).toHaveValue("Unknown open keeps this draft");
+  const draftId = new URL(page.url()).searchParams.get("compose");
   await editor.press("Enter");
-  await expect(page.getByText(/Conversation outcome unknown/)).toBeVisible();
+  await expect(page.getByText(/Send outcome unknown/)).toBeVisible();
   await expect(editor).toHaveValue("Unknown open keeps this draft");
+  await editor.press("Enter");
   await expect(page.getByRole("combobox", { name: "To:" })).toHaveAttribute(
     "aria-disabled",
     "true",
   );
   expect(writes).toBe(1);
-  expect((await world.snapshot()).channel).not.toEqual(before.channel);
+  const after = await world.snapshot();
+  expect(after.channel).not.toEqual(before.channel);
+  const messages = after.message.filter(
+    (row) => row.text === "Unknown open keeps this draft",
+  );
+  expect(messages).toHaveLength(1);
+  expect(
+    (await world.memberRows())
+      .filter((row) => row.channel_id === messages[0].channel_id)
+      .map((row) => row.user_id)
+      .sort(),
+  ).toEqual(["U0000ANA", "U0000BEN"]);
+  expect(
+    (await world.composeDraftRows()).find((row) => row.id === draftId),
+  ).toMatchObject({
+    deleted: true,
+    text: "",
+  });
 });

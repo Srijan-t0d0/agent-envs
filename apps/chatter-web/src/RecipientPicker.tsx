@@ -112,6 +112,7 @@ export function RecipientPicker({
     setQuery("");
     setActive(0);
     setExpanded(false);
+    input.current?.blur();
   }
   function remove(id?: string) {
     onChange(id ? ids.filter((recipient) => recipient !== id) : []);

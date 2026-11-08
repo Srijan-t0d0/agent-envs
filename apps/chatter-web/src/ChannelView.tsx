@@ -3,7 +3,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
-  type KeyboardEvent,
+  type ReactNode,
 } from "react";
 import {
   loadHistory,
@@ -21,17 +21,26 @@ import {
 import { Icon, Unavailable } from "./icons";
 import { ThreadView } from "./ThreadView";
 import { MessageEditor, type MessageMutation } from "./MessageEditor";
+import { RichEditor } from "./RichEditor";
+import { hasRichContent, type RichBlocks } from "./rich-text";
 
 type Props = {
+  initialThread?: string;
   embedded?: boolean;
   prospective?: boolean;
   channel: Channel;
   users: User[];
+  channels: Channel[];
   currentUserId: string;
   worldTime: number;
   resolveMessage(message: Message): Message | null;
   messageMutation(ts: string): MessageMutation | undefined;
-  onChangeMessage(message: Message, text?: string): Promise<boolean>;
+  onChangeMessage(
+    message: Message,
+    text?: string,
+    blocks?: RichBlocks | null,
+  ): Promise<boolean>;
+  onMessageChannel(id: string): void;
   messageEpoch: number;
   metadataEpoch: number;
   onMessagePerson(id: string): void;
@@ -42,16 +51,22 @@ type Props = {
   onReactionRead(messages: Message[], epoch: number): void;
   composer: {
     draft: string;
+    blocks: RichBlocks | null;
     pending: boolean;
     error: string;
     confirmed: Message[];
+    draftStatus?: ReactNode;
+    sendDisabled?: boolean;
   };
-  onDraft(text: string): void;
+  onDraft(text: string, blocks: RichBlocks | null): void;
   onSend(): void;
+  scheduleAction?: ReactNode;
+  editActions?: ReactNode;
+  threadScheduleAction?(ts: string): ReactNode;
   threadParent(ts: string): Message | undefined;
   onThreadParent(parent: Message): void;
   threadComposer(ts: string): Props["composer"];
-  onThreadDraft(ts: string, text: string): void;
+  onThreadDraft(ts: string, text: string, blocks: RichBlocks | null): void;
   onThreadSend(ts: string): void;
 };
 const timeFormat = new Intl.DateTimeFormat("en-US", {
@@ -71,15 +86,18 @@ function microseconds(ts: string): bigint {
 }
 
 export function ChannelView({
+  initialThread,
   embedded = false,
   prospective = false,
   channel,
   users,
+  channels,
   currentUserId,
   worldTime,
   resolveMessage,
   messageMutation,
   onChangeMessage,
+  onMessageChannel,
   messageEpoch,
   metadataEpoch,
   onMessagePerson,
@@ -91,6 +109,9 @@ export function ChannelView({
   composer,
   onDraft,
   onSend,
+  scheduleAction,
+  editActions,
+  threadScheduleAction,
   threadParent,
   onThreadParent,
   threadComposer,
@@ -118,7 +139,7 @@ export function ChannelView({
       });
     return () => abort.abort();
   }, [profileId]);
-  const [thread, setThread] = useState<string>();
+  const [thread, setThread] = useState<string | undefined>(initialThread);
   const threadOpener = useRef<HTMLElement>(null);
   function openThread(ts: string, opener: HTMLElement) {
     threadOpener.current = opener;
@@ -143,7 +164,7 @@ export function ChannelView({
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
   const timeline = useRef<HTMLElement>(null);
-  const editor = useRef<HTMLTextAreaElement>(null);
+  const editor = useRef<HTMLDivElement>(null);
   useEffect(() => {
     let active = true;
     const abort = new AbortController();
@@ -337,16 +358,15 @@ export function ChannelView({
     (prospective || Boolean(history)) &&
     channel.is_member &&
     !channel.is_archived;
-  function onKey(event: KeyboardEvent<HTMLTextAreaElement>) {
+  useLayoutEffect(() => {
     if (
-      event.key === "Enter" &&
-      !event.shiftKey &&
-      !event.nativeEvent.isComposing
-    ) {
-      event.preventDefault();
-      if (writable && !composer.pending) onSend();
-    }
-  }
+      embedded &&
+      writable &&
+      !composer.pending &&
+      document.activeElement === document.body
+    )
+      editor.current?.focus();
+  }, [embedded, writable, composer.pending, channel.id, channel.name]);
   return (
     <>
       {!embedded ? (
@@ -709,6 +729,7 @@ export function ChannelView({
                           </time>
                         )}
                         <MessageEditor
+                          currentUserId={currentUserId}
                           message={message}
                           allowed={
                             !embedded &&
@@ -716,8 +737,21 @@ export function ChannelView({
                             message.user === currentUserId
                           }
                           state={messageMutation(message.ts)}
-                          onEdit={(text) => onChangeMessage(message, text)}
+                          onEdit={(text, blocks) =>
+                            onChangeMessage(message, text, blocks)
+                          }
                           onDelete={() => onChangeMessage(message)}
+                          users={users}
+                          channels={channels}
+                          onUser={(id) => {
+                            if (
+                              document.activeElement instanceof
+                              HTMLButtonElement
+                            )
+                              profileOpener.current = document.activeElement;
+                            setProfileId(id);
+                          }}
+                          onChannel={onMessageChannel}
                         />
                         <ReactionChips
                           {...reactionControls(message)}
@@ -768,6 +802,7 @@ export function ChannelView({
             ) : null}
           </section>
           <div className="composer-area">
+            {composer.draftStatus}
             {composer.error ? (
               <p className="send-error" role="alert">
                 {composer.error}
@@ -777,50 +812,14 @@ export function ChannelView({
               className={`composer${composer.pending ? " is-sending" : ""}`}
               onSubmit={(event) => {
                 event.preventDefault();
-                if (writable && !composer.pending) onSend();
+                if (writable && !composer.pending && !composer.sendDisabled)
+                  onSend();
               }}
             >
-              <div
-                className="formatting-tools"
-                aria-label="Formatting unavailable"
-              >
-                {[
-                  "Bold",
-                  "Italic",
-                  "Underline",
-                  "Strikethrough",
-                  "Paragraph",
-                  "Link",
-                  "Ordered list",
-                  "Bulleted list",
-                  "Blockquote",
-                  "Code",
-                  "Code block",
-                ].map((label, i) => (
-                  <Unavailable key={label} name={label}>
-                    <span className={`format-${i}`}>
-                      {
-                        [
-                          "B",
-                          "I",
-                          "U",
-                          "S",
-                          "¶",
-                          "↗",
-                          "☷",
-                          "☰",
-                          "❞",
-                          "‹/›",
-                          "▣",
-                        ][i]
-                      }
-                    </span>
-                  </Unavailable>
-                ))}
-              </div>
-              <textarea
-                ref={editor}
-                aria-label={
+              <RichEditor
+                currentUserId={currentUserId}
+                editorRef={editor}
+                label={
                   isSelf
                     ? "Jot something down"
                     : `Message ${isDm ? "" : "#"}${channel.name}`
@@ -830,39 +829,37 @@ export function ChannelView({
                     ? "Jot something down"
                     : `Message ${isDm ? "" : "#"}${channel.name}`
                 }
-                value={composer.draft}
-                onChange={(event) => onDraft(event.target.value)}
-                onKeyDown={onKey}
+                text={composer.draft}
+                blocks={composer.blocks}
+                users={users}
+                channels={channels}
+                onChange={onDraft}
+                onSend={() => {
+                  if (!composer.sendDisabled) onSend();
+                }}
                 disabled={!writable || composer.pending}
-                rows={1}
-                aria-describedby="composer-help"
+                describedBy="composer-help"
+                actions={
+                  editActions ?? (
+                    <>
+                      <button
+                        className="send-button"
+                        type="submit"
+                        aria-label="Send message"
+                        disabled={
+                          !writable ||
+                          !hasRichContent(composer.draft, composer.blocks) ||
+                          composer.pending ||
+                          composer.sendDisabled
+                        }
+                      >
+                        <Icon name="send" />
+                      </button>
+                      {scheduleAction}
+                    </>
+                  )
+                }
               />
-              <div className="composer-actions">
-                <Unavailable name="Attach">
-                  <Icon name="plus" />
-                </Unavailable>
-                <span className="plain-text-badge" title="Plain text only">
-                  Aa
-                </span>
-                <Unavailable name="Emoji">
-                  <Icon name="emoji" />
-                </Unavailable>
-                <Unavailable name="Mention someone">@</Unavailable>
-                <span className="composer-action-space" />
-                <button
-                  className="send-button"
-                  type="submit"
-                  aria-label="Send message"
-                  disabled={
-                    !writable || !composer.draft.trim() || composer.pending
-                  }
-                >
-                  <Icon name="send" />
-                </button>
-                <Unavailable name="Schedule message">
-                  <Icon name="chevron" />
-                </Unavailable>
-              </div>
             </form>
             <p id="composer-help" className="composer-help">
               {composer.pending ? (
@@ -874,8 +871,7 @@ export function ChannelView({
               ) : (
                 <>
                   <strong>Enter</strong> to send ·{" "}
-                  <strong>Shift + Enter</strong> for a new line · Plain text
-                  only
+                  <strong>Shift + Enter</strong> for a new line
                 </>
               )}
             </p>
@@ -925,6 +921,13 @@ export function ChannelView({
             channel={channel.id}
             root={thread}
             users={users}
+            channels={channels}
+            onUser={(id) => {
+              if (document.activeElement instanceof HTMLButtonElement)
+                profileOpener.current = document.activeElement;
+              setProfileId(id);
+            }}
+            onChannel={onMessageChannel}
             currentUserId={currentUserId}
             resolveMessage={resolveMessage}
             messageMutation={messageMutation}
@@ -935,8 +938,9 @@ export function ChannelView({
             onReactionRead={onReactionRead}
             writable={writable}
             composer={threadComposer(thread)}
-            onDraft={(text) => onThreadDraft(thread, text)}
+            onDraft={(text, blocks) => onThreadDraft(thread, text, blocks)}
             onSend={() => onThreadSend(thread)}
+            scheduleAction={threadScheduleAction?.(thread)}
             onClose={closeThread}
             onParent={onThreadParent}
           />

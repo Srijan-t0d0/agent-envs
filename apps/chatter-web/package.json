@@ -11,7 +11,12 @@
     "test": "playwright test"
   },
   "dependencies": {
+    "@emoji-mart/data": "1.2.1",
     "@fontsource/lato": "5.3.0",
+    "@tiptap/core": "3.33.0",
+    "@tiptap/pm": "3.33.0",
+    "@tiptap/react": "3.33.0",
+    "@tiptap/starter-kit": "3.33.0",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },

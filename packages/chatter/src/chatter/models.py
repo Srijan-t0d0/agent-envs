@@ -1,6 +1,6 @@
 """SQLModel tables for the persisted workspace."""
 
-from sqlalchemy import BigInteger, ForeignKeyConstraint, UniqueConstraint
+from sqlalchemy import JSON, BigInteger, Column, ForeignKeyConstraint, UniqueConstraint
 from sqlmodel import Field, SQLModel
 
 
@@ -71,6 +71,58 @@ class Member(SQLModel, table=True):
     user_id: str = Field(primary_key=True, foreign_key="user.id")
 
 
+class Draft(SQLModel, table=True):
+    user_id: str = Field(primary_key=True, foreign_key="user.id")
+    channel_id: str = Field(primary_key=True, foreign_key="channel.id")
+    thread_ts: str = Field(default="", primary_key=True)
+    text: str = ""
+    blocks: list[dict] | None = Field(
+        default=None, sa_column=Column(JSON(none_as_null=True), nullable=True)
+    )
+    revision: int = Field(default=0, sa_type=BigInteger)
+
+
+class ComposeDraft(SQLModel, table=True):
+    user_id: str = Field(primary_key=True, foreign_key="user.id")
+    id: str = Field(primary_key=True)
+    users: list[str] = Field(
+        default_factory=list, sa_column=Column(JSON, nullable=False)
+    )
+    channel: str = ""
+    name: str = ""
+    expected_name: str = ""
+    text: str = ""
+    blocks: list[dict] | None = Field(
+        default=None, sa_column=Column(JSON(none_as_null=True), nullable=True)
+    )
+    revision: int = Field(default=0, sa_type=BigInteger)
+    deleted: bool = False
+    scheduled_id: str | None = None
+    scheduled_revision: int | None = Field(default=None, sa_type=BigInteger)
+    thread_ts: str = Field(default="", sa_column_kwargs={"server_default": ""})
+
+
+class ScheduledMessage(SQLModel, table=True):
+    id: str = Field(primary_key=True)
+    scheduled_message_id: str = Field(unique=True, index=True)
+    user_id: str = Field(foreign_key="user.id")
+    channel_id: str = Field(foreign_key="channel.id", index=True)
+    thread_ts: int | None = Field(default=None, sa_type=BigInteger)
+    text: str
+    blocks: list[dict] | None = Field(
+        default=None, sa_column=Column(JSON(none_as_null=True), nullable=True)
+    )
+    author_text: str | None = None
+    post_at: int = Field(sa_type=BigInteger, index=True)
+    date_created: int = Field(sa_type=BigInteger)
+    origin: str
+    token_fingerprint: str | None = None
+    revision: int = Field(default=0, sa_type=BigInteger)
+    status: str = Field(default="pending", index=True)
+    posted_ts: int | None = Field(default=None, sa_type=BigInteger)
+    error: str | None = None
+
+
 class Message(SQLModel, table=True):
     __table_args__ = (
         ForeignKeyConstraint(
@@ -82,6 +134,9 @@ class Message(SQLModel, table=True):
     ts: int = Field(primary_key=True, sa_type=BigInteger)
     user_id: str = Field(foreign_key="user.id")
     text: str
+    blocks: list[dict] | None = Field(
+        default=None, sa_column=Column(JSON(none_as_null=True), nullable=True)
+    )
     thread_ts: int | None = Field(default=None, sa_type=BigInteger)
     edited_ts: int | None = Field(default=None, sa_type=BigInteger)
     subtype: str | None = None

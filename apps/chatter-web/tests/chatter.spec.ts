@@ -140,7 +140,7 @@ test("concurrent submissions create exactly one durable message", async ({
     received = resolve;
   });
   const posts: unknown[] = [];
-  await page.route("**/api/chat.postMessage", async (route) => {
+  await page.route("**/ui/draft-send", async (route) => {
     posts.push(route.request().postDataJSON());
     const response = await route.fetch();
     received();
@@ -152,8 +152,7 @@ test("concurrent submissions create exactly one durable message", async ({
     await draft.fill(text);
     const response = page.waitForResponse(
       (r) =>
-        r.url().includes("/api/chat.postMessage") &&
-        r.request().method() === "POST",
+        r.url().includes("/ui/draft-send") && r.request().method() === "POST",
     );
     const button = page.getByRole("button", { name: "Send message" });
     await button.dispatchEvent("click");
@@ -182,8 +181,19 @@ test("concurrent submissions create exactly one durable message", async ({
       thread_ts: null,
     });
     expect(String(rows[0].ts)).toBe(body.ts.replace(".", ""));
-    expect(withoutMessage(after, text)).toEqual(before);
-    expect(posts).toEqual([{ channel: "C0000GEN", text }]);
+    expect({ ...withoutMessage(after, text), draft: before.draft }).toEqual(
+      before,
+    );
+    expect(await world.draftRows()).toEqual([
+      {
+        user_id: "U0000ANA",
+        channel_id: "C0000GEN",
+        thread_ts: "",
+        text: "",
+        revision: 2,
+      },
+    ]);
+    expect(posts).toEqual([{ channel: "C0000GEN", text, revision: 1 }]);
     await page.reload();
     await expect(
       page
@@ -209,7 +219,7 @@ test("a failed send retains the draft and leaves the database unchanged", async 
   const before = await world.snapshot();
   await page.goto("/");
   const text = `Failed synthetic ${randomUUID()}`;
-  await page.route("**/api/chat.postMessage", (route) =>
+  await page.route("**/ui/draft-send", (route) =>
     route.fulfill({
       status: 200,
       contentType: "application/json",
@@ -218,10 +228,13 @@ test("a failed send retains the draft and leaves the database unchanged", async 
   );
   const draft = page.getByLabel("Message #general");
   await draft.fill(text);
+  await expect.poll(async () => (await world.draftRows())[0]?.text).toBe(text);
+  const withDraft = await world.snapshot();
   await page.getByRole("button", { name: "Send message" }).click();
   await expect(page.getByRole("alert")).toBeVisible();
   await expect(draft).toHaveValue(text);
-  expect(await world.snapshot()).toEqual(before);
+  expect(await world.snapshot()).toEqual(withDraft);
+  expect(withDraft.message).toEqual(before.message);
 });
 
 test("invalid and inaccessible private channels do not reveal private data", async ({

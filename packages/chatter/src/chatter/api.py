@@ -1,5 +1,6 @@
 """Slack-shaped HTTP dispatch and authentication."""
 
+import hashlib
 import json
 from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import asynccontextmanager
@@ -34,6 +35,7 @@ from chatter.conversations import (
     reactions_remove,
 )
 from chatter.models import Token, User, WorldMeta
+from chatter.scheduling import delete_scheduled, list_scheduled, schedule_message
 from chatter.users import users_info, users_list
 from chatter.wire import ApiError
 
@@ -84,6 +86,9 @@ METHODS: dict[str, Handler] = {
     "conversations.open": conversations_open,
     "conversations.history": conversations_history,
     "chat.postMessage": chat_post_message,
+    "chat.scheduleMessage": schedule_message,
+    "chat.scheduledMessages.list": list_scheduled,
+    "chat.deleteScheduledMessage": delete_scheduled,
     "chat.update": chat_update,
     "chat.delete": chat_delete,
     "conversations.replies": conversations_replies,
@@ -161,6 +166,9 @@ def create_app(url: str) -> FastAPI:
                     raise ApiError("invalid_auth")
                 if user.deleted:
                     raise ApiError("account_inactive")
+                session.info["scheduling_token_fingerprint"] = hashlib.sha256(
+                    token.encode("utf-8")
+                ).hexdigest()
                 if body_error is not None:
                     raise body_error
                 # Resolve at request time so late registrations also work.

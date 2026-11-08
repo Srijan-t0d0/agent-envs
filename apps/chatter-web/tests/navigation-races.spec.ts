@@ -1,6 +1,6 @@
 import { test, expect } from "./world";
 
-for (const kind of ["create", "open"] as const) {
+for (const kind of ["create", "send"] as const) {
   test(`late ${kind} reconciles without changing a newer channel selection`, async ({
     page,
     world,
@@ -16,14 +16,16 @@ for (const kind of ["create", "open"] as const) {
     const started = new Promise<void>((resolve) => {
       observed = resolve;
     });
-    await page.route(`**/api/conversations.${kind}`, async (route) => {
-      if (kind === "open" && route.request().postDataJSON().prevent_creation)
-        return route.continue();
-      const response = await route.fetch();
-      observed();
-      await held;
-      await route.fulfill({ response });
-    });
+    await page.route(
+      kind === "create" ? "**/api/conversations.create" : "**/ui/compose-send",
+      async (route) => {
+        const response = await route.fetch();
+        observed();
+        await held;
+        await route.fulfill({ response });
+      },
+    );
+    let draftId: string | null = null;
     if (kind === "create") {
       await page.getByRole("button", { name: "Add channels" }).click();
       await page.getByRole("button", { name: "Create channel" }).click();
@@ -39,6 +41,7 @@ for (const kind of ["create", "open"] as const) {
         .fill("Draft stays in picker");
       await page.getByRole("combobox", { name: "To:" }).fill("Ben");
       await page.getByRole("option", { name: "Ben Okafor" }).click();
+      draftId = new URL(page.url()).searchParams.get("compose");
       await page.getByLabel("Message Ben Okafor").press("Enter");
     }
     await started;
@@ -59,19 +62,27 @@ for (const kind of ["create", "open"] as const) {
     await expect(
       page.getByRole("button", { name: "Details for random" }),
     ).toBeVisible();
-    if (kind === "open") {
+    if (kind === "send") {
       await expect(page.getByLabel("Message #random")).toHaveValue("");
+      expect(
+        (await world.snapshot()).message.filter(
+          (m) => m.text === "Draft stays in picker",
+        ),
+      ).toHaveLength(1);
+      expect(
+        (await world.composeDraftRows()).find((row) => row.id === draftId),
+      ).toMatchObject({ deleted: true, text: "" });
       await page
         .getByRole("button", { name: "New message", exact: true })
         .click();
       await expect(
         page.getByLabel("Message (select a recipient first)"),
-      ).toHaveValue("Draft stays in picker");
+      ).toHaveValue("");
     }
   });
 }
 
-for (const kind of ["create", "open"] as const) {
+for (const kind of ["create", "send"] as const) {
   test(`${kind} committed but failed refresh keeps the current view and requires reload`, async ({
     page,
     world,
@@ -80,16 +91,17 @@ for (const kind of ["create", "open"] as const) {
     await expect(page.getByRole("link", { name: "#general" })).toBeVisible();
     const before = await world.snapshot();
     let writes = 0;
-    await page.route(`**/api/conversations.${kind}`, async (route) => {
-      if (kind === "open" && route.request().postDataJSON().prevent_creation)
-        return route.continue();
-      writes++;
-      const response = await route.fetch();
-      await page.route("**/api/conversations.list?**", (request) =>
-        request.abort(),
-      );
-      await route.fulfill({ response });
-    });
+    await page.route(
+      kind === "create" ? "**/api/conversations.create" : "**/ui/compose-send",
+      async (route) => {
+        writes++;
+        const response = await route.fetch();
+        await page.route("**/api/conversations.list?**", (request) =>
+          request.abort(),
+        );
+        await route.fulfill({ response });
+      },
+    );
     if (kind === "create") {
       await page.getByRole("button", { name: "Add channels" }).click();
       await page.getByRole("button", { name: "Create channel" }).click();
@@ -115,6 +127,24 @@ for (const kind of ["create", "open"] as const) {
     expect((await world.snapshot()).channel).not.toEqual(before.channel);
     expect(writes).toBe(1);
     expect(new URL(page.url()).searchParams.get("channel")).toBe("C0000GEN");
+    if (kind === "send") {
+      await expect(
+        page.getByRole("button", { name: "Reload", exact: true }),
+      ).toBeVisible();
+      await expect(
+        page.getByRole("heading", { name: "New message" }),
+      ).toBeVisible();
+      await expect(page.getByLabel("Message Ben Okafor")).toBeDisabled();
+      await expect(
+        page.getByRole("button", { name: "Send message", exact: true }),
+      ).toBeDisabled();
+      expect(writes).toBe(1);
+      expect(
+        (await world.snapshot()).message.filter(
+          (m) => m.text === "refresh failure",
+        ),
+      ).toHaveLength(1);
+    }
   });
 }
 

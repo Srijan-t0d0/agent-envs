@@ -9,7 +9,7 @@ test("confirmed reply remains visible when refresh fails", async ({
   const panel = await open(page, "Lunch order closes at noon.");
   await expect(panel.getByText("Lunch order closes at noon.")).toBeVisible();
   let writes = 0;
-  await page.route("**/api/chat.postMessage", async (route) => {
+  await page.route("**/ui/draft-send", async (route) => {
     writes++;
     await route.continue();
   });
@@ -20,7 +20,7 @@ test("confirmed reply remains visible when refresh fails", async ({
     .getByLabel("Reply to thread")
     .fill("Confirmed despite failed refresh");
   const response = page.waitForResponse((res) =>
-    res.url().includes("chat.postMessage"),
+    res.url().includes("/ui/draft-send"),
   );
   await page.getByRole("button", { name: "Send reply" }).click();
   const body = (await (await response).json()) as { ts: string };
@@ -57,7 +57,7 @@ test("late successful reply remains scoped after switching channel and thread", 
     finished = resolve;
   });
   let writes = 0;
-  await page.route("**/api/chat.postMessage", async (route) => {
+  await page.route("**/ui/draft-send", async (route) => {
     writes++;
     const response = await route.fetch();
     arrived();
@@ -166,16 +166,21 @@ test("rejection keeps the reply draft and does not write", async ({
   const before = await world.snapshot();
   await page.goto("/");
   await open(page, "Lunch order closes at noon.");
-  await page.route("**/api/chat.postMessage", (route) =>
+  await page.route("**/ui/draft-send", (route) =>
     route.fulfill({ json: { ok: false, error: "is_archived" } }),
   );
   await page.getByLabel("Reply to thread").fill("Rejected reply");
+  await expect
+    .poll(async () => (await world.draftRows())[0]?.text)
+    .toBe("Rejected reply");
+  const withDraft = await world.snapshot();
   await page.getByRole("button", { name: "Send reply" }).click();
   await expect(page.getByRole("alert")).toContainText("is_archived");
   await expect(page.getByLabel("Reply to thread")).toHaveValue(
     "Rejected reply",
   );
-  expect(await world.snapshot()).toEqual(before);
+  expect(await world.snapshot()).toEqual(withDraft);
+  expect(withDraft.message).toEqual(before.message);
 });
 
 test("late thread read cannot replace a different thread", async ({ page }) => {
@@ -354,7 +359,7 @@ test("one in-flight reply, lost response preserves draft without retry", async (
     arrived = resolve;
   });
   let calls = 0;
-  await page.route("**/api/chat.postMessage", async (route) => {
+  await page.route("**/ui/draft-send", async (route) => {
     calls++;
     await route.fetch();
     arrived();

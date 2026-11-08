@@ -431,6 +431,10 @@
   white-space: nowrap;
   border: 0;
 }
+/* Keep scrollbar appearance from moving controls during a pointer gesture. */
+html {
+  scrollbar-gutter: stable;
+}
 body {
   margin: 0;
 }
@@ -659,6 +663,27 @@ button {
   padding: 0 4px 14px;
   margin-bottom: 12px;
   border-bottom: 1px solid #4c354f;
+}
+.sidebar-shortcuts button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 28px;
+  padding: 4px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+.sidebar-shortcuts button:hover {
+  background: #ffffff0c;
+}
+.sidebar-shortcuts button[aria-current="page"] {
+  background: var(--selected);
+  color: #fff;
 }
 .sidebar-shortcuts .unavailable {
   width: 100%;
@@ -1210,7 +1235,8 @@ button {
   padding: 0 20px;
 }
 .composer {
-  height: 118px;
+  height: auto;
+  min-height: 118px;
   border: 1px solid #77797d;
   border-radius: 8px;
   background: #222529;
@@ -1219,52 +1245,6 @@ button {
 }
 .composer:focus-within {
   border-color: #a7a9ab;
-}
-.composer textarea {
-  border: 0;
-  background: transparent;
-  color: #d1d2d3;
-  padding: 8px 12px;
-  width: 100%;
-  height: 38px;
-  min-height: 38px;
-  line-height: 22px;
-  resize: none;
-  outline: none;
-  border-radius: 0;
-}
-.composer textarea:focus-visible {
-  outline: none;
-}
-.composer textarea::placeholder {
-  color: #b9babd;
-  opacity: 1;
-}
-.formatting-tools {
-  height: 38px;
-  flex: 0 0 38px;
-  display: flex;
-  align-items: center;
-  gap: 0;
-  padding: 0 4px;
-  overflow: hidden;
-}
-.formatting-tools .unavailable {
-  width: 32px;
-  height: 28px;
-  font-size: 18px;
-}
-.format-0 {
-  font-weight: 900;
-}
-.format-1 {
-  font-style: italic;
-}
-.format-2 {
-  text-decoration: underline;
-}
-.format-3 {
-  text-decoration: line-through;
 }
 .composer-actions {
   display: flex;
@@ -1281,15 +1261,6 @@ button {
 .composer-actions > .unavailable:first-child {
   border-radius: 50%;
   background: #3d4044;
-}
-.plain-text-badge {
-  padding: 4px;
-  color: #b9babd;
-  text-decoration: underline;
-  font-size: 15px;
-}
-.composer-action-space {
-  flex: 1;
 }
 .send-button {
   height: 28px;
@@ -1466,7 +1437,6 @@ button {
     font-size: 16px;
   }
   .sidebar-header .unavailable,
-  .sidebar-shortcuts,
   .sidebar-section-label,
   .starred-empty,
   .find-conversation,
@@ -1474,6 +1444,20 @@ button {
   .sidebar-exclusion,
   .scope-note {
     display: none;
+  }
+  .sidebar-shortcuts {
+    padding: 0 2px 6px;
+    margin-bottom: 6px;
+  }
+  .sidebar-shortcuts button {
+    gap: 3px;
+    padding: 4px 2px;
+    font-size: 12px;
+  }
+  .sidebar-shortcuts .icon {
+    width: 16px;
+    height: 16px;
+    flex-shrink: 0;
   }
   .channel-list a {
     padding-left: 8px;
@@ -1511,12 +1495,10 @@ button {
     line-height: 14px;
     padding-bottom: 4px;
   }
-  .formatting-tools {
-    gap: 0;
-  }
-  .formatting-tools .unavailable {
-    min-width: 24px;
-    width: 24px;
+  .composer,
+  .composer.thread-composer {
+    height: auto;
+    min-height: 118px;
   }
   .message-row {
     padding-left: 48px;
@@ -1589,17 +1571,10 @@ button {
   top: 24px;
   max-width: min(320px, 90vw);
 }
-.message-edit textarea {
-  width: 100%;
-  min-height: 80px;
-  color: inherit;
-  background: var(--surface);
+.message-edit {
   border: 1px solid #777;
-  border-radius: 5px;
-  padding: 8px;
-}
-.message-edit > div {
-  text-align: right;
+  border-radius: 8px;
+  background: #222529;
 }
 
 .thread-message > div:nth-child(2) {
@@ -1610,7 +1585,7 @@ button {
 .thread-message:has(.message-edit) .message-actions {
   display: none;
 }
-.message-edit button,
+.message-edit .message-edit-action,
 .lifecycle-confirm button {
   padding: 5px 12px;
   border: 1px solid #777;
@@ -1619,7 +1594,7 @@ button {
   color: inherit;
   cursor: pointer;
 }
-.message-edit button[type="submit"] {
+.message-edit .message-edit-action[type="submit"] {
   background: #287b59;
   border-color: #287b59;
   color: white;

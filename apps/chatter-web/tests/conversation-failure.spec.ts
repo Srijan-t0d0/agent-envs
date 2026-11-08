@@ -1,6 +1,6 @@
 import { test, expect } from "./world";
 
-test("selected channel lost post locks retry and preserves draft", async ({
+test("selected channel lost atomic send locks retry and preserves draft", async ({
   page,
   world,
 }) => {
@@ -12,7 +12,7 @@ test("selected channel lost post locks retry and preserves draft", async ({
   const editor = page.getByLabel("Message #general");
   await expect(editor).toBeEnabled();
   let posts = 0;
-  await page.route("**/api/chat.postMessage", async (route) => {
+  await page.route("**/ui/compose-send", async (route) => {
     posts++;
     await route.fetch();
     await route.abort();

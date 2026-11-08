@@ -13,7 +13,9 @@ test("channel tabs support keyboard navigation and announce member search", asyn
     await route.continue();
   });
   await page.getByRole("button", { name: "Details for leads" }).click();
-  await expect(page.getByRole("status")).toHaveText("Loading details…");
+  await expect(page.getByRole("dialog").getByRole("status")).toHaveText(
+    "Loading details…",
+  );
   release();
   const about = page.getByRole("tab", { name: "About" });
   const members = page.getByRole("tab", { name: /^Members/ });
@@ -28,7 +30,9 @@ test("channel tabs support keyboard navigation and announce member search", asyn
     (await members.getAttribute("id")) as string,
   );
   await page.getByLabel("Find people").fill("nobody matches this");
-  await expect(page.getByRole("status")).toHaveText("No people found.");
+  await expect(page.getByRole("dialog").getByRole("status")).toHaveText(
+    "No people found.",
+  );
   await members.focus();
   await page.keyboard.press("End");
   await expect(settings).toBeFocused();
@@ -132,6 +136,27 @@ test("group intro lists all other participants and opens their read-only profile
     await to.fill(name);
     await page.getByRole("option", { name, exact: true }).click();
   }
+  const draftId = new URL(page.url()).searchParams.get("compose");
+  await expect
+    .poll(() => world.composeDraftRows())
+    .toEqual([
+      {
+        user_id: "U0000ANA",
+        id: draftId,
+        users: ["U0000BEN", "U0000CHO", "U0000DIA"],
+        channel: "",
+        name: "",
+        expected_name: "",
+        text: "",
+        revision: expect.any(Number),
+        deleted: false,
+      },
+    ]);
+  const afterSelection = await world.snapshot();
+  expect(afterSelection).toEqual({
+    ...before,
+    composedraft: afterSelection.composedraft,
+  });
   const intro = page.locator(".group-intro");
   await expect(intro).toContainText(
     "@Ben Okafor, @Cho Min-jun and @Dia Kapoor.",
@@ -146,7 +171,7 @@ test("group intro lists all other participants and opens their read-only profile
   await expect(
     intro.getByRole("button", { name: "@Dia Kapoor" }),
   ).toBeFocused();
-  expect(await world.snapshot()).toEqual(before);
+  expect(await world.snapshot()).toEqual(afterSelection);
 });
 
 test("group details do not expose channel settings", async ({ page }) => {

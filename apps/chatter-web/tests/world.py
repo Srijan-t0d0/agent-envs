@@ -12,9 +12,19 @@ from sqlalchemy import create_engine, inspect, select, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.pool import NullPool
 from sqlmodel import Session, SQLModel, col
+from sqlmodel import select as model_select
 
 from chatter.dev import configured_port
-from chatter.models import Channel, Emoji, Member, Message, Reaction, User
+from chatter.models import (
+    Channel,
+    ComposeDraft,
+    Draft,
+    Emoji,
+    Member,
+    Message,
+    Reaction,
+    User,
+)
 from chatter.world import drop_world, fresh_world
 
 SECRET = "Secret project pineapple must not leak"
@@ -175,7 +185,27 @@ def main() -> None:
         serve()
         return
     url = os.environ["CHATTER_WORLD_URL"]
-    if command == "profile-fixture":
+    if command == "compose-draft-rows":
+        engine = create_engine(url, poolclass=NullPool)
+        try:
+            with Session(engine) as session:
+                rows = session.exec(
+                    model_select(ComposeDraft).order_by(ComposeDraft.id)
+                ).all()
+                print(json.dumps([row.model_dump() for row in rows]))
+        finally:
+            engine.dispose()
+    elif command == "draft-rows":
+        engine = create_engine(url, poolclass=NullPool)
+        try:
+            with Session(engine) as session:
+                rows = session.exec(
+                    model_select(Draft).order_by(Draft.channel_id, Draft.thread_ts)
+                ).all()
+                print(json.dumps([row.model_dump() for row in rows]))
+        finally:
+            engine.dispose()
+    elif command == "profile-fixture":
         engine = create_engine(url, poolclass=NullPool)
         try:
             with Session(engine) as session:
