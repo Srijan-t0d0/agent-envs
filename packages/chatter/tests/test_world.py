@@ -2,6 +2,7 @@
 
 import multiprocessing
 from concurrent.futures import ProcessPoolExecutor
+from unittest.mock import MagicMock
 
 import pytest
 from sqlalchemy import BigInteger, Index, inspect, text
@@ -28,6 +29,56 @@ from chatter.world import (
 def micros(ts: str) -> int:
     seconds, fraction = ts.split(".")
     return int(seconds) * 1_000_000 + int(fraction)
+
+
+@pytest.mark.parametrize(
+    "database",
+    ["", "postgres", "chatter_world_" + "a" * 31, "chatter_world_" + "A" * 32],
+)
+def test_fresh_world_rejects_invalid_database_before_provisioning(
+    database: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    provision = MagicMock()
+    monkeypatch.setattr(world, "create_engine", provision)
+    with pytest.raises(ValueError, match="world database name"):
+        fresh_world(database=database)
+    provision.assert_not_called()
+
+
+def test_explicit_world_lifecycle_preserves_templates(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    engine = MagicMock()
+    connection = engine.connect.return_value.__enter__.return_value
+    connection.dialect.identifier_preparer.quote_identifier.side_effect = lambda name: (
+        f'"{name}"'
+    )
+    connection.execute.return_value.scalar_one_or_none.return_value = True
+    monkeypatch.setattr(world, "create_engine", lambda *args, **kwargs: engine)
+    database = "chatter_world_" + "a" * 32
+    template = f"chatter_template_{world._template_fingerprint()}"
+
+    url = fresh_world(database=database, prune_templates=False)
+    assert make_url(url).database == database
+    connection.exec_driver_sql.assert_called_once_with(
+        f'CREATE DATABASE "{database}" TEMPLATE "{template}"'
+    )
+    assert not any(
+        "starts_with" in str(call.args[0]) for call in connection.execute.call_args_list
+    )
+
+    connection.exec_driver_sql.reset_mock()
+    connection.exec_driver_sql.side_effect = RuntimeError("database already exists")
+    with pytest.raises(RuntimeError, match="already exists"):
+        fresh_world(database=database, prune_templates=False)
+    connection.exec_driver_sql.assert_called_once_with(
+        f'CREATE DATABASE "{database}" TEMPLATE "{template}"'
+    )
+
+    drop_world(url)
+    assert str(connection.execute.call_args.args[0]) == (
+        f'DROP DATABASE IF EXISTS "{database}" WITH (FORCE)'
+    )
 
 
 def test_seeded_rows_and_types(world_url: str) -> None:

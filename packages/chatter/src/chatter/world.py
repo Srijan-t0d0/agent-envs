@@ -159,10 +159,17 @@ def _template_fingerprint() -> str:
     return hashlib.sha256(payload.encode()).hexdigest()[:32]
 
 
-def fresh_world() -> str:
-    """Clone a committed, content-addressed seed template; return a psycopg URL."""
+def fresh_world(*, database: str | None = None, prune_templates: bool = True) -> str:
+    """Clone a seed template into a new database and return its psycopg URL.
+
+    An explicit database must be a valid world name and must not already exist.
+    Set prune_templates to False to preserve obsolete shared templates.
+    """
+    if database is not None and _WORLD_NAME.fullmatch(database) is None:
+        raise ValueError("Not a valid Chatter world database name")
+    if database is None:
+        database = f"chatter_world_{uuid4().hex}"
     template = f"chatter_template_{_template_fingerprint()}"
-    database = f"chatter_world_{uuid4().hex}"
     admin_url = _admin_url()
     engine = create_engine(admin_url, isolation_level="AUTOCOMMIT", poolclass=NullPool)
     try:
@@ -193,24 +200,25 @@ def fresh_world() -> str:
                             f"DROP DATABASE {quote(template)} WITH (FORCE)"
                         )
                         raise
-                obsolete = (
-                    connection.execute(
-                        text(
-                            "SELECT datname FROM pg_database "
-                            "WHERE starts_with(datname, 'chatter_template_') AND datname != :name"
-                        ),
-                        {"name": template},
+                if prune_templates:
+                    obsolete = (
+                        connection.execute(
+                            text(
+                                "SELECT datname FROM pg_database "
+                                "WHERE starts_with(datname, 'chatter_template_') AND datname != :name"
+                            ),
+                            {"name": template},
+                        )
+                        .scalars()
+                        .all()
                     )
-                    .scalars()
-                    .all()
-                )
-                for name in obsolete:
-                    connection.exec_driver_sql(
-                        f"ALTER DATABASE {quote(name)} IS_TEMPLATE false"
-                    )
-                    connection.exec_driver_sql(
-                        f"DROP DATABASE {quote(name)} WITH (FORCE)"
-                    )
+                    for name in obsolete:
+                        connection.exec_driver_sql(
+                            f"ALTER DATABASE {quote(name)} IS_TEMPLATE false"
+                        )
+                        connection.exec_driver_sql(
+                            f"DROP DATABASE {quote(name)} WITH (FORCE)"
+                        )
             finally:
                 connection.execute(
                     text("SELECT pg_advisory_unlock(:key)"), {"key": _LOCK_ID}
