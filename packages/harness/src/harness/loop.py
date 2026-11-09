@@ -14,12 +14,14 @@ from harness.tools import run_tool_calls
 Message = dict[str, Any]
 
 
+# The shared interface lets real and scripted models drive any runner without coupling to transport.
 class Provider(Protocol):
     async def complete(
         self, messages: list[Message], tools: list[Message]
     ) -> Message: ...
 
 
+# Offline tests supply fixed replies and capture copied inputs without making model API calls.
 class ScriptedProvider:
     def __init__(self, replies: list[Message]) -> None:
         self.replies = replies
@@ -31,6 +33,7 @@ class ScriptedProvider:
         return deepcopy(reply)
 
 
+# The original MCP runner returns its stop reason and full conversation in this result.
 @dataclass
 class Episode:
     stop: Literal["answer", "max_turns"]
@@ -39,6 +42,7 @@ class Episode:
     messages: list[Message]
 
 
+# Translate MCP discovery into the function-tool schema expected by the model provider.
 def tool_specs(tools: list[mcp.types.Tool]) -> list[Message]:
     return [
         {
@@ -64,6 +68,7 @@ async def run_episode(
 ) -> Episode:
     if max_turns < 1:
         raise ValueError(f"max_turns must be at least 1, got {max_turns}")
+    # This is the existing MCP mode, separate from either browser mode's restricted tools.
     specs = tool_specs((await client.list_tools()).tools)
     messages: list[Message] = [{"role": "user", "content": task}]
     for turn in range(1, max_turns + 1):
@@ -73,6 +78,7 @@ async def run_episode(
         results = [""] * len(calls)
         valid_calls: list[tuple[str, dict[str, Any]]] = []
         valid_indices: list[int] = []
+        # Keep a slot for every call so malformed arguments still get matching tool results.
         for index, call in enumerate(calls):
             try:
                 arguments = json.loads(call["function"]["arguments"])
@@ -83,6 +89,7 @@ async def run_episode(
                 continue
             valid_calls.append((call["function"]["name"], arguments))
             valid_indices.append(index)
+        # Dispatch valid MCP calls concurrently, then restore their original reply order.
         for index, result in zip(
             valid_indices,
             await run_tool_calls(client, valid_calls, timeout),
@@ -93,6 +100,7 @@ async def run_episode(
             {"role": "tool", "tool_call_id": call["id"], "content": result}
             for call, result in zip(calls, results, strict=True)
         )
+        # Append each completed turn before checking whether the model has finished answering.
         with log_path.open("a", encoding="utf-8") as log:
             log.write(
                 json.dumps({"turn": turn, "reply": reply, "results": results}) + "\n"

@@ -1,10 +1,16 @@
+# Package identity and the core dependencies shared by the runners and CLI clients.
 [project]
 name = "harness"
 version = "0.1.0"
 description = "An agent loop that drives a model through MCP tools and logs every turn."
 requires-python = ">=3.12"
-dependencies = ["mcp==2.3.0", "httpx==0.28.1"]
+dependencies = ["mcp==2.3.0", "httpx==0.28.1", "pydantic==2.14.2"]
 
+# Host Playwright is needed for visual mode; browser-code installs it inside its image.
+[project.optional-dependencies]
+browser = ["playwright==1.58.0"]
+
+# Hatchling packages this project; uv.lock records resolved versions for the workspace.
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"

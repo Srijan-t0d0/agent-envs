@@ -11,6 +11,7 @@ from harness.loop import Message, ScriptedProvider, run_episode, tool_specs
 from harness.tools import run_tool_calls
 
 
+# Build synthetic assistant tool calls with stable IDs for matching result assertions.
 def tool_reply(*arguments: str, name: str = "echo") -> Message:
     return {
         "role": "assistant",
@@ -26,6 +27,7 @@ def tool_reply(*arguments: str, name: str = "echo") -> Message:
     }
 
 
+# Both tools must start before either returns, proving MCP concurrency and ordered results.
 def test_parallel_calls_then_answer(tmp_path: Path) -> None:
     server = MCPServer("parallel world")
     started: list[str] = []
@@ -44,6 +46,7 @@ def test_parallel_calls_then_answer(tmp_path: Path) -> None:
     reply = tool_reply('{"value": "first"}', '{"value": "second"}')
     answer = {"role": "assistant", "content": "done"}
 
+    # Inspect discovered schemas and the first durable log before supplying the next reply.
     class CheckingProvider(ScriptedProvider):
         @override
         async def complete(
@@ -90,6 +93,7 @@ def test_parallel_calls_then_answer(tmp_path: Path) -> None:
             {"role": "tool", "tool_call_id": "call_1", "content": "second"},
         ]
         assert episode.messages == [*provider.seen[1], answer]
+        # Recorded provider inputs are copies, not aliases that later mutations can rewrite.
         episode.messages[1]["tool_calls"][0]["function"]["name"] = "changed"
         assert provider.seen[1][1]["tool_calls"][0]["function"]["name"] == "echo"
 
@@ -102,6 +106,7 @@ def test_parallel_calls_then_answer(tmp_path: Path) -> None:
     ]
 
 
+# Invalid argument JSON gets an error in its original slot without blocking a valid sibling call.
 @pytest.mark.parametrize("bad", ["{", "[]", '"text"', "null", "1"])
 def test_bad_arguments_do_not_block_valid_calls(tmp_path: Path, bad: str) -> None:
     server = MCPServer("argument world")
@@ -138,6 +143,7 @@ def test_bad_arguments_do_not_block_valid_calls(tmp_path: Path, bad: str) -> Non
     assert called == ["ok"]
 
 
+# Repeated tool requests stop at the configured budget and append rather than overwrite logs.
 def test_max_turns(tmp_path: Path) -> None:
     server = MCPServer("bounded world")
 
@@ -164,6 +170,7 @@ def test_max_turns(tmp_path: Path) -> None:
     assert [line["turn"] for line in logs[1:]] == [1, 2, 3]
 
 
+# Exceptions, timeouts and unknown tools become results that let the model recover.
 @pytest.mark.parametrize("name", ["fail", "slow", "missing"])
 def test_tool_failures_are_results(tmp_path: Path, name: str) -> None:
     server = MCPServer("error world")
@@ -192,6 +199,7 @@ def test_tool_failures_are_results(tmp_path: Path, name: str) -> None:
     asyncio.run(main())
 
 
+# A disconnected MCP session must yield an error result instead of crashing dispatch.
 def test_disconnected_client_returns_error() -> None:
     async def main() -> None:
         client = Client(MCPServer("disconnected world"))
@@ -202,6 +210,7 @@ def test_disconnected_client_returns_error() -> None:
     asyncio.run(main())
 
 
+# Missing optional descriptions still produce a valid function-tool schema.
 def test_tool_specs_without_description() -> None:
     import mcp.types
 

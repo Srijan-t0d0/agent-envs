@@ -15,6 +15,7 @@ from harness.openrouter import OpenRouterProvider, ProviderError
 
 
 async def main() -> int:
+    # This remains the MCP entry point; browser modes have their own explicit CLI modules.
     parser = argparse.ArgumentParser(prog="python -m harness")
     parser.add_argument("task", type=Path, help="a file holding the task instruction")
     parser.add_argument("--mcp-url", default="http://localhost:18019/mcp")
@@ -28,6 +29,7 @@ async def main() -> int:
     )
     args = parser.parse_args()
 
+    # Prepare host-side logging and credentials before opening either network client.
     args.log.parent.mkdir(parents=True, exist_ok=True)
     key = os.environ.get("OPENROUTER_API_KEY", "")
     if not key:
@@ -35,6 +37,7 @@ async def main() -> int:
             "OPENROUTER_API_KEY is not set (try: uv run --env-file .env ...)"
         )
     headers = {"Authorization": f"Bearer {key}"}
+    # Both client connections are scoped to the episode and close on failure as well as success.
     async with (
         httpx.AsyncClient(
             base_url="https://openrouter.ai/api/v1", headers=headers, timeout=120
@@ -42,6 +45,7 @@ async def main() -> int:
         Client(args.mcp_url) as client,
     ):
         routing: dict[str, object] | None = None
+        # Explicit host pinning disables fallbacks; sorting only influences provider selection.
         if args.only:
             routing = {"only": [args.only], "allow_fallbacks": False}
         elif args.sort:
@@ -49,6 +53,7 @@ async def main() -> int:
         provider = OpenRouterProvider(http, args.model, routing=routing)
         episode = None
         try:  # catch it inside: anything raised out of Client comes out wrapped
+            # Read the task and delegate the bounded MCP conversation to the existing loop.
             episode = await run_episode(
                 provider,
                 client,
@@ -60,6 +65,7 @@ async def main() -> int:
             print(f"model call failed: {error}", file=sys.stderr)
             return 1
         finally:
+            # Preserve the existing MCP summary convention, including when no episode completes.
             usage = [call["usage"] for call in provider.calls]
             summary = json.dumps(
                 {
@@ -83,4 +89,5 @@ async def main() -> int:
     return 0
 
 
+# Turn the async command's return value into the process exit status.
 raise SystemExit(asyncio.run(main()))

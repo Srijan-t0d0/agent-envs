@@ -6,6 +6,7 @@ from typing import Any
 import mcp
 
 
+# Convert one MCP invocation, timeout or failure into a model-readable text result.
 async def run_one(
     client: mcp.Client, name: str, arguments: dict[str, Any], timeout: float
 ) -> str:
@@ -20,6 +21,7 @@ async def run_one(
         return f"error: {name} failed: {error!r}"
 
 
+# MCP mode permits concurrency; gather preserves input order despite different completion times.
 async def run_tool_calls(
     client: mcp.Client, calls: list[tuple[str, dict[str, Any]]], timeout: float
 ) -> list[str]:

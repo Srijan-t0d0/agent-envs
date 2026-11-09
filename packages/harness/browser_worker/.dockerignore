@@ -1,0 +1,5 @@
+# Exclude the build context by default; allow only the image recipe and its scripts.
+*
+!Dockerfile
+!worker.py
+!fixture.py

@@ -10,6 +10,11 @@ results/
 runs/
 jobs/
 .local/chatter-ui/
+.local/chatter-rollout/
+.local/docker-sandboxes/
+# Generated browser demo evidence; keep demo scripts and reports visible.
+/packages/harness/examples/visual-attempt/
+/packages/harness/examples/browser-pair/
 apps/chatter-web/node_modules/
 apps/chatter-web/dist/
 apps/chatter-web/test-results/

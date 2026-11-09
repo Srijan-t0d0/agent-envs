@@ -14,6 +14,7 @@ import harness.loop
 from harness.openrouter import OpenRouterProvider, ProviderError
 
 
+# Exercise successful and interrupted MCP CLI runs, with optional summary-file output.
 @pytest.mark.parametrize("with_summary", [False, True])
 @pytest.mark.parametrize("fail_after", [None, 0, 4])
 def test_cli_totals(
@@ -23,6 +24,7 @@ def test_cli_totals(
     with_summary: bool,
     fail_after: int | None,
 ) -> None:
+    # Mix complete and missing usage fields to check the existing MCP totals convention.
     usages = iter(
         [
             {
@@ -42,6 +44,7 @@ def test_cli_totals(
         ]
     )
 
+    # Fake HTTP responses keep this test offline while exercising the real provider adapter.
     def respond(request: httpx.Request) -> httpx.Response:
         return httpx.Response(
             200,
@@ -52,6 +55,7 @@ def test_cli_totals(
             },
         )
 
+    # Simulate a bounded number of model calls, then either return or raise a provider failure.
     async def run_episode(
         provider: OpenRouterProvider,
         client: object,
@@ -67,6 +71,7 @@ def test_cli_totals(
             raise ProviderError("bad key or exhausted retries")
         return SimpleNamespace(stop="answer", turns=4, answer="done")
 
+    # Isolate paths, credentials and clients so the CLI cannot contact a real model or MCP server.
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
     monkeypatch.setattr(
@@ -84,6 +89,7 @@ def test_cli_totals(
         argv += ["--summary", str(summary)]
     monkeypatch.setattr(sys, "argv", argv)
 
+    # Run the actual module entry point and inspect its process-style exit status and output.
     with pytest.raises(SystemExit) as exit_info:
         runpy.run_module("harness", run_name="__main__")
     assert exit_info.value.code == (0 if fail_after is None else 1)
@@ -105,6 +111,7 @@ def test_cli_totals(
     else:
         assert len(lines) == 1
         assert "model call failed: bad key or exhausted retries" in captured.err
+    # The optional file must contain the same totals printed to stdout.
     if with_summary:
         assert summary.read_text() == totals + "\n"
     else:
