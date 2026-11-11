@@ -8,6 +8,7 @@ from collections.abc import Coroutine, Iterator
 from pathlib import Path
 from typing import Any, TypedDict, TypeVar
 
+import httpx
 import pytest
 
 from chatter_rollout.attempt import run_attempt, spawn
@@ -134,6 +135,117 @@ def test_attempt_cli_rejects_missing_evidence(
         ],
     )
     assert asyncio.run(cli.main()) == expected
+
+
+@pytest.mark.parametrize("failure", ["stop", "snapshot", "save", None])
+def test_final_state_gates_postgres_cleanup(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failure: str | None
+) -> None:
+    from chatter_rollout import attempt
+
+    (tmp_path / "index.html").write_text("frontend")
+    actions: list[str] = []
+    snapshots = 0
+    original_save = attempt.save
+
+    def save(path: Path, value: Any) -> None:
+        if path.name == "final-state.json" and failure == "save":
+            raise OSError("disk failure")
+        original_save(path, value)
+
+    class Process:
+        def __init__(self, role: str, output: bytes) -> None:
+            self.role = role
+            self.pid = 123
+            self.returncode = None
+            self.stdout = asyncio.StreamReader()
+            self.stdout.feed_data(output)
+            self.stdout.feed_eof()
+
+        async def wait(self) -> int:
+            return 1 if self.role == "execution" else 0
+
+    class Owned:
+        def __init__(self, role: str, output: bytes) -> None:
+            self.process = Process(role, output)
+            self.stopped = False
+            self.role = role
+
+        async def stop(self) -> bool:
+            actions.append("stop:" + self.role)
+            if self.role == "execution" and failure == "stop":
+                raise RuntimeError("uncertain stop")
+            self.stopped = True
+            return False
+
+    async def spawn(*args: str, **kwargs: Any) -> Owned:
+        nonlocal snapshots
+        role = args[2].split(".")[-1]
+        output = b"{}"
+        if role == "db":
+            action = args[3]
+            actions.append(action)
+            if action == "snapshot":
+                snapshots += 1
+                if snapshots == 2 and failure == "snapshot":
+                    output = b"invalid"
+        return Owned(role, output)
+
+    async def command(*args: str, **kwargs: Any) -> bytes:
+        return b"pg-id" if args[:2] == ("docker", "create") else b"start"
+
+    async def docker(*args: str, **kwargs: Any) -> bytes:
+        actions.append("docker:" + args[0])
+        if args[0] == "inspect":
+            return json.dumps(
+                [
+                    {
+                        "NetworkSettings": {
+                            "Ports": {"5432/tcp": [{"HostPort": "5432"}]},
+                            "Networks": {"bridge": {"IPAddress": "127.0.0.1"}},
+                        }
+                    }
+                ]
+            ).encode()
+        return b""
+
+    class Client:
+        async def __aenter__(self) -> Any:
+            return self
+
+        async def __aexit__(self, *args: object) -> None:
+            pass
+
+        async def get(self, url: str) -> Any:
+            class Response:
+                status_code = 200
+
+                def json(self) -> dict[str, Any]:
+                    return {"current_user_id": "U0000ANA"}
+
+            return Response()
+
+    monkeypatch.setattr(attempt, "save", save)
+    monkeypatch.setattr(attempt, "spawn", spawn)
+    monkeypatch.setattr(attempt, "command", command)
+    monkeypatch.setattr(attempt, "docker_command", docker)
+    monkeypatch.setattr(httpx, "AsyncClient", lambda **kwargs: Client())
+    monkeypatch.setattr(attempt, "grade", lambda *args: True)
+    result = run(
+        run_attempt(tmp_path / "attempts", postgres_image=IMAGE, frontend=tmp_path)
+    )
+    if failure:
+        assert result["cleanup"]["status"] == "failed"
+        assert result["cleanup"]["residual"] == ["pg-id"]
+        assert result["cleanup"]["retention_reason"]
+        assert result["writes_stopped"] is (failure != "stop")
+        assert "drop" not in actions
+        assert "docker:container" not in actions
+    else:
+        assert (Path(result["artifacts"]) / "final-state.json").is_file()
+        assert "drop" in actions
+        assert result["cleanup"]["status"] == "complete"
+    assert "stop:app" in actions
 
 
 def docker(*args: str, check: bool = True) -> subprocess.CompletedProcess[str]:

@@ -205,50 +205,51 @@ async def run_visual(
     ):
         raise ValueError("timeouts must be finite and positive")
     artifacts.mkdir(parents=True, exist_ok=False)
+    # Create a new trajectory log.
     log = (artifacts / "trajectory.jsonl").open("x", encoding="utf-8")
-    start = time.monotonic()
-    deadline = start + timeout
+    start = time.monotonic()  # Record the run start time.
+    deadline = start + timeout  # Set the overall time limit.
     summary: Message = {
-        "agent_mode": "visual",
-        "stop_reason": None,
-        "grade": None,
-        "decisions": 0,
-        "model": getattr(provider, "model", None),
-        "provider_class": type(provider).__name__,
-        "routing": getattr(provider, "routing", None),
-        "usage": None,
-        "cost_usd": None,
-        "cleanup_errors": [],
-        "browser": None,
-        "playwright": version("playwright"),
-        "viewport": {"width": WIDTH, "height": HEIGHT},
-        "device_scale_factor": 1,
-        "locale": "en-US",
-        "timezone": "UTC",
-        "color_scheme": "light",
-        "reduced_motion": "reduce",
-        "browser_platform": sys.platform,
-        "limits": {
-            "decisions": action_limit,
-            "seconds": timeout,
-            "provider_seconds": provider_timeout,
-            "operation_seconds": operation_timeout,
+        "agent_mode": "visual",  # Identify the agent interaction mode.
+        "stop_reason": None,  # Filled when the run stops.
+        "grade": None,  # Filled after evaluating the run.
+        "decisions": 0,  # Count decisions during the run.
+        "model": getattr(provider, "model", None),  # Model name, if available.
+        "provider_class": type(provider).__name__,  # Record the provider class name.
+        "routing": getattr(provider, "routing", None),  # Routing details, if available.
+        "usage": None,  # Filled with reported resource usage.
+        "cost_usd": None,  # Filled with cost in dollars.
+        "cleanup_errors": [],  # Collect errors encountered during cleanup.
+        "browser": None,  # Filled with browser details later.
+        "playwright": version("playwright"),  # Record the installed Playwright version.
+        "viewport": {"width": WIDTH, "height": HEIGHT},  # Browser viewport dimensions.
+        "device_scale_factor": 1,  # One device pixel per CSS pixel.
+        "locale": "en-US",  # Use US English browser settings.
+        "timezone": "UTC",  # Use UTC for browser time.
+        "color_scheme": "light",  # Request the light color scheme.
+        "reduced_motion": "reduce",  # Request reduced animation and motion.
+        "browser_platform": sys.platform,  # Record the host operating system.
+        "limits": {  # Record configured run limits.
+            "decisions": action_limit,  # Maximum number of agent decisions.
+            "seconds": timeout,  # Maximum overall run duration.
+            "provider_seconds": provider_timeout,  # Maximum duration per provider call.
+            "operation_seconds": operation_timeout,  # Maximum duration per browser operation.
         },
-        "initial_observation_id": None,
-        "final_observation_id": None,
+        "initial_observation_id": None,  # First saved observation identifier.
+        "final_observation_id": None,  # Final saved observation identifier.
     }
-    page: Page | None = None
-    browser: Browser | None = None
-    context: BrowserContext | None = None
-    manager = async_playwright()
-    observation: str | None = None
-    count = 0
-    decision_start = start
-    escaped = False
-    active: Message | None = None
-    phase = "browser"
-    cancelled = False
-    calls_start = len(getattr(provider, "calls", []))
+    page: Page | None = None  # Browser page, assigned after creation.
+    browser: Browser | None = None  # Browser instance, assigned after launch.
+    context: BrowserContext | None = None  # Isolated browser session and settings.
+    manager = async_playwright()  # Prepare the asynchronous Playwright manager.
+    observation: str | None = None  # Hold the current observation identifier.
+    count = 0  # Count saved observations, not decisions.
+    decision_start = start  # Initialize the decision timing baseline.
+    escaped = False  # Track navigation beyond the approved origin.
+    active: Message | None = None  # Hold the current decision record.
+    phase = "browser"  # Track execution phase for error reporting.
+    cancelled = False  # Track whether execution was cancelled.
+    calls_start = len(getattr(provider, "calls", []))  # Exclude calls from earlier attempts.
 
     # Restrict provider telemetry to calls made during this attempt.
     def supplied_calls() -> list[Message]:
@@ -485,39 +486,43 @@ async def run_visual(
     finally:
         # Preserve terminal evidence first, then close resources with bounded waits.
         async def finalize() -> None:
-            if page is not None:
-                try:
-                    async with asyncio.timeout(5):
-                        summary["final_observation_id"] = await capture(final=True)
-                except Exception as error:  # noqa: BLE001
-                    summary["final_evidence_error"] = type(error).__name__
-            if escaped and summary["stop_reason"] in {"done", "decision_limit"}:
-                summary["stop_reason"] = "origin_violation"
-            if active is not None:
-                active["terminal_error"] = summary.get("error", summary["stop_reason"])
-                active["next_observation_id"] = summary["final_observation_id"]
-                active["duration_seconds"] = time.monotonic() - decision_start
-                record(active)
-            # Preserve evidence before closing owned resources, then append the final totals.
-            record({"event": "terminal_pending_cleanup", "summary": summary})
-            (artifacts / "summary.json").write_text(
-                json.dumps(sanitize(summary), indent=2, allow_nan=False) + "\n"
-            )
-            closers: list[tuple[str, Callable[[], Awaitable[None]]]] = []
-            if context is not None:
-                closers.append(("context", context.close))
-            if browser is not None:
-                closers.append(("browser", browser.close))
-            # The manager also owns a driver when startup was interrupted.
-            closers.append(("playwright", manager.__aexit__))
-            for name, close in closers:
-                try:
-                    async with asyncio.timeout(2):
-                        await close()
-                except Exception as error:  # noqa: BLE001
-                    summary["cleanup_errors"].append(
-                        {"resource": name, "type": type(error).__name__}
+            try:
+                if page is not None:
+                    try:
+                        async with asyncio.timeout(5):
+                            summary["final_observation_id"] = await capture(final=True)
+                    except Exception as error:  # noqa: BLE001
+                        summary["final_evidence_error"] = type(error).__name__
+                if escaped and summary["stop_reason"] in {"done", "decision_limit"}:
+                    summary["stop_reason"] = "origin_violation"
+                if active is not None:
+                    active["terminal_error"] = summary.get(
+                        "error", summary["stop_reason"]
                     )
+                    active["next_observation_id"] = summary["final_observation_id"]
+                    active["duration_seconds"] = time.monotonic() - decision_start
+                    record(active)
+                # Preserve evidence before closing owned resources, then append the final totals.
+                record({"event": "terminal_pending_cleanup", "summary": summary})
+                (artifacts / "summary.json").write_text(
+                    json.dumps(sanitize(summary), indent=2, allow_nan=False) + "\n"
+                )
+            finally:
+                closers: list[tuple[str, Callable[[], Awaitable[None]]]] = []
+                if context is not None:
+                    closers.append(("context", context.close))
+                if browser is not None:
+                    closers.append(("browser", browser.close))
+                # The manager also owns a driver when startup was interrupted.
+                closers.append(("playwright", manager.__aexit__))
+                for name, close in closers:
+                    try:
+                        async with asyncio.timeout(2):
+                            await close()
+                    except Exception as error:  # noqa: BLE001
+                        summary["cleanup_errors"].append(
+                            {"resource": name, "type": type(error).__name__}
+                        )
             telemetry = supplied_calls()
             summary["provider_calls"] = telemetry
             usage = [call.get("usage") for call in telemetry]

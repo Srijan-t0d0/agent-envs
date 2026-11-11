@@ -10,10 +10,12 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from sqlalchemy.engine import URL
 
+from chatter_rollout.attempt import save
 from chatter_rollout.queue import Queue
 from chatter_rollout.recovery import recover_attempt
-from chatter_rollout.scenario import grade
+from chatter_rollout.scenario import grade, snapshot
 from chatter_rollout.supervisor import SupervisorLock, run_queue
 
 IMAGE = "sha256:" + "a" * 64
@@ -149,6 +151,97 @@ def test_slots_bound_concurrent_attempts(
     asyncio.run(check())
 
 
+@pytest.mark.parametrize("slots", [1, 2])
+def test_uncertain_cancellation_stops_drain(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, slots: int
+) -> None:
+    queue = Queue(tmp_path)
+    queue.submit(config() | {"repeats": 3})
+    claim = Queue.claim
+    blocked_claims = 0
+
+    def bounded_claim(self: Queue, owner: str) -> dict[str, Any] | None:
+        nonlocal blocked_claims
+        row = claim(self, owner)
+        if row is None:
+            blocked_claims += 1
+            assert blocked_claims < 10, "supervisor is spinning on blocked claims"
+        return row
+
+    monkeypatch.setattr(Queue, "claim", bounded_claim)
+
+    async def check() -> None:
+        entered = asyncio.Queue[str]()
+
+        async def attempt(*args: Any, **kwargs: Any) -> dict[str, Any]:
+            await entered.put(kwargs["attempt_id"])
+            try:
+                await asyncio.Event().wait()
+                raise AssertionError("attempt must be cancelled")
+            except asyncio.CancelledError:
+                return {
+                    "primary": {"outcome": "cancelled"},
+                    "grade": None,
+                    "writes_stopped": False,
+                    "cleanup": {"status": "complete"},
+                }
+
+        monkeypatch.setattr("chatter_rollout.supervisor.run_attempt", attempt)
+        task = asyncio.create_task(run_queue(tmp_path, slots=slots))
+        try:
+            started = [await asyncio.wait_for(entered.get(), 5) for _ in range(slots)]
+            assert queue.request_cancel(started[0])
+            rows = await asyncio.wait_for(task, 5)
+            assert (
+                next(row for row in rows if row["id"] == started[0])["status"]
+                == "needs_attention"
+            )
+            assert sum(row["status"] == "queued" for row in rows) == 3 - slots
+            assert entered.empty(), "blocked claims must not start replacement work"
+            assert queue.running() == []
+        finally:
+            if not task.done():
+                task.cancel()
+                await asyncio.gather(task, return_exceptions=True)
+
+    asyncio.run(check())
+
+
+@pytest.mark.parametrize("cancelled", [False, True])
+def test_completed_attention_blocks_new_work_in_free_slot(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, cancelled: bool
+) -> None:
+    queue = Queue(tmp_path)
+    queue.submit(config())
+    started = []
+    result = {
+        "primary": {"outcome": "cancelled" if cancelled else "completed"},
+        "grade": None,
+        "writes_stopped": False,
+        "cleanup": {"status": "complete" if cancelled else "failed"},
+    }
+
+    async def attempt(*args: Any, **kwargs: Any) -> dict[str, Any]:
+        ident = kwargs["attempt_id"]
+        started.append(ident)
+        assert len(started) == 1, "replacement work must not start"
+        assert len(queue.running()) == 1  # The second slot is free.
+        if cancelled:
+            assert queue.request_cancel(ident)
+        queue.submit(config())
+        return result
+
+    monkeypatch.setattr("chatter_rollout.supervisor.run_attempt", attempt)
+    rows = asyncio.run(asyncio.wait_for(run_queue(tmp_path, slots=2), 5))
+    assert len(started) == 1
+    assert len(rows) == 2
+    completed = next(row for row in rows if row["id"] == started[0])
+    assert completed["status"] == "needs_attention"
+    assert completed["result"] == result
+    assert next(row for row in rows if row["id"] != started[0])["status"] == "queued"
+    assert queue.running() == []
+
+
 def docker(*args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         ["docker", *args], capture_output=True, text=True, check=check
@@ -185,11 +278,40 @@ def assert_no_owned_containers(ident: str) -> None:
     assert all(item["name"] != f"rollout-{ident}-code" for item in sandboxes)
 
 
+def snapshot_retained_world(root: Path, ident: str) -> None:
+    path = root / "artifacts" / ident
+    receipt = json.loads((path / "attempt.json").read_text())
+    details = json.loads(docker("inspect", receipt["postgres"]["id"]).stdout)[0]
+    password = next(
+        value.removeprefix("POSTGRES_PASSWORD=")
+        for value in details["Config"]["Env"]
+        if value.startswith("POSTGRES_PASSWORD=")
+    )
+    url = URL.create(
+        "postgresql+psycopg",
+        username="postgres",
+        password=password,
+        host="127.0.0.1",
+        port=int(details["NetworkSettings"]["Ports"]["5432/tcp"][0]["HostPort"]),
+        database=receipt["database"],
+    )
+    save(path / "final-state.json", snapshot(url.render_as_string(hide_password=False)))
+
+
 def recover_running(root: Path) -> None:
-    for row in Queue(root).running():
+    queue = Queue(root)
+    for row in queue.rows():
+        if row["status"] not in {"running", "needs_attention"}:
+            continue
         result = asyncio.run(recover_attempt(root, row))
+        if result["writes_stopped"] and result["cleanup"].get("retention_reason"):
+            snapshot_retained_world(root, row["id"])
+            result = asyncio.run(recover_attempt(root, row))
         assert result["cleanup"]["status"] == "complete", result
-        assert Queue(root).interrupt(row["id"], row["token"], result)
+        if row["status"] == "needs_attention":
+            assert queue.reconcile(row["id"], row["token"], result)
+        else:
+            assert queue.interrupt(row["id"], row["token"], result)
 
 
 @integration
@@ -325,11 +447,24 @@ def test_restart_recovers_owned_resources(
         process.wait(timeout=15)
         assert queue.rows(job)[0]["status"] == "running"
         assert receipt["postgres"]["id"] in container_ids()
-        rows = asyncio.run(run_queue(tmp_path, slots=1))
+        if phase == "execution":
+            with pytest.raises(RuntimeError, match="operator attention"):
+                asyncio.run(run_queue(tmp_path, slots=1))
+            retained = queue.rows(job)[0]
+            assert retained["status"] == "needs_attention"
+            assert retained["result"]["writes_stopped"] is True
+            assert retained["result"]["cleanup"]["retention_reason"]
+            assert receipt["postgres"]["id"] in container_ids()
+            assert not (path / "final-state.json").exists()
+            recover_running(tmp_path)
+            rows = queue.rows(job)
+        else:
+            rows = asyncio.run(run_queue(tmp_path, slots=1))
         assert len(rows) == 1 and rows[0]["status"] == "interrupted"
         assert rows[0]["result"]["grade"] is None
         assert rows[0]["result"]["cleanup"]["status"] == "complete"
-        assert json.loads((path / "recovery.json").read_text()) == rows[0]["result"]
+        recovery = json.loads((path / "recovery.json").read_text())
+        assert all(rows[0]["result"][key] == value for key, value in recovery.items())
         # Stopping the orphan agent may append terminal evidence, never replace prior events.
         assert all(
             p.read_bytes().startswith(data)

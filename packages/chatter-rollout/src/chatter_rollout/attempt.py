@@ -347,6 +347,8 @@ async def run_attempt(
             if fault == "setup":
                 raise RuntimeError("Injected setup failure")
             await db("create")
+            receipt["baseline_intent"] = True
+            persist()
             baseline = json.loads(await db("snapshot"))
             save(path / "baseline.json", baseline)
             # Reserve an OS-assigned port. Bind failure fails this attempt, never kills a listener.
@@ -463,8 +465,15 @@ async def run_attempt(
                         type(error).__name__
                     )
 
+            protected = (
+                receipt.get("baseline_intent", False)
+                or baseline is not None
+                or "execution" in receipt["processes"]
+                or phase == "execution"
+            )
+            final_captured = False
             receipt["state"] = "verification"
-            known_stopped = not processes
+            known_stopped = False
             durable()
             # Attempt sandbox removal even if stopping the executor fails.
             stop_error: Exception | None = None
@@ -511,6 +520,7 @@ async def run_attempt(
                     if known_stopped and baseline is not None:
                         final = json.loads(await db("snapshot"))
                         save(path / "final-state.json", final)
+                        final_captured = True
                         checked = grade(baseline, final)
                         receipt["verification"] = {
                             "grade": checked,
@@ -518,7 +528,6 @@ async def run_attempt(
                         }
                         receipt["grade"] = checked
             except Exception as error:  # noqa: BLE001 - unknown state is not a failing grade
-                known_stopped = False
                 if mode == "browser_code" and "code_residual" not in receipt["cleanup"]:
                     receipt["cleanup"]["code_residual"] = [code_prefix]
                     receipt["cleanup"]["errors"].append(
@@ -540,77 +549,97 @@ async def run_attempt(
                             )
             except TimeoutError:
                 errors.append({"resource": "processes", "type": "TimeoutError"})
-            if db_env is not None:
+            retain_postgres = protected and not (known_stopped and final_captured)
+            if retain_postgres:
+                reason = (
+                    "writes not confirmed stopped"
+                    if not known_stopped
+                    else "final-state.json not durably captured"
+                )
+                errors.append(
+                    {
+                        "resource": receipt["postgres"]["id"] or name,
+                        "type": "RetainedForDiagnostics",
+                        "reason": reason,
+                    }
+                )
+                receipt["cleanup"]["residual"] = [receipt["postgres"]["id"] or name]
+                receipt["cleanup"]["retention_reason"] = reason
+            if db_env is not None and not retain_postgres:
                 try:
                     async with asyncio.timeout(cleanup_timeout / 4):
                         await db("drop")
                 except Exception as error:  # noqa: BLE001 - removal must still run
                     errors.append({"resource": database, "type": type(error).__name__})
-            try:
-                async with asyncio.timeout(cleanup_timeout / 4):
-                    # Exact names AND labels AND immutable IDs, never wildcard deletion.
-                    ids = (
-                        (
+            if not retain_postgres:
+                try:
+                    async with asyncio.timeout(cleanup_timeout / 4):
+                        # Exact names AND labels AND immutable IDs, never wildcard deletion.
+                        ids = (
+                            (
+                                await docker_command(
+                                    "container",
+                                    "ls",
+                                    "-a",
+                                    "-q",
+                                    "--no-trunc",
+                                    "--filter",
+                                    f"name=^/{name}$",
+                                )
+                            )
+                            .decode()
+                            .split()
+                        )
+                        if ids:
+                            details = json.loads(await docker_command("inspect", *ids))[
+                                0
+                            ]
+                            expected_id = receipt["postgres"]["id"]
+                            if (
+                                details["Name"] != "/" + name
+                                or details["Config"]["Labels"].get("chatter.rollout")
+                                != ident
+                                or details["Image"] != postgres_image
+                                or (
+                                    expected_id is not None
+                                    and details["Id"] != expected_id
+                                )
+                            ):
+                                raise RuntimeError(
+                                    "Resource identity mismatch; operator attention required"
+                                )
+                            if fault == "cleanup":
+                                raise RuntimeError("Injected cleanup failure")
                             await docker_command(
-                                "container",
-                                "ls",
-                                "-a",
-                                "-q",
-                                "--no-trunc",
-                                "--filter",
-                                f"name=^/{name}$",
+                                "rm", "--force", "--volumes", details["Id"]
                             )
-                        )
-                        .decode()
-                        .split()
-                    )
-                    if ids:
-                        details = json.loads(await docker_command("inspect", *ids))[0]
-                        expected_id = receipt["postgres"]["id"]
-                        if (
-                            details["Name"] != "/" + name
-                            or details["Config"]["Labels"].get("chatter.rollout")
-                            != ident
-                            or details["Image"] != postgres_image
-                            or (
-                                expected_id is not None and details["Id"] != expected_id
+                        remaining = (
+                            (
+                                await docker_command(
+                                    "container",
+                                    "ls",
+                                    "-a",
+                                    "-q",
+                                    "--no-trunc",
+                                    "--filter",
+                                    f"label=chatter.rollout={ident}",
+                                )
                             )
-                        ):
-                            raise RuntimeError(
-                                "Resource identity mismatch; operator attention required"
+                            .decode()
+                            .split()
+                        )
+                        receipt["cleanup"]["residual"] = remaining
+                        receipt["cleanup"]["database_absent"] = (
+                            not remaining if creation_confirmed else None
+                        )
+                        if not creation_confirmed:
+                            errors.append(
+                                {"resource": name, "type": "CreationOutcomeUnknown"}
                             )
-                        if fault == "cleanup":
-                            raise RuntimeError("Injected cleanup failure")
-                        await docker_command(
-                            "rm", "--force", "--volumes", details["Id"]
-                        )
-                    remaining = (
-                        (
-                            await docker_command(
-                                "container",
-                                "ls",
-                                "-a",
-                                "-q",
-                                "--no-trunc",
-                                "--filter",
-                                f"label=chatter.rollout={ident}",
-                            )
-                        )
-                        .decode()
-                        .split()
-                    )
-                    receipt["cleanup"]["residual"] = remaining
-                    receipt["cleanup"]["database_absent"] = (
-                        not remaining if creation_confirmed else None
-                    )
-                    if not creation_confirmed:
-                        errors.append(
-                            {"resource": name, "type": "CreationOutcomeUnknown"}
-                        )
-                        receipt["cleanup"]["residual"] = remaining or [name]
-            except Exception as error:  # noqa: BLE001 - retain exact residual identity
-                errors.append({"resource": name, "type": type(error).__name__})
-                receipt["cleanup"]["residual"] = [receipt["postgres"]["id"] or name]
+                            receipt["cleanup"]["residual"] = remaining or [name]
+                except Exception as error:  # noqa: BLE001 - retain exact residual identity
+                    errors.append({"resource": name, "type": type(error).__name__})
+                    receipt["cleanup"]["residual"] = [receipt["postgres"]["id"] or name]
             receipt["cleanup"]["status"] = (
                 "failed" if errors or receipt["cleanup"]["residual"] else "complete"
             )

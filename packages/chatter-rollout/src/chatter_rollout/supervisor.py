@@ -98,6 +98,24 @@ async def run_queue(
         try:
             while True:
                 stopping = attention or (stop is not None and stop.is_set())
+                cancellations = {
+                    row["id"] for row in queue.running() if row["cancel_requested"]
+                }
+                finished = [ident for ident, (_, task) in active.items() if task.done()]
+                for ident in finished:
+                    row, task = active.pop(ident)
+                    try:
+                        result = task.result()
+                    except asyncio.CancelledError:
+                        result = interrupted_result(True)
+                    if stopping and ident not in cancellations:
+                        queue.interrupt(ident, row["token"], result)
+                    else:
+                        queue.finish(ident, row["token"], result)
+                # Use the committed status: cancellation can need attention even after cleanup.
+                rows = queue.rows()
+                attention = any(row["status"] == "needs_attention" for row in rows)
+                stopping = attention or (stop is not None and stop.is_set())
                 if not stopping:
                     while len(active) < slots:
                         claimed = queue.claim(owner)
@@ -107,9 +125,6 @@ async def run_queue(
                             claimed,
                             asyncio.create_task(execute(claimed)),
                         )
-                cancellations = {
-                    row["id"] for row in queue.running() if row["cancel_requested"]
-                }
                 for ident, (_, task) in active.items():
                     if (
                         (stopping or ident in cancellations)
@@ -117,23 +132,11 @@ async def run_queue(
                         and not task.cancelling()
                     ):
                         task.cancel()
-                finished = [ident for ident, (_, task) in active.items() if task.done()]
-                for ident in finished:
-                    row, task = active.pop(ident)
-                    try:
-                        result = task.result()
-                    except asyncio.CancelledError:
-                        result = interrupted_result(True)
-                    if result["cleanup"]["status"] != "complete":
-                        attention = True
-                    if stopping and ident not in cancellations:
-                        queue.interrupt(ident, row["token"], result)
-                    else:
-                        queue.finish(ident, row["token"], result)
                 # No transaction remains open while deciding whether to finish the drain.
                 if not active and (
                     stopping
-                    or not any(row["status"] == "queued" for row in queue.rows())
+                    or attention
+                    or not any(row["status"] == "queued" for row in rows)
                 ):
                     break
                 if active:

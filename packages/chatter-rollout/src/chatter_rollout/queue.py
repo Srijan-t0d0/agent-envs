@@ -189,9 +189,9 @@ class Queue:
                 if outcome == "completed":
                     grade = result.get("grade")
                     status = (
-                        "succeeded"
-                        if grade is True and not result.get("evidence_errors")
-                        else "verification_error"
+                        "verification_error"
+                        if result.get("evidence_errors")
+                        else "succeeded"
                         if grade is True
                         else "task_failed"
                         if grade is False

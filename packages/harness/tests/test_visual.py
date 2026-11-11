@@ -8,6 +8,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from itertools import pairwise
 from pathlib import Path
 from typing import Any, override
+from unittest.mock import AsyncMock, MagicMock
 from urllib.request import urlopen
 
 import pytest
@@ -528,6 +529,37 @@ def test_cleanup_failure_does_not_replace_provider_error(
     assert "must not persist this body" not in persisted
     assert json.loads(persisted.splitlines()[-1])["summary"]["cleanup_errors"]
     assert urlopen(app[0], timeout=2).status == 200
+
+
+def test_summary_write_failure_still_closes_resources(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    manager = MagicMock()
+    playwright = manager.start.return_value = MagicMock()
+    manager.start = AsyncMock(return_value=playwright)
+    manager.__aexit__ = AsyncMock()
+    browser = MagicMock(version="test")
+    context = MagicMock()
+    playwright.chromium.launch = AsyncMock(return_value=browser)
+    browser.new_context = AsyncMock(return_value=context)
+    context.route = AsyncMock(side_effect=RuntimeError("browser failure"))
+    context.close = AsyncMock(side_effect=RuntimeError("cleanup failure"))
+    browser.close = AsyncMock()
+    monkeypatch.setattr(visual, "async_playwright", lambda: manager)
+
+    def fail_write(*args: Any, **kwargs: Any) -> int:
+        raise OSError("storage failure")
+
+    monkeypatch.setattr(Path, "write_text", fail_write)
+    with pytest.raises(OSError, match="storage failure"):
+        asyncio.run(
+            visual.run_visual(
+                ScriptedProvider([]), "test", "http://localhost/", tmp_path / "run"
+            )
+        )
+    context.close.assert_awaited_once()
+    browser.close.assert_awaited_once()
+    manager.__aexit__.assert_awaited_once()
 
 
 def test_closed_browser_records_missing_final_evidence_honestly(

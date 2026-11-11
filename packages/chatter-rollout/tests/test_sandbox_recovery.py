@@ -64,11 +64,12 @@ def test_sandbox_recovery_fails_closed(
     )
     assert calls[0] == "sandbox"
     assert result["writes_stopped"] is (failure is None)
-    assert result["cleanup"]["status"] == ("complete" if failure is None else "failed")
+    assert result["cleanup"]["status"] == "failed"
+    assert "pg" in result["cleanup"]["residual"]
+    assert result["cleanup"]["retention_reason"]
     if failure == "unknown":
-        assert result["cleanup"]["residual"] == [PREFIX]
-    if failure is not None:
-        assert "docker" not in calls
+        assert PREFIX in result["cleanup"]["residual"]
+    assert "docker" not in calls
 
 
 def test_missing_journal_after_executor_is_uncertain(
@@ -107,7 +108,84 @@ def test_missing_journal_after_executor_is_uncertain(
         )
     )
     assert result["writes_stopped"] is False
-    assert result["cleanup"]["residual"] == [PREFIX]
+    assert result["cleanup"]["residual"] == [PREFIX, "pg"]
+
+
+@pytest.mark.parametrize(
+    "state,baseline,final,stop_failure,removed",
+    [
+        ("execution", False, False, False, False),
+        ("setup", True, False, False, False),
+        ("setup", False, False, False, True),
+        ("execution", False, True, False, True),
+        ("execution", False, True, True, False),
+        ("execution", False, "invalid", False, False),
+    ],
+)
+def test_recovery_retains_protected_world_without_safe_final_state(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    state: str,
+    baseline: bool,
+    final: bool | str,
+    stop_failure: bool,
+    removed: bool,
+) -> None:
+    path = tmp_path / "artifacts" / IDENT
+    path.mkdir(parents=True)
+    name = f"chatter-rollout-{IDENT}-postgres"
+    (path / "attempt.json").write_text(
+        json.dumps(
+            {
+                "attempt_id": IDENT,
+                "database": f"chatter_world_{IDENT}",
+                "postgres": {"name": name, "image": IMAGE, "id": "pg"},
+                "state": state,
+                "processes": {"app": {"pid": 123}},
+            }
+        )
+    )
+    if baseline:
+        (path / "baseline.json").write_text("{}")
+    if final:
+        (path / "final-state.json").write_text("{}" if final is True else str(final))
+    calls: list[tuple[str, ...]] = []
+
+    async def stop(*args: Any) -> None:
+        if stop_failure:
+            raise RuntimeError("stop uncertain")
+
+    async def docker(*args: str, **kwargs: Any) -> bytes:
+        calls.append(args)
+        if args[0] == "inspect":
+            return json.dumps(
+                [
+                    {
+                        "Name": "/" + name,
+                        "Id": "pg",
+                        "Image": IMAGE,
+                        "Config": {"Labels": {"chatter.rollout": IDENT}},
+                    }
+                ]
+            ).encode()
+        if args[0] == "container" and f"name=^/{name}$" in args:
+            return b"pg"
+        return b""
+
+    monkeypatch.setattr(recovery, "stop_recorded_process", stop)
+    monkeypatch.setattr(recovery, "docker_command", docker)
+    result = asyncio.run(
+        recovery.recover_attempt(
+            tmp_path, {"id": IDENT, "config": {"postgres_image": IMAGE}}
+        )
+    )
+    assert any(call[0] == "rm" for call in calls) is removed
+    if not removed:
+        assert result["cleanup"]["status"] == "failed"
+        assert "pg" in result["cleanup"]["residual"]
+        assert result["cleanup"]["retention_reason"]
+    else:
+        assert result["cleanup"]["status"] == "complete"
 
 
 def test_legacy_receipt_uses_host_docker(

@@ -84,6 +84,10 @@ async def recover_attempt(root: Path, row: Message) -> Message:
         result["writes_stopped"] = True
         result["cleanup"]["status"] = "complete"
         return result
+    protected = False
+    final_valid = False
+    pg: Message = {}
+    name = f"chatter-rollout-{ident}-postgres"
     try:
         async with asyncio.timeout(65):
             if receipt_path.is_symlink() or path.is_symlink():
@@ -91,7 +95,6 @@ async def recover_attempt(root: Path, row: Message) -> Message:
             receipt = json.loads(receipt_path.read_text())
             config = row["config"]
             pg = receipt["postgres"]
-            name = f"chatter-rollout-{ident}-postgres"
             prefix = f"rollout-{ident}-code"
             if (
                 receipt["attempt_id"] != ident
@@ -106,18 +109,31 @@ async def recover_attempt(root: Path, row: Message) -> Message:
             processes = receipt.get("processes", {})
             resources = receipt.get("code_resources") or {}
             backend = resources.get("backend")
+            primary = receipt.get("primary") or {}
+            protected = (
+                "execution" in processes
+                or receipt.get("state") == "execution"
+                or primary.get("phase") == "execution"
+                or primary.get("outcome")
+                in {"completed", "agent_error", "execution_error"}
+                or receipt.get("baseline_intent") is True
+                or (path / "baseline.json").exists()
+            )
+            final_path = path / "final-state.json"
+            if not final_path.is_symlink() and final_path.is_file():
+                try:
+                    final_valid = isinstance(json.loads(final_path.read_text()), dict)
+                except (OSError, ValueError):
+                    pass
             stop_error: Exception | None = None
-            try:
-                if "execution" in processes:
-                    await stop_recorded_process(
-                        processes["execution"], ident, "execution"
-                    )
-                if "db" in processes:
-                    await stop_recorded_process(processes["db"], ident, "db")
-            except Exception as error:
-                if backend != "docker_sandbox":
-                    raise
-                stop_error = error
+            for role in ("execution", "db", "app"):
+                if role in processes:
+                    try:
+                        await stop_recorded_process(processes[role], ident, role)
+                    except Exception as error:  # noqa: BLE001 - attempt every stop
+                        stop_error = error
+            if stop_error is not None and backend != "docker_sandbox":
+                raise stop_error
             if backend == "docker_sandbox":
                 if resources.get("prefix") != prefix or resources.get(
                     "image"
@@ -196,9 +212,11 @@ async def recover_attempt(root: Path, row: Message) -> Message:
                 raise RuntimeError("Unknown code backend")
             if stop_error is not None:
                 raise stop_error
-            if "app" in processes:
-                await stop_recorded_process(processes["app"], ident, "app")
             result["writes_stopped"] = True
+            if protected and not final_valid:
+                raise RuntimeError(
+                    "final-state.json missing or invalid; retain Postgres for operator snapshot and reconciliation"
+                )
             ids = (
                 (
                     await docker_command(
@@ -268,5 +286,20 @@ async def recover_attempt(root: Path, row: Message) -> Message:
         result["cleanup"]["errors"].append(
             {"type": type(error).__name__, "operator_attention": True}
         )
+        if protected and (not result["writes_stopped"] or not final_valid):
+            reason = (
+                "writes not confirmed stopped"
+                if not result["writes_stopped"]
+                else "final-state.json missing or invalid; operator snapshot and reconciliation required"
+            )
+            result["cleanup"]["retention_reason"] = reason
+            result["cleanup"]["errors"].append(
+                {
+                    "resource": pg.get("id") or name,
+                    "type": "RetainedForDiagnostics",
+                    "reason": reason,
+                }
+            )
+            result["cleanup"]["residual"].append(pg.get("id") or name)
     save(path / "recovery.json", result)
     return result

@@ -246,14 +246,16 @@ def test_attention_barrier_and_reconciliation(tmp_path: Path) -> None:
     assert claim is not None and claim["job_id"] == waiting_job
 
 
-def test_evidence_errors_override_success_without_changing_grade(
+@pytest.mark.parametrize("grade", [True, False, None])
+def test_evidence_errors_override_grade_without_changing_it(
     tmp_path: Path,
+    grade: bool | None,
 ) -> None:
     queue = Queue(tmp_path)
     job = queue.submit(config())
     row = queue.claim("worker")
     assert row is not None
-    receipt = result() | {"evidence_errors": ["write failed"]}
+    receipt = result(grade=grade) | {"evidence_errors": ["write failed"]}
     assert queue.finish(row["id"], row["token"], receipt)
     saved = queue.rows(job)[0]
     assert saved["status"] == "verification_error"
