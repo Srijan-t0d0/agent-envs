@@ -16,14 +16,39 @@ from harness.openrouter import OpenRouterProvider, ProviderError
 
 async def main() -> int:
     # This remains the MCP entry point; browser modes have their own explicit CLI modules.
-    parser = argparse.ArgumentParser(prog="python -m harness")
+    parser = argparse.ArgumentParser(
+        prog="python -m harness",
+        description="Run one agent episode using an MCP tool server and an OpenRouter model.",
+    )
     parser.add_argument("task", type=Path, help="a file holding the task instruction")
-    parser.add_argument("--mcp-url", default="http://localhost:18019/mcp")
-    parser.add_argument("--model", default="deepseek/deepseek-v4.1-flash")
-    parser.add_argument("--log", type=Path, default=Path("runs/episode.jsonl"))
+    parser.add_argument(
+        "--mcp-url",
+        default="http://localhost:18019/mcp",
+        help="MCP tool server URL (default: %(default)s)",
+    )
+    parser.add_argument(
+        "--model",
+        default="deepseek/deepseek-v4.1-flash",
+        help="OpenRouter model ID (default: %(default)s)",
+    )
+    parser.add_argument(
+        "--log",
+        type=Path,
+        default=Path("runs/episode.jsonl"),
+        help="episode JSONL log path (default: %(default)s)",
+    )
     parser.add_argument("--summary", type=Path, help="write episode totals as JSON")
-    parser.add_argument("--max-turns", type=int, default=20)
-    parser.add_argument("--sort", choices=["price", "throughput", "latency"])
+    parser.add_argument(
+        "--max-turns",
+        type=int,
+        default=20,
+        help="maximum model turns (default: %(default)s)",
+    )
+    parser.add_argument(
+        "--sort",
+        choices=["price", "throughput", "latency"],
+        help="OpenRouter provider sorting preference",
+    )
     parser.add_argument(
         "--only", help="pin one host, e.g. open-inference; no fallbacks"
     )

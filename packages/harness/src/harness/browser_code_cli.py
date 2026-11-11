@@ -16,9 +16,17 @@ from harness.openrouter import OpenRouterProvider
 
 # Restrict execution to the owned fixture and require explicit image and cost approval.
 def parser() -> argparse.ArgumentParser:
-    result = argparse.ArgumentParser(prog="python -m harness.browser_code_cli")
-    result.add_argument("task", type=Path)
-    result.add_argument("--fixture", required=True, choices=[FIXTURE])
+    result = argparse.ArgumentParser(
+        prog="python -m harness.browser_code_cli",
+        description="Run a paid browser-code episode against an owned fixture in a local Docker Sandbox.",
+    )
+    result.add_argument("task", type=Path, help="file containing the task instruction")
+    result.add_argument(
+        "--fixture",
+        required=True,
+        choices=[FIXTURE],
+        help="owned synthetic fixture to run",
+    )
     result.add_argument(
         "--image",
         required=True,
@@ -39,10 +47,30 @@ def parser() -> argparse.ArgumentParser:
         help="operator confirms capability/price check and user-accepted estimate",
     )
     result.add_argument("--only", help="pin a provider with no fallback")
-    result.add_argument("--action-limit", type=int, default=30)
-    result.add_argument("--timeout", type=float, default=120)
-    result.add_argument("--provider-timeout", type=float, default=30)
-    result.add_argument("--execution-timeout", type=float, default=10)
+    result.add_argument(
+        "--action-limit",
+        type=int,
+        default=30,
+        help="maximum model decisions (default: %(default)s)",
+    )
+    result.add_argument(
+        "--timeout",
+        type=float,
+        default=120,
+        help="overall episode timeout in seconds (default: %(default)s)",
+    )
+    result.add_argument(
+        "--provider-timeout",
+        type=float,
+        default=30,
+        help="model request timeout in seconds (default: %(default)s)",
+    )
+    result.add_argument(
+        "--execution-timeout",
+        type=float,
+        default=10,
+        help="timeout per code execution in seconds (default: %(default)s)",
+    )
     return result
 
 

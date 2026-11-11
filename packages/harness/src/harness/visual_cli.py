@@ -15,8 +15,11 @@ from harness.openrouter import OpenRouterProvider
 
 # Require explicit target, model, artifact location, and cost approval.
 def parser() -> argparse.ArgumentParser:
-    result = argparse.ArgumentParser(prog="python -m harness.visual_cli")
-    result.add_argument("task", type=Path)
+    result = argparse.ArgumentParser(
+        prog="python -m harness.visual_cli",
+        description="Run a paid visual browser episode against an approved disposable loopback instance.",
+    )
+    result.add_argument("task", type=Path, help="file containing the task instruction")
     result.add_argument(
         "--approved-url",
         required=True,
@@ -37,10 +40,30 @@ def parser() -> argparse.ArgumentParser:
         help="confirm capability/pricing check and user acceptance of estimated cost",
     )
     result.add_argument("--only", help="pin an OpenRouter provider with no fallback")
-    result.add_argument("--action-limit", type=int, default=30)
-    result.add_argument("--timeout", type=float, default=120)
-    result.add_argument("--provider-timeout", type=float, default=30)
-    result.add_argument("--operation-timeout", type=float, default=5)
+    result.add_argument(
+        "--action-limit",
+        type=int,
+        default=30,
+        help="maximum model decisions (default: %(default)s)",
+    )
+    result.add_argument(
+        "--timeout",
+        type=float,
+        default=120,
+        help="overall episode timeout in seconds (default: %(default)s)",
+    )
+    result.add_argument(
+        "--provider-timeout",
+        type=float,
+        default=30,
+        help="model request timeout in seconds (default: %(default)s)",
+    )
+    result.add_argument(
+        "--operation-timeout",
+        type=float,
+        default=5,
+        help="browser operation timeout in seconds (default: %(default)s)",
+    )
     return result
 
 

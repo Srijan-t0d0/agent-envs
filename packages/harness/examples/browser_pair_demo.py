@@ -167,8 +167,16 @@ async def main(artifacts: Path, image: str) -> None:
 
 # Require a local worker image when invoked as a standalone comparison.
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser()
-    parser.add_argument("artifacts", type=Path)
-    parser.add_argument("--image", required=True)
+    parser = argparse.ArgumentParser(
+        description="Compare scripted visual and browser-code runs on separate fresh fixtures."
+    )
+    parser.add_argument(
+        "artifacts",
+        type=Path,
+        help="output directory for both runs and their comparison summary",
+    )
+    parser.add_argument(
+        "--image", required=True, help="local worker image for the browser-code run"
+    )
     args = parser.parse_args()
     asyncio.run(main(args.artifacts, args.image))

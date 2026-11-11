@@ -50,10 +50,19 @@ def create_app(db_url: str, frontend: str | Path, port: int) -> FastAPI:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--owner", required=True)
-    parser.add_argument("--port", type=int, required=True)
-    parser.add_argument("--frontend", type=Path, required=True)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--owner", required=True, help="attempt ownership marker for process tracking"
+    )
+    parser.add_argument(
+        "--port", type=int, required=True, help="loopback HTTP port (1-65535)"
+    )
+    parser.add_argument(
+        "--frontend",
+        type=Path,
+        required=True,
+        help="directory containing the built Chatter frontend",
+    )
     args = parser.parse_args()
     if not 1 <= args.port <= 65535:
         parser.error("--port must be between 1 and 65535")

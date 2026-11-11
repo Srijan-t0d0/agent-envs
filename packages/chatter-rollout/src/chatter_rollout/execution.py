@@ -42,15 +42,38 @@ class HeldProvider(ScriptedProvider):
 
 
 async def main() -> None:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--owner", required=True)
-    parser.add_argument("--url", required=True)
-    parser.add_argument("--artifacts", type=Path, required=True)
-    parser.add_argument("--fault", choices=["none", "agent", "hold"], default="none")
-    parser.add_argument("--mode", choices=["visual", "browser_code"], default="visual")
-    parser.add_argument("--image")
-    parser.add_argument("--container-prefix")
-    parser.add_argument("--postgres-host")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--owner", required=True, help="attempt ownership marker for process tracking"
+    )
+    parser.add_argument(
+        "--url", required=True, help="URL of the disposable Chatter instance"
+    )
+    parser.add_argument(
+        "--artifacts",
+        type=Path,
+        required=True,
+        help="output directory for execution evidence",
+    )
+    parser.add_argument(
+        "--fault",
+        choices=["none", "agent", "hold"],
+        default="none",
+        help="inject an agent failure or hold execution for recovery testing (default: %(default)s)",
+    )
+    parser.add_argument(
+        "--mode",
+        choices=["visual", "browser_code"],
+        default="visual",
+        help="browser interaction mode (default: %(default)s)",
+    )
+    parser.add_argument("--image", help="local worker image for browser_code mode")
+    parser.add_argument(
+        "--container-prefix", help="name prefix for owned browser-code containers"
+    )
+    parser.add_argument(
+        "--postgres-host", help="PostgreSQL hostname to deny from the code container"
+    )
     args = parser.parse_args()
     task = asyncio.current_task()
     assert task is not None

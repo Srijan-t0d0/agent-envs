@@ -277,7 +277,7 @@ if __name__ == "__main__":
     from caseops.db import open_world
 
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("path")
+    parser.add_argument("path", help="SQLite world database path to seed")
     args = parser.parse_args()
     with closing(open_world(args.path)) as connection:
         seed_world(connection)

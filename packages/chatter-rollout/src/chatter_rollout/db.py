@@ -9,10 +9,18 @@ from chatter_rollout.scenario import snapshot
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=["create", "snapshot", "drop"])
-    parser.add_argument("--database", required=True)
-    parser.add_argument("--owner", required=True)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "action",
+        choices=["create", "snapshot", "drop"],
+        help="create a seeded world, print its snapshot, or drop it",
+    )
+    parser.add_argument(
+        "--database", required=True, help="database name for world creation"
+    )
+    parser.add_argument(
+        "--owner", required=True, help="attempt ownership marker for process tracking"
+    )
     args = parser.parse_args()
     if args.action == "create":
         fresh_world(database=args.database, prune_templates=False)

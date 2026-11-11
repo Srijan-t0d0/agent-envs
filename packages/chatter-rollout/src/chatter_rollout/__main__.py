@@ -15,29 +15,94 @@ from chatter_rollout.supervisor import SupervisorLock, run_queue
 
 def parser() -> argparse.ArgumentParser:
     result = argparse.ArgumentParser(description=__doc__)
-    result.add_argument("--root", type=Path, required=True)
+    result.add_argument(
+        "--root",
+        type=Path,
+        required=True,
+        help="directory for queue state and attempt artifacts",
+    )
     sub = result.add_subparsers(dest="command", required=True)
-    attempt = sub.add_parser("attempt")
-    attempt.add_argument("--postgres-image", required=True)
-    attempt.add_argument("--frontend", required=True, type=Path)
-    attempt.add_argument("--mode", choices=["visual", "browser_code"], default="visual")
-    attempt.add_argument("--code-image")
-    submit = sub.add_parser("submit")
-    submit.add_argument("config", type=Path)
-    run = sub.add_parser("run")
-    run.add_argument("--slots", type=int, default=1)
-    status = sub.add_parser("status")
-    status.add_argument("--job")
-    cancel = sub.add_parser("cancel")
-    cancel.add_argument("attempt_id")
-    retry = sub.add_parser("retry")
-    retry.add_argument("attempt_id")
-    reconcile = sub.add_parser("reconcile")
-    reconcile.add_argument("attempt_id")
-    export = sub.add_parser("export")
-    export.add_argument("--job")
-    export.add_argument("--metadata", type=Path, required=True)
-    export.add_argument("--archive", type=Path, required=True)
+    attempt = sub.add_parser(
+        "attempt",
+        help="run one scripted attempt",
+        description="Run one disposable scripted Chatter attempt.",
+    )
+    attempt.add_argument(
+        "--postgres-image",
+        required=True,
+        help="local PostgreSQL image for the disposable database",
+    )
+    attempt.add_argument(
+        "--frontend",
+        required=True,
+        type=Path,
+        help="directory containing the built Chatter frontend",
+    )
+    attempt.add_argument(
+        "--mode",
+        choices=["visual", "browser_code"],
+        default="visual",
+        help="browser interaction mode (default: %(default)s)",
+    )
+    attempt.add_argument(
+        "--code-image", help="local worker image for browser_code mode"
+    )
+    submit = sub.add_parser(
+        "submit",
+        help="enqueue a job",
+        description="Submit a JSON job configuration to the durable queue.",
+    )
+    submit.add_argument("config", type=Path, help="path to the JSON job configuration")
+    run = sub.add_parser(
+        "run",
+        help="process queued attempts",
+        description="Run the queue supervisor and process pending attempts.",
+    )
+    run.add_argument(
+        "--slots",
+        type=int,
+        default=1,
+        help="maximum concurrent attempts (default: %(default)s)",
+    )
+    status = sub.add_parser(
+        "status",
+        help="show attempt status",
+        description="Print queue attempt records as JSON.",
+    )
+    status.add_argument("--job", help="show only attempts for this job ID")
+    cancel = sub.add_parser(
+        "cancel",
+        help="request attempt cancellation",
+        description="Request cancellation of a queued or running attempt.",
+    )
+    cancel.add_argument("attempt_id", help="ID of the attempt to cancel")
+    retry = sub.add_parser(
+        "retry",
+        help="enqueue an attempt retry",
+        description="Create a new queued attempt from an existing attempt.",
+    )
+    retry.add_argument("attempt_id", help="ID of the attempt to retry")
+    reconcile = sub.add_parser(
+        "reconcile",
+        help="recover an unresolved attempt",
+        description="Recover and reconcile an attempt marked needs_attention.",
+    )
+    reconcile.add_argument("attempt_id", help="ID of the unresolved attempt to recover")
+    export = sub.add_parser(
+        "export",
+        help="export attempt evidence",
+        description="Export attempt metadata and an evidence archive.",
+    )
+    export.add_argument("--job", help="export only attempts for this job ID")
+    export.add_argument(
+        "--metadata", type=Path, required=True, help="output path for metadata JSONL"
+    )
+    export.add_argument(
+        "--archive",
+        type=Path,
+        required=True,
+        help="output path for the evidence archive",
+    )
     return result
 
 
