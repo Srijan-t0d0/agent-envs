@@ -13,6 +13,7 @@ import pytest
 
 from chatter_rollout.attempt import run_attempt, spawn
 from chatter_rollout.scenario import grade
+from harness import evidence
 
 IMAGE = "sha256:" + "a" * 64
 POSTGRES_IMAGE = os.environ.get("CHATTER_ROLLOUT_POSTGRES_IMAGE")
@@ -137,16 +138,39 @@ def test_attempt_cli_rejects_missing_evidence(
     assert asyncio.run(cli.main()) == expected
 
 
-@pytest.mark.parametrize("failure", ["stop", "snapshot", "save", None])
+@pytest.mark.parametrize(
+    ("failure", "external"),
+    [
+        (failure, False)
+        for failure in ("stop", "snapshot", "non_object_snapshot", "save", None)
+    ]
+    + [
+        (failure, True)
+        for failure in (
+            "snapshot",
+            "non_object_snapshot",
+            "save",
+            "external",
+            "summary",
+            "missing",
+            None,
+        )
+    ],
+)
+@pytest.mark.parametrize("capture_error", [None, "TimeoutError"])
 def test_final_state_gates_postgres_cleanup(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failure: str | None
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    failure: str | None,
+    external: bool,
+    capture_error: str | None,
 ) -> None:
     from chatter_rollout import attempt
 
     (tmp_path / "index.html").write_text("frontend")
     actions: list[str] = []
     snapshots = 0
-    original_save = attempt.save
+    original_save = evidence.save
 
     def save(path: Path, value: Any) -> None:
         if path.name == "final-state.json" and failure == "save":
@@ -176,6 +200,20 @@ def test_final_state_gates_postgres_cleanup(
             if self.role == "execution" and failure == "stop":
                 raise RuntimeError("uncertain stop")
             self.stopped = True
+            if self.role == "execution":
+                artifacts = next((tmp_path / "attempts").iterdir()) / "agent"
+                artifacts.mkdir(exist_ok=True)
+                evidence.save(
+                    artifacts / "summary.json",
+                    {
+                        "stop_reason": "cancelled",
+                        "cleanup_errors": [],
+                        "evidence_errors": ["MissingObservation"]
+                        if capture_error is not None
+                        else [],
+                        "final_evidence_error": capture_error,
+                    },
+                )
             return False
 
     async def spawn(*args: str, **kwargs: Any) -> Owned:
@@ -187,8 +225,11 @@ def test_final_state_gates_postgres_cleanup(
             actions.append(action)
             if action == "snapshot":
                 snapshots += 1
-                if snapshots == 2 and failure == "snapshot":
-                    output = b"invalid"
+                if snapshots == 2:
+                    if failure == "snapshot":
+                        output = b"invalid"
+                    elif failure == "non_object_snapshot":
+                        output = b"null"
         return Owned(role, output)
 
     async def command(*args: str, **kwargs: Any) -> bytes:
@@ -231,14 +272,59 @@ def test_final_state_gates_postgres_cleanup(
     monkeypatch.setattr(attempt, "docker_command", docker)
     monkeypatch.setattr(httpx, "AsyncClient", lambda **kwargs: Client())
     monkeypatch.setattr(attempt, "grade", lambda *args: True)
+
+    async def agent(url: str, artifacts: Path) -> None:
+        assert url.startswith("http://127.0.0.1:") and url.endswith("/")
+        assert "snapshot" in actions
+        artifacts.mkdir()
+        evidence.save(
+            artifacts / "summary.json",
+            {
+                "stop_reason": "done",
+                "provider_class": "OpenAIProvider",
+                "model": "gpt-6-luna",
+                "cleanup_errors": "invalid" if failure == "summary" else [],
+                "evidence_errors": ["MissingObservation"]
+                if capture_error is not None
+                else [],
+                "final_evidence_error": capture_error,
+            },
+        )
+        if failure == "external":
+            raise RuntimeError("callback failed after writing evidence")
+        if failure == "missing":
+            (artifacts / "summary.json").unlink()
+
     result = run(
-        run_attempt(tmp_path / "attempts", postgres_image=IMAGE, frontend=tmp_path)
+        run_attempt(
+            tmp_path / "attempts",
+            postgres_image=IMAGE,
+            frontend=tmp_path,
+            external_agent=agent if external else None,
+        )
     )
-    if failure:
+    if external:
+        assert "stop:execution" not in actions
+    if external and failure not in {"external", "summary", "missing"}:
+        assert result["primary"]["outcome"] == "completed"
+        assert result["provider"] == {"class": "OpenAIProvider", "model": "gpt-6-luna"}
+        assert result["compliance"]["status"] == "unverified"
+    if failure is not None:
         assert result["cleanup"]["status"] == "failed"
         assert result["cleanup"]["residual"] == ["pg-id"]
         assert result["cleanup"]["retention_reason"]
-        assert result["writes_stopped"] is (failure != "stop")
+        assert result["writes_stopped"] is (
+            failure not in {"stop", "external", "summary", "missing"}
+        )
+        if failure in {"external", "summary", "missing"}:
+            assert result["grade"] is None
+            assert {
+                "resource": "external_agent",
+                "type": "CleanupUnconfirmed",
+            } in result["cleanup"]["errors"]
+        if failure == "non_object_snapshot":
+            assert result["verification"]["error"] == "TypeError"
+            assert not (Path(result["artifacts"]) / "final-state.json").exists()
         assert "drop" not in actions
         assert "docker:container" not in actions
     else:
@@ -246,6 +332,11 @@ def test_final_state_gates_postgres_cleanup(
         assert "drop" in actions
         assert result["cleanup"]["status"] == "complete"
     assert "stop:app" in actions
+    if capture_error is not None and failure not in {"stop", "missing"}:
+        assert "MissingObservation" in result["evidence_errors"]
+        assert capture_error in result["evidence_errors"]
+        saved = json.loads((Path(result["artifacts"]) / "attempt.json").read_text())
+        assert saved["evidence_errors"] == result["evidence_errors"]
 
 
 def docker(*args: str, check: bool = True) -> subprocess.CompletedProcess[str]:

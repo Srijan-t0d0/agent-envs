@@ -12,11 +12,11 @@ from typing import Any
 import pytest
 from sqlalchemy.engine import URL
 
-from chatter_rollout.attempt import save
 from chatter_rollout.queue import Queue
 from chatter_rollout.recovery import recover_attempt
 from chatter_rollout.scenario import grade, snapshot
 from chatter_rollout.supervisor import SupervisorLock, run_queue
+from harness.evidence import save
 
 IMAGE = "sha256:" + "a" * 64
 POSTGRES_IMAGE = os.environ.get("CHATTER_ROLLOUT_POSTGRES_IMAGE")

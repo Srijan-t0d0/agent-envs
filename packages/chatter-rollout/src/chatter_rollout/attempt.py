@@ -8,6 +8,7 @@ import signal
 import socket
 import sys
 import uuid
+from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any
 
@@ -16,24 +17,10 @@ from sqlalchemy.engine import URL
 
 from chatter_rollout.scenario import ACTOR, CHANNEL, TEXT, VERSION, grade
 from harness.code_container import IsolationError, docker_command, read_capped
+from harness.evidence import save
 from harness.sandbox import recover_sandbox
 
 Message = dict[str, Any]
-
-
-def save(path: Path, value: Message) -> None:
-    temporary = path.with_suffix(".tmp")
-    with temporary.open("w", encoding="utf-8") as stream:
-        json.dump(value, stream, indent=2, allow_nan=False)
-        stream.write("\n")
-        stream.flush()
-        os.fsync(stream.fileno())
-    temporary.replace(path)
-    directory = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
-    try:
-        os.fsync(directory)
-    finally:
-        os.close(directory)
 
 
 def environment() -> dict[str, str]:
@@ -140,6 +127,7 @@ async def run_attempt(
     execution_timeout: float | None = None,
     verification_timeout: float = 35,
     cleanup_timeout: float = 45,
+    external_agent: Callable[[str, Path], Awaitable[None]] | None = None,
 ) -> Message:
     if not re.fullmatch(r"sha256:[0-9a-f]{64}", postgres_image):
         raise ValueError("Supply an immutable, already local PostgreSQL image ID")
@@ -198,7 +186,10 @@ async def run_attempt(
             "text": TEXT,
             "seed": "chatter-canonical",
         },
-        "provider": {"class": "ScriptedProvider", "model": None},
+        "provider": {
+            "class": "external" if external_agent is not None else "ScriptedProvider",
+            "model": None,
+        },
         "usage": None,
         "cost_usd": None,
         "state": "setup",
@@ -226,6 +217,7 @@ async def run_attempt(
     cancelled = False
     phase = "setup"
     known_stopped = False
+    external_stopped = external_agent is None
     baseline: Message | None = None
     creation_confirmed = False
 
@@ -349,7 +341,10 @@ async def run_attempt(
             await db("create")
             receipt["baseline_intent"] = True
             persist()
-            baseline = json.loads(await db("snapshot"))
+            snapshot = json.loads(await db("snapshot"))
+            if not isinstance(snapshot, dict):
+                raise TypeError("Snapshot must be a JSON object")
+            baseline = snapshot
             save(path / "baseline.json", baseline)
             # Reserve an OS-assigned port. Bind failure fails this attempt, never kills a listener.
             with socket.socket() as reservation:
@@ -393,42 +388,53 @@ async def run_attempt(
         phase = "execution"
         receipt["state"] = phase
         persist()
-        execution = await start_process(
-            "execution",
-            sys.executable,
-            "-m",
-            "chatter_rollout.execution",
-            "--owner",
-            ident,
-            "--url",
-            url + "/",
-            "--artifacts",
-            str(path / "agent"),
-            "--fault",
-            fault if fault in {"agent", "hold"} else "none",
-            "--mode",
-            mode,
-            *(
-                [
-                    "--image",
-                    str(code_image),
-                    "--container-prefix",
-                    code_prefix,
-                    "--postgres-host",
-                    postgres_host,
-                ]
-                if mode == "browser_code"
-                else []
-            ),
-            child_env={
-                **environment(),
-                "CHATTER_ROLLOUT_READY": str(path / "execution-ready"),
-            },
-        )
-        async with asyncio.timeout(execution_timeout):
-            if await execution.process.wait() != 0:
-                raise RuntimeError("Agent subprocess failed")
+        if external_agent is not None:
+            # Trusted host integrations own their agent cleanup; SQL grading stays here.
+            async with asyncio.timeout(execution_timeout):
+                await external_agent(url + "/", path / "agent")
+        else:
+            execution = await start_process(
+                "execution",
+                sys.executable,
+                "-m",
+                "chatter_rollout.execution",
+                "--owner",
+                ident,
+                "--url",
+                url + "/",
+                "--artifacts",
+                str(path / "agent"),
+                "--fault",
+                fault if fault in {"agent", "hold"} else "none",
+                "--mode",
+                mode,
+                *(
+                    [
+                        "--image",
+                        str(code_image),
+                        "--container-prefix",
+                        code_prefix,
+                        "--postgres-host",
+                        postgres_host,
+                    ]
+                    if mode == "browser_code"
+                    else []
+                ),
+                child_env={
+                    **environment(),
+                    "CHATTER_ROLLOUT_READY": str(path / "execution-ready"),
+                },
+            )
+            async with asyncio.timeout(execution_timeout):
+                if await execution.process.wait() != 0:
+                    raise RuntimeError("Agent subprocess failed")
         agent_summary = json.loads((path / "agent" / "summary.json").read_text())
+        if external_agent is not None:
+            if not isinstance(agent_summary, dict) or not isinstance(
+                agent_summary.get("cleanup_errors"), list
+            ):
+                raise ValueError("External agent cleanup evidence is invalid")
+            external_stopped = not agent_summary["cleanup_errors"]
         receipt["primary"] = {
             "outcome": "completed"
             if agent_summary["stop_reason"] in {"done", "finish"}
@@ -436,13 +442,15 @@ async def run_attempt(
             "stop_reason": agent_summary["stop_reason"],
             "error": agent_summary.get("error"),
         }
-        receipt["cleanup"]["errors"].extend(agent_summary.get("cleanup_errors", []))
-        receipt["evidence_errors"] = list(agent_summary.get("evidence_errors", []))
-        if agent_summary.get("final_evidence_error") is not None:
-            receipt["evidence_errors"].append(agent_summary["final_evidence_error"])
+        receipt["provider"] = {
+            "class": agent_summary.get("provider_class", receipt["provider"]["class"]),
+            "model": agent_summary.get("model"),
+        }
         receipt["compliance"] = {
-            "status": "reviewed_script",
-            "basis": "fixed UI-only scripted source",
+            "status": "unverified" if external_agent is not None else "reviewed_script",
+            "basis": "external agent"
+            if external_agent is not None
+            else "fixed UI-only scripted source",
             "not_enforced_by_confinement": mode == "browser_code",
         }
         receipt["usage"] = agent_summary.get("usage")
@@ -477,6 +485,12 @@ async def run_attempt(
             durable()
             # Attempt sandbox removal even if stopping the executor fails.
             stop_error: Exception | None = None
+            if not external_stopped:
+                # A failed callback is not proof that its independent agent stopped.
+                stop_error = RuntimeError("External agent cleanup unconfirmed")
+                receipt["cleanup"]["errors"].append(
+                    {"resource": "external_agent", "type": "CleanupUnconfirmed"}
+                )
             try:
                 async with asyncio.timeout(verification_timeout):
                     if "execution" in processes:
@@ -485,12 +499,33 @@ async def run_attempt(
                         await processes["db"].stop()
             except Exception as error:  # noqa: BLE001 - still remove the sandbox
                 stop_error = error
+            # Interrupted executors write their final diagnostics while stopping.
+            if phase == "execution":
+                try:
+                    agent_summary = json.loads(
+                        (path / "agent" / "summary.json").read_text()
+                    )
+                    receipt["cleanup"]["errors"].extend(
+                        agent_summary.get("cleanup_errors", [])
+                    )
+                    receipt.setdefault("evidence_errors", []).extend(
+                        agent_summary.get("evidence_errors", [])
+                    )
+                    if agent_summary.get("final_evidence_error") is not None:
+                        receipt["evidence_errors"].append(
+                            agent_summary["final_evidence_error"]
+                        )
+                except (OSError, ValueError, TypeError, AttributeError) as error:
+                    receipt.setdefault("evidence_errors", []).append(
+                        type(error).__name__
+                    )
             sandbox_errors: list[Message] = []
             if mode == "browser_code":
                 try:
                     async with asyncio.timeout(cleanup_timeout):
                         if (
                             "execution" in receipt["processes"]
+                            or (external_agent is not None and phase == "execution")
                             or (path / "code-sandbox.json").exists()
                         ):
                             sandbox_errors = await recover_sandbox(
@@ -519,6 +554,8 @@ async def run_attempt(
                         known_stopped = not forced
                     if known_stopped and baseline is not None:
                         final = json.loads(await db("snapshot"))
+                        if not isinstance(final, dict):
+                            raise TypeError("Snapshot must be a JSON object")
                         save(path / "final-state.json", final)
                         final_captured = True
                         checked = grade(baseline, final)

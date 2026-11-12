@@ -7,26 +7,21 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, patch
+from unittest.mock import patch
 
 from harbor.models.agent.context import AgentContext
 from harbor.models.task.config import MCPServerConfig
 from harness_agent import HarnessAgent
+from test_environment import MockEnvironment
 
 
 class HarnessAgentTest(unittest.IsolatedAsyncioTestCase):
     async def test_install_failure(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             agent = HarnessAgent(Path(directory))
-            environment = SimpleNamespace(
-                upload_file=AsyncMock(),
-                exec=AsyncMock(
-                    return_value=SimpleNamespace(
-                        return_code=1,
-                        stdout="install failed",
-                        stderr=None,
-                    )
-                ),
+            environment = MockEnvironment()
+            environment.exec_mock.return_value = SimpleNamespace(
+                return_code=1, stdout="install failed", stderr=None
             )
 
             def build(
@@ -42,12 +37,12 @@ class HarnessAgentTest(unittest.IsolatedAsyncioTestCase):
                 self.assertRaisesRegex(RuntimeError, "install failed"),
             ):
                 await agent.setup(environment)
-            environment.upload_file.assert_awaited_once()
+            environment.upload_mock.assert_awaited_once()
 
     async def test_build_failure(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             agent = HarnessAgent(Path(directory))
-            environment = SimpleNamespace(upload_file=AsyncMock(), exec=AsyncMock())
+            environment = MockEnvironment()
             with (
                 patch(
                     "harness_agent.subprocess.run",
@@ -58,15 +53,15 @@ class HarnessAgentTest(unittest.IsolatedAsyncioTestCase):
                 self.assertRaisesRegex(RuntimeError, "uv diagnostic"),
             ):
                 await agent.setup(environment)
-            environment.upload_file.assert_not_awaited()
+            environment.upload_mock.assert_not_awaited()
 
     async def test_missing_mcp_server(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             agent = HarnessAgent(Path(directory), model_name="model")
-            environment = SimpleNamespace(upload_file=AsyncMock(), exec=AsyncMock())
+            environment = MockEnvironment()
             with self.assertRaisesRegex(ValueError, "caseops MCP server"):
                 await agent.run("task", environment, AgentContext())
-            environment.exec.assert_not_awaited()
+            environment.exec_mock.assert_not_awaited()
 
     def test_missing_summary_preserves_context(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -91,26 +86,20 @@ class HarnessAgentTest(unittest.IsolatedAsyncioTestCase):
                 model_name="model with spaces",
                 mcp_servers=[MCPServerConfig(name="caseops", url="http://caseops/mcp")],
             )
-            environment = SimpleNamespace(
-                upload_file=AsyncMock(),
-                exec=AsyncMock(
-                    return_value=SimpleNamespace(
-                        return_code=0,
-                        stdout="done",
-                        stderr=None,
-                    )
-                ),
+            environment = MockEnvironment()
+            environment.exec_mock.return_value = SimpleNamespace(
+                return_code=0, stdout="done", stderr=None
             )
 
             async def upload(source: Path, destination: str) -> None:
                 self.assertEqual(source.read_text(), "instruction; unchanged")
                 self.assertEqual(destination, "/tmp/instruction.md")
 
-            environment.upload_file.side_effect = upload
+            environment.upload_mock.side_effect = upload
             context = AgentContext(metadata={"existing": True})
             with patch.dict("os.environ", {"OPENROUTER_API_KEY": "test-key"}):
                 await agent.run("instruction; unchanged", environment, context)
-            command = shlex.split(environment.exec.call_args.args[0])
+            command = shlex.split(environment.exec_mock.call_args.args[0])
             self.assertEqual(
                 command,
                 [
@@ -133,7 +122,7 @@ class HarnessAgentTest(unittest.IsolatedAsyncioTestCase):
                 ],
             )
             self.assertEqual(
-                environment.exec.call_args.kwargs,
+                environment.exec_mock.call_args.kwargs,
                 {"env": {"OPENROUTER_API_KEY": "test-key"}},
             )
             self.assertEqual((logs / "harness.txt").read_text(), "exit 0\ndone")
@@ -166,8 +155,8 @@ class HarnessAgentTest(unittest.IsolatedAsyncioTestCase):
                     "providers": ["host"],
                 },
             )
-            environment.exec.return_value.return_code = 1
-            environment.exec.return_value.stdout = "failure in stdout"
+            environment.exec_mock.return_value.return_code = 1
+            environment.exec_mock.return_value.stdout = "failure in stdout"
             with (
                 patch.dict("os.environ", {"OPENROUTER_API_KEY": "test-key"}),
                 self.assertRaisesRegex(RuntimeError, "exit 1"),

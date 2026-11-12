@@ -31,6 +31,14 @@ Use `--ak max_turns=8` to override the default 20-turn limit.
 Harbor saves rewards and usage under `jobs/`; each trial's `agent/` directory
 contains `episode.jsonl`, `summary.json`, and `harness.txt`.
 
+### Browser agents in Harbor
+
+Use `browser_agent:VisualAgent` for screenshots/actions or
+`browser_agent:BrowserCodeAgent` for isolated Python/Playwright. Both reuse the
+existing browser loops, with Harbor responsible for task lifecycle and grading.
+See [the adapter guide](evals/README.md) for the browser-task contract, setup,
+commands, and current single-origin gateway limits.
+
 ## Run an agent
 
 Put `OPENROUTER_API_KEY=...` in `.env`. Seed and start the world in one terminal:

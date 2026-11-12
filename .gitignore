@@ -11,6 +11,8 @@ runs/
 jobs/
 .local/chatter-ui/
 .local/chatter-rollout/
+.local/chatter-comparison/
+.local/chatter-operational-*/
 .local/docker-sandboxes/
 # Generated browser demo evidence; keep demo scripts and reports visible.
 /packages/harness/examples/visual-attempt/

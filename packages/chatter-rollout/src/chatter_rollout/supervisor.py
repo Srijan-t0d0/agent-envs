@@ -134,9 +134,7 @@ async def run_queue(
                         task.cancel()
                 # No transaction remains open while deciding whether to finish the drain.
                 if not active and (
-                    stopping
-                    or attention
-                    or not any(row["status"] == "queued" for row in rows)
+                    stopping or not any(row["status"] == "queued" for row in rows)
                 ):
                     break
                 if active:

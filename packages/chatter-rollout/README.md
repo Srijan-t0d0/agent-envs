@@ -1,6 +1,15 @@
 # Owned Chatter rollouts
 
-Trusted local integration for the existing screenshot-only and browser-code agents. It supports one synthetic `post-v1` scenario and scripted providers, not a calibrated task library or model benchmark. No model API calls are made.
+Trusted local integration for the existing screenshot-only and browser-code agents.
+The CLI and durable queue support one synthetic `post-v1` scenario with scripted
+providers and make no model API calls. Trusted Python callers can supply an
+`external_agent(url, artifacts)` callback to `run_attempt` for paid agents or
+[Harbor trials](../../evals/chatter-README.md). The callback must stop its agent
+resources before returning and write `artifacts/summary.json`; callback errors
+leave cleanup unconfirmed and preserve the database for operator recovery.
+Harbor must stop its separate agent before releasing this callback, even if the
+owned execution deadline expires. This is not a calibrated benchmark; see the
+[matched Luna smoke report](../../evals/reports/chatter-luna-comparison.md).
 
 ## Boundary
 
@@ -114,6 +123,6 @@ CHATTER_ROLLOUT_FRONTEND="$BUILD" \
 uv run --no-sync pytest packages/chatter-rollout/tests -q
 ```
 
-Without these opt-in variables, resource tests **skip**; that is not a lifecycle/isolation pass. Local POSIX execution and the tested Linux Docker engine are required. No distributed scheduler, dashboard, MCP adapter, cloud deployment, arbitrary tasks or paid provider integration is included.
+Without these opt-in variables, resource tests **skip**; that is not a lifecycle/isolation pass. Local POSIX execution and the tested Linux Docker engine are required. No distributed scheduler, dashboard, MCP adapter, cloud deployment, arbitrary tasks or paid-provider queue options are included.
 
 Implementation references: [SQLite transactions](https://www.sqlite.org/lang_transaction.html), [RETURNING is not a commit](https://www.sqlite.org/lang_returning.html#acid_changes), and [asyncio cancellation/cleanup](https://docs.python.org/3/library/asyncio-task.html#task-cancellation).
