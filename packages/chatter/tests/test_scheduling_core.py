@@ -1,14 +1,16 @@
 """Focused scheduling tests against disposable worlds only."""
 
 import asyncio
+from typing import Any, cast
 from uuid import uuid4
 
 import httpx
 import pytest
 from sqlalchemy import create_engine
-from sqlmodel import Session, select
+from sqlmodel import Session, col, select
 
 from chatter.api import create_app
+from chatter.conversations import require_channel
 from chatter.models import (
     Channel,
     Member,
@@ -18,7 +20,6 @@ from chatter.models import (
     User,
     WorldMeta,
 )
-from chatter.conversations import require_channel
 from chatter.scheduling import advance_clock, delete_scheduled, enqueue
 from chatter.seed import CLOCK_US
 from chatter.wire import ApiError
@@ -44,8 +45,11 @@ def test_scheduling_lifecycle_and_isolation(world_url: str) -> None:
                 ) as client,
             ):
 
-                async def call(method, **args):
-                    return (await client.post("/api/" + method, json=args)).json()
+                async def call(method: str, **args: Any) -> dict[str, Any]:
+                    return cast(
+                        dict[str, Any],
+                        (await client.post("/api/" + method, json=args)).json(),
+                    )
 
                 parent = (await call("chat.postMessage", channel=CHANNEL, text="root"))[
                     "ts"
@@ -117,7 +121,7 @@ def test_scheduling_lifecycle_and_isolation(world_url: str) -> None:
                 )["error"] == "invalid_scheduled_message_id"
 
                 # Both advances serialize on the clock.
-                async def drain(seconds):
+                async def drain(seconds: int) -> None:
                     async with app.state.sessions() as session:
                         await advance_clock(session, seconds)
 
@@ -126,7 +130,9 @@ def test_scheduling_lifecycle_and_isolation(world_url: str) -> None:
                     await advance_clock(session, 0)
                 with Session(engine) as sync:
                     messages = sync.exec(
-                        select(Message).where(Message.text.in_(["rich", "private"]))
+                        select(Message).where(
+                            col(Message.text).in_(["rich", "private"])
+                        )
                     ).all()
                     assert len(messages) == 2
                     rich = next(m for m in messages if m.text == "rich")
@@ -158,10 +164,13 @@ def test_validation_rate_pagination_and_cancel(world_url: str) -> None:
                 ) as client,
             ):
 
-                async def call(method, **args):
-                    return (await client.post("/api/" + method, json=args)).json()
+                async def call(method: str, **args: Any) -> dict[str, Any]:
+                    return cast(
+                        dict[str, Any],
+                        (await client.post("/api/" + method, json=args)).json(),
+                    )
 
-                async def schedule(at, **args):
+                async def schedule(at: float, **args: Any) -> dict[str, Any]:
                     return await call(
                         "chat.scheduleMessage",
                         channel=CHANNEL,
@@ -309,32 +318,32 @@ def test_failed_destination_and_rollback(world_url: str) -> None:
 def test_long_lived_session_refreshes_edited_job(world_url: str) -> None:
     async def run() -> None:
         app = create_app(world_url)
-        async with app.router.lifespan_context(app):
-            async with app.state.sessions() as original:
-                user = await original.get(User, "U0000ANA")
-                row = await enqueue(
-                    original,
-                    user,
-                    {"channel": CHANNEL, "post_at": NOW + 100, "text": "old"},
-                    origin="ui",
-                    commit=True,
-                )
-                async with app.state.sessions() as other:
-                    changed = await other.get(ScheduledMessage, row.id)
-                    changed.text = "edited"
-                    changed.post_at = NOW + 60
-                    await other.commit()
-                await advance_clock(original, 60)
-                assert (
-                    row.status == "sent" and row.text == "" and row.post_at == NOW + 60
-                )
-                messages = (
-                    await original.exec(select(Message).where(Message.text == "edited"))
-                ).all()
-                assert len(messages) == 1 and messages[0].user_id == user.id
-                assert not (
-                    await original.exec(select(Message).where(Message.text == "old"))
-                ).all()
+        async with (
+            app.router.lifespan_context(app),
+            app.state.sessions() as original,
+        ):
+            user = await original.get(User, "U0000ANA")
+            row = await enqueue(
+                original,
+                user,
+                {"channel": CHANNEL, "post_at": NOW + 100, "text": "old"},
+                origin="ui",
+                commit=True,
+            )
+            async with app.state.sessions() as other:
+                changed = await other.get(ScheduledMessage, row.id)
+                changed.text = "edited"
+                changed.post_at = NOW + 60
+                await other.commit()
+            await advance_clock(original, 60)
+            assert row.status == "sent" and row.text == "" and row.post_at == NOW + 60
+            messages = (
+                await original.exec(select(Message).where(Message.text == "edited"))
+            ).all()
+            assert len(messages) == 1 and messages[0].user_id == user.id
+            assert not (
+                await original.exec(select(Message).where(Message.text == "old"))
+            ).all()
 
     asyncio.run(run())
 
@@ -352,39 +361,41 @@ def test_long_lived_session_refreshes_author_and_destination(
 ) -> None:
     async def run() -> None:
         app = create_app(world_url)
-        async with app.router.lifespan_context(app):
-            async with app.state.sessions() as original:
-                user = await original.get(User, "U0000ANA")
-                row = await enqueue(
-                    original,
-                    user,
-                    {"channel": CHANNEL, "post_at": NOW + 60, "text": "do not send"},
-                    origin="ui",
-                    commit=True,
+        async with (
+            app.router.lifespan_context(app),
+            app.state.sessions() as original,
+        ):
+            user = await original.get(User, "U0000ANA")
+            row = await enqueue(
+                original,
+                user,
+                {"channel": CHANNEL, "post_at": NOW + 60, "text": "do not send"},
+                origin="ui",
+                commit=True,
+            )
+            channel = await original.get(Channel, CHANNEL)
+            member = await original.get(Member, (CHANNEL, user.id))
+            assert channel and member and not user.deleted
+            await original.commit()
+            async with app.state.sessions() as other:
+                if change == "archived":
+                    (await other.get(Channel, CHANNEL)).is_archived = True
+                elif change == "membership":
+                    await other.delete(await other.get(Member, (CHANNEL, user.id)))
+                else:
+                    (await other.get(User, user.id)).deleted = True
+                await other.commit()
+            await advance_clock(original, 60)
+            assert (
+                row.status == "failed"
+                and row.error == error
+                and row.text == "do not send"
+            )
+            assert not (
+                await original.exec(
+                    select(Message).where(Message.text == "do not send")
                 )
-                channel = await original.get(Channel, CHANNEL)
-                member = await original.get(Member, (CHANNEL, user.id))
-                assert channel and member and not user.deleted
-                await original.commit()
-                async with app.state.sessions() as other:
-                    if change == "archived":
-                        (await other.get(Channel, CHANNEL)).is_archived = True
-                    elif change == "membership":
-                        await other.delete(await other.get(Member, (CHANNEL, user.id)))
-                    else:
-                        (await other.get(User, user.id)).deleted = True
-                    await other.commit()
-                await advance_clock(original, 60)
-                assert (
-                    row.status == "failed"
-                    and row.error == error
-                    and row.text == "do not send"
-                )
-                assert not (
-                    await original.exec(
-                        select(Message).where(Message.text == "do not send")
-                    )
-                ).all()
+            ).all()
 
     asyncio.run(run())
 
@@ -392,43 +403,45 @@ def test_long_lived_session_refreshes_author_and_destination(
 def test_locked_cancel_refresh_and_channel_autoflush(world_url: str) -> None:
     async def run() -> None:
         app = create_app(world_url)
-        async with app.router.lifespan_context(app):
-            async with app.state.sessions() as original:
-                user = await original.get(User, "U0000ANA")
-                original.info["scheduling_token_fingerprint"] = "trusted"
-                row = await enqueue(
+        async with (
+            app.router.lifespan_context(app),
+            app.state.sessions() as original,
+        ):
+            user = await original.get(User, "U0000ANA")
+            original.info["scheduling_token_fingerprint"] = "trusted"
+            row = await enqueue(
+                original,
+                user,
+                {"channel": CHANNEL, "post_at": NOW + 120, "text": "keep"},
+                origin="api",
+                commit=True,
+            )
+            async with app.state.sessions() as other:
+                changed = await other.get(ScheduledMessage, row.id)
+                changed.post_at = NOW + 60
+                await other.commit()
+            with pytest.raises(ApiError) as error:
+                await delete_scheduled(
                     original,
                     user,
-                    {"channel": CHANNEL, "post_at": NOW + 120, "text": "keep"},
-                    origin="api",
-                    commit=True,
+                    {
+                        "channel": CHANNEL,
+                        "scheduled_message_id": row.scheduled_message_id,
+                    },
                 )
-                async with app.state.sessions() as other:
-                    changed = await other.get(ScheduledMessage, row.id)
-                    changed.post_at = NOW + 60
-                    await other.commit()
-                with pytest.raises(ApiError) as error:
-                    await delete_scheduled(
-                        original,
-                        user,
-                        {
-                            "channel": CHANNEL,
-                            "scheduled_message_id": row.scheduled_message_id,
-                        },
-                    )
-                assert (
-                    error.value.code == "invalid_scheduled_message_id"
-                    and row.post_at == NOW + 60
-                )
-                await original.rollback()
-                user = await original.get(User, "U0000ANA")
-                channel = await original.get(Channel, CHANNEL)
-                channel.topic = "pending edit"
-                refreshed = await require_channel(
-                    original, user, {"channel": CHANNEL}, "not_in_channel"
-                )
-                assert refreshed.topic == "pending edit"
-                await original.rollback()
+            assert (
+                error.value.code == "invalid_scheduled_message_id"
+                and row.post_at == NOW + 60
+            )
+            await original.rollback()
+            user = await original.get(User, "U0000ANA")
+            channel = await original.get(Channel, CHANNEL)
+            channel.topic = "pending edit"
+            refreshed = await require_channel(
+                original, user, {"channel": CHANNEL}, "not_in_channel"
+            )
+            assert refreshed.topic == "pending edit"
+            await original.rollback()
 
     asyncio.run(run())
 
@@ -436,38 +449,40 @@ def test_locked_cancel_refresh_and_channel_autoflush(world_url: str) -> None:
 def test_near_max_clock_and_zero_drain(world_url: str) -> None:
     async def run() -> None:
         app = create_app(world_url)
-        async with app.router.lifespan_context(app):
-            async with app.state.sessions() as session:
-                clock = await session.get(WorldMeta, "clock_us")
-                clock.value = str(2**63 - 1 - 2_000_000)
-                user = await session.get(User, "U0000ANA")
-                session.add(
-                    ScheduledMessage(
-                        id=str(uuid4()),
-                        scheduled_message_id="QOVERFLOW",
-                        user_id=user.id,
-                        channel_id=CHANNEL,
-                        text="future",
-                        post_at=2**63 - 1,
-                        date_created=NOW,
-                        origin="ui",
-                    )
+        async with (
+            app.router.lifespan_context(app),
+            app.state.sessions() as session,
+        ):
+            clock = await session.get(WorldMeta, "clock_us")
+            clock.value = str(2**63 - 1 - 2_000_000)
+            user = await session.get(User, "U0000ANA")
+            session.add(
+                ScheduledMessage(
+                    id=str(uuid4()),
+                    scheduled_message_id="QOVERFLOW",
+                    user_id=user.id,
+                    channel_id=CHANNEL,
+                    text="future",
+                    post_at=2**63 - 1,
+                    date_created=NOW,
+                    origin="ui",
                 )
-                await session.commit()
-                await advance_clock(session, 0)
-                assert clock.value == str(2**63 - 1 - 2_000_000)
-                with pytest.raises(ApiError) as error:
-                    await enqueue(
-                        session,
-                        user,
-                        {
-                            "channel": CHANNEL,
-                            "post_at": (2**63 - 1) // 1_000_000 + 1,
-                            "text": "too far",
-                        },
-                        origin="ui",
-                    )
-                assert error.value.code == "time_too_far"
-                await session.rollback()
+            )
+            await session.commit()
+            await advance_clock(session, 0)
+            assert clock.value == str(2**63 - 1 - 2_000_000)
+            with pytest.raises(ApiError) as error:
+                await enqueue(
+                    session,
+                    user,
+                    {
+                        "channel": CHANNEL,
+                        "post_at": (2**63 - 1) // 1_000_000 + 1,
+                        "text": "too far",
+                    },
+                    origin="ui",
+                )
+            assert error.value.code == "time_too_far"
+            await session.rollback()
 
     asyncio.run(run())

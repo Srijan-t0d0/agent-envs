@@ -1,5 +1,7 @@
 """SQLModel tables for the persisted workspace."""
 
+from typing import Any
+
 from sqlalchemy import JSON, BigInteger, Column, ForeignKeyConstraint, UniqueConstraint
 from sqlmodel import Field, SQLModel
 
@@ -76,7 +78,7 @@ class Draft(SQLModel, table=True):
     channel_id: str = Field(primary_key=True, foreign_key="channel.id")
     thread_ts: str = Field(default="", primary_key=True)
     text: str = ""
-    blocks: list[dict] | None = Field(
+    blocks: list[dict[str, Any]] | None = Field(
         default=None, sa_column=Column(JSON(none_as_null=True), nullable=True)
     )
     revision: int = Field(default=0, sa_type=BigInteger)
@@ -92,7 +94,7 @@ class ComposeDraft(SQLModel, table=True):
     name: str = ""
     expected_name: str = ""
     text: str = ""
-    blocks: list[dict] | None = Field(
+    blocks: list[dict[str, Any]] | None = Field(
         default=None, sa_column=Column(JSON(none_as_null=True), nullable=True)
     )
     revision: int = Field(default=0, sa_type=BigInteger)
@@ -109,7 +111,7 @@ class ScheduledMessage(SQLModel, table=True):
     channel_id: str = Field(foreign_key="channel.id", index=True)
     thread_ts: int | None = Field(default=None, sa_type=BigInteger)
     text: str
-    blocks: list[dict] | None = Field(
+    blocks: list[dict[str, Any]] | None = Field(
         default=None, sa_column=Column(JSON(none_as_null=True), nullable=True)
     )
     author_text: str | None = None
@@ -134,7 +136,7 @@ class Message(SQLModel, table=True):
     ts: int = Field(primary_key=True, sa_type=BigInteger)
     user_id: str = Field(foreign_key="user.id")
     text: str
-    blocks: list[dict] | None = Field(
+    blocks: list[dict[str, Any]] | None = Field(
         default=None, sa_column=Column(JSON(none_as_null=True), nullable=True)
     )
     thread_ts: int | None = Field(default=None, sa_type=BigInteger)

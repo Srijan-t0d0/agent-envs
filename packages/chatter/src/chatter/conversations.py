@@ -805,7 +805,7 @@ async def add_metadata_event(
 
 async def validate_post_message(
     session: AsyncSession, user: User, args: dict[str, Any]
-) -> tuple[Channel, str, list[dict] | None, int | None]:
+) -> tuple[Channel, str, list[dict[str, Any]] | None, int | None]:
     channel = await require_channel(session, user, args, "not_in_channel", lock=True)
     if channel.is_archived:
         raise ApiError("is_archived")
@@ -822,9 +822,9 @@ async def validate_post_message(
         raise ApiError("invalid_arguments")
     blocks = validate_blocks(args.get("blocks"))
     body = args.get("text")
-    if body is None and blocks:
+    if body is None and blocks is not None and blocks:
         body = fallback(blocks)
-    if (body is None or body == "") and not blocks:
+    if (body is None or body == "") and not bool(blocks):
         raise ApiError("no_text")
     if not isinstance(body, str):
         raise ApiError("invalid_arguments")
@@ -892,13 +892,13 @@ async def chat_update(
     channel, message = await mutation_target(session, user, args, "update")
     blocks = validate_blocks(args["blocks"]) if "blocks" in args else None
     body = args.get("text")
-    if "blocks" in args and blocks and body is None:
+    if "blocks" in args and blocks is not None and blocks and body is None:
         body = fallback(blocks)
     elif "blocks" in args and blocks == [] and body is None:
         body = message.text
     if body is None or (
         body == ""
-        and not blocks
+        and not bool(blocks)
         and not ("blocks" in args and blocks == [] and args.get("text") is None)
     ):
         raise ApiError("no_text")

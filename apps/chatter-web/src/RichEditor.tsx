@@ -62,7 +62,8 @@ const attrs = (b: { block_id?: string }) =>
   b.block_id ? ` data-block-id="${esc(b.block_id)}"` : "";
 function itemLabel(items: unknown[] | undefined, id: string, prefix: string) {
   const item = items?.find((x) => (x as { id?: string }).id === id) as
-    { name?: string; display_name?: string; real_name?: string } | undefined;
+    | { name?: string; display_name?: string; real_name?: string }
+    | undefined;
   return prefix + (item?.display_name || item?.real_name || item?.name || id);
 }
 function inlineHtml(

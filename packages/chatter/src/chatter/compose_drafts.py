@@ -168,7 +168,7 @@ async def list_drafts(session: AsyncSession, user: User) -> list[dict[str, Any]]
             .order_by(ComposeDraft.id)
         )
     ).all()
-    return [projection(row.id, row) for row in rows if row.text or row.blocks]
+    return [projection(row.id, row) for row in rows if row.text or bool(row.blocks)]
 
 
 async def save_draft(

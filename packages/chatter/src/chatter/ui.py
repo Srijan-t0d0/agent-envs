@@ -201,7 +201,7 @@ def create_ui_app(url: str) -> FastAPI:
                     raise ApiError("draft_conflict", draft=current)
                 if draft is None or any(data[key] != current[key] for key in data):
                     raise ApiError("draft_conflict", draft=current)
-                if draft.deleted or (not draft.text.strip() and not draft.blocks):
+                if draft.deleted or (not draft.text.strip() and not bool(draft.blocks)):
                     raise ApiError("no_text")
                 if not draft.channel and not draft.users:
                     raise ApiError("invalid_arguments")
@@ -223,7 +223,7 @@ def create_ui_app(url: str) -> FastAPI:
                         only_if_empty=True,
                     )
                 message_args: dict[str, Any] = {"channel": channel_id}
-                if draft.blocks:
+                if bool(draft.blocks):
                     message_args["blocks"] = draft.blocks
                 else:
                     message_args["text"] = draft.text

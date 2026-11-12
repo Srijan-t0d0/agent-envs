@@ -76,7 +76,8 @@ function parseTime(value: string) {
   const match = /^(\d{1,2}):([0-5]\d)\s*(am|pm)$/i.exec(value.trim());
   if (!match || Number(match[1]) < 1 || Number(match[1]) > 12) return;
   return timeValue(
-    (Number(match[1]) % 12 + (match[3].toLowerCase() === "pm" ? 12 : 0)) * 60 +
+    ((Number(match[1]) % 12) + (match[3].toLowerCase() === "pm" ? 12 : 0)) *
+      60 +
       Number(match[2]),
   );
 }
@@ -94,7 +95,8 @@ function parseDate(value: string) {
       ? Number(numeric[1])
       : "january february march april may june july august september october november december"
           .split(" ")
-          .findIndex((value) => value === name || value.slice(0, 3) === name) + 1;
+          .findIndex((value) => value === name || value.slice(0, 3) === name) +
+        1;
   const date = new Date(
     `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}T00:00:00Z`,
   );
@@ -103,7 +105,8 @@ function parseDate(value: string) {
     date.getUTCFullYear() !== year ||
     date.getUTCMonth() + 1 !== month ||
     date.getUTCDate() !== day
-  ) return;
+  )
+    return;
   return date.toISOString().slice(0, 10);
 }
 
@@ -193,14 +196,18 @@ export function ScheduleButton({
     });
   }
   const quickChoices = choices
-    .sort((a, b) =>
-      a.when.date.localeCompare(b.when.date) ||
-      a.when.time.localeCompare(b.when.time),
+    .sort(
+      (a, b) =>
+        a.when.date.localeCompare(b.when.date) ||
+        a.when.time.localeCompare(b.when.time),
     )
-    .filter((item, index, all) =>
-      all.findIndex((other) =>
-        other.when.date === item.when.date && other.when.time === item.when.time,
-      ) === index,
+    .filter(
+      (item, index, all) =>
+        all.findIndex(
+          (other) =>
+            other.when.date === item.when.date &&
+            other.when.time === item.when.time,
+        ) === index,
     );
   const choose = (when: When) => {
     setOpen(false);
@@ -336,7 +343,10 @@ export function ScheduleModal({
         }
       : localParts(initial, clock.timezone.name);
   const minimum = localParts(clock.world_time + 300, clock.timezone.name);
-  const maximum = localParts(clock.world_time + 120 * 86400, clock.timezone.name);
+  const maximum = localParts(
+    clock.world_time + 120 * 86400,
+    clock.timezone.name,
+  );
   function bounded(value: string) {
     return value < `${minimum.date}T${minimum.time}`
       ? `${minimum.date}T${minimum.time}`
@@ -354,7 +364,9 @@ export function ScheduleModal({
   const [timeOpen, setTimeOpen] = useState(false);
   const [pending, setPending] = useState(false);
   const submitLock = useRef(false);
-  const [error, setError] = useState<{ date: string; time: string } | "unknown">();
+  const [error, setError] = useState<
+    { date: string; time: string } | "unknown"
+  >();
   const blockedByError =
     error === "unknown" ||
     (typeof error === "object" && error.date === date && error.time === time);
@@ -371,7 +383,9 @@ export function ScheduleModal({
     available,
   );
   const filtered = times.filter((value) =>
-    displayTime(value).toLowerCase().includes(query?.toLowerCase() ?? ""),
+    displayTime(value)
+      .toLowerCase()
+      .includes(query?.toLowerCase() ?? ""),
   );
   const [year, mon] = month.split("-").map(Number);
   const firstDay = new Date(Date.UTC(year, mon - 1, 1)).getUTCDay();
@@ -464,7 +478,8 @@ export function ScheduleModal({
         <div
           className="schedule-date-wrap"
           onBlur={(event) => {
-            if (!event.currentTarget.contains(event.relatedTarget)) commitDate();
+            if (!event.currentTarget.contains(event.relatedTarget))
+              commitDate();
           }}
         >
           <div className="schedule-field">
@@ -702,7 +717,9 @@ export function ScheduleModal({
               await onSubmit({ date, time, remember_time: true });
               onClose();
             } catch (reason) {
-              setError(isInvalidScheduleTime(reason) ? { date, time } : "unknown");
+              setError(
+                isInvalidScheduleTime(reason) ? { date, time } : "unknown",
+              );
             } finally {
               submitLock.current = false;
               setPending(false);

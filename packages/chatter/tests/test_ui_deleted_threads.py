@@ -11,11 +11,17 @@ import pytest
 import uvicorn
 from slack_sdk import WebClient
 from slack_sdk.errors import SlackApiError
+from slack_sdk.web.slack_response import SlackResponse
 from sqlmodel import Session, create_engine, select
 
 from chatter.models import Message, Reaction
 from chatter.ui import create_ui_app
 from chatter.wire import ts_key
+
+
+def payload(response: SlackResponse) -> dict[str, Any]:
+    assert isinstance(response.data, dict)
+    return response.data
 
 
 @pytest.fixture
@@ -48,19 +54,19 @@ def test_post_to_deleted_root(ui_url: str, world_url: str) -> None:
     channel = "C0000LDS"
     sdk = WebClient(token="xoxp-ana", base_url=f"{ui_url}/api/", retry_handlers=[])
     outsider = WebClient(token="xoxp-ben", base_url=f"{ui_url}/api/", retry_handlers=[])
-    parent = sdk.chat_postMessage(channel=channel, text="deleted secret")["ts"]
-    first = sdk.chat_postMessage(channel=channel, text="first reply", thread_ts=parent)[
-        "ts"
-    ]
+    parent = payload(sdk.chat_postMessage(channel=channel, text="deleted secret"))["ts"]
+    first = payload(
+        sdk.chat_postMessage(channel=channel, text="first reply", thread_ts=parent)
+    )["ts"]
     sdk.chat_delete(channel=channel, ts=parent)
-    posted = sdk.chat_postMessage(
-        channel=channel, text="after deletion", thread_ts=parent
+    posted = payload(
+        sdk.chat_postMessage(channel=channel, text="after deletion", thread_ts=parent)
     )
     assert posted["message"]["thread_ts"] == parent
     second = posted["ts"]
     assert ts_key(second) > ts_key(first) > ts_key(parent)
-    through_reply = sdk.chat_postMessage(
-        channel=channel, text="through reply", thread_ts=first
+    through_reply = payload(
+        sdk.chat_postMessage(channel=channel, text="through reply", thread_ts=first)
     )["ts"]
     assert ts_key(through_reply) > ts_key(second)
     with pytest.raises(SlackApiError) as denied:
@@ -124,8 +130,10 @@ def test_post_to_deleted_root(ui_url: str, world_url: str) -> None:
                 "messages"
             ]
         ]
-        fresh = sdk.chat_postMessage(
-            channel=channel, text="revived thread", thread_ts=parent
+        fresh = payload(
+            sdk.chat_postMessage(
+                channel=channel, text="revived thread", thread_ts=parent
+            )
         )["ts"]
         assert ts_key(fresh) > ts_key(through_reply)
         history = http.get("/ui/history", params={"channel": channel}).json()
@@ -159,11 +167,15 @@ def test_post_to_deleted_root(ui_url: str, world_url: str) -> None:
 def test_deleted_root_discovery_and_thread(ui_url: str, world_url: str) -> None:
     channel = "C0000LDS"
     sdk = WebClient(token="xoxp-ana", base_url=f"{ui_url}/api/", retry_handlers=[])
-    parent = sdk.chat_postMessage(channel=channel, text="secret deleted root")["ts"]
+    parent = payload(sdk.chat_postMessage(channel=channel, text="secret deleted root"))[
+        "ts"
+    ]
     replies = [
-        sdk.chat_postMessage(channel=channel, text=f"retained {i}", thread_ts=parent)[
-            "ts"
-        ]
+        payload(
+            sdk.chat_postMessage(
+                channel=channel, text=f"retained {i}", thread_ts=parent
+            )
+        )["ts"]
         for i in range(3)
     ]
     sdk.reactions_add(channel=channel, timestamp=parent, name="eyes")
@@ -237,7 +249,9 @@ def test_deleted_root_discovery_and_thread(ui_url: str, world_url: str) -> None:
             assert "secret deleted root" not in str(history)
             assert parent not in [
                 row["ts"]
-                for row in sdk.conversations_history(channel=channel)["messages"]
+                for row in payload(sdk.conversations_history(channel=channel))[
+                    "messages"
+                ]
             ]
             page = get("/ui/replies", channel=channel, ts=parent, limit=1)
             assert page["messages"] == [placeholder] and page["has_more"]

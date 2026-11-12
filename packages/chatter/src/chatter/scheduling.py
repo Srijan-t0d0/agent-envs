@@ -261,7 +261,7 @@ async def list_scheduled(
     limit = page_limit(args)
     rows = (
         await session.exec(
-            query.order_by(ScheduledMessage.post_at, ScheduledMessage.id).limit(
+            query.order_by(col(ScheduledMessage.post_at), ScheduledMessage.id).limit(
                 limit + 1
             )
         )
@@ -340,7 +340,7 @@ async def advance_clock(
                 ScheduledMessage.status == "pending",
                 ScheduledMessage.post_at <= new_clock // 1_000_000,
             )
-            .order_by(ScheduledMessage.post_at, ScheduledMessage.id)
+            .order_by(col(ScheduledMessage.post_at), ScheduledMessage.id)
             .with_for_update()
             .execution_options(populate_existing=True)
         )

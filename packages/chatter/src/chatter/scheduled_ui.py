@@ -1,11 +1,11 @@
 """Private, transactional scheduling and persisted editing workflows."""
 
 import re
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from sqlmodel import select
+from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from chatter import compose_drafts, drafts
@@ -37,10 +37,10 @@ def local_time(user: User, args: dict[str, Any]) -> int:
         naive = datetime.strptime(date + " " + time, "%Y-%m-%d %H:%M")
         zone = ZoneInfo(user.tz)
         local = naive.replace(tzinfo=zone, fold=0)
-        utc = local.astimezone(timezone.utc)
+        utc = local.astimezone(UTC)
         if utc.astimezone(zone).replace(tzinfo=None) != naive:
             raise ApiError("invalid_time")
-        return int((utc - datetime(1970, 1, 1, tzinfo=timezone.utc)).total_seconds())
+        return int((utc - datetime(1970, 1, 1, tzinfo=UTC)).total_seconds())
     except (ValueError, OverflowError, ZoneInfoNotFoundError):
         raise ApiError("invalid_arguments") from None
 
@@ -53,10 +53,10 @@ def revision(args: dict[str, Any], key: str = "revision") -> int:
 
 
 def body_args(
-    channel: str, text: str, blocks: list[dict] | None, thread: str = ""
+    channel: str, text: str, blocks: list[dict[str, Any]] | None, thread: str = ""
 ) -> dict[str, Any]:
     args: dict[str, Any] = {"channel": channel}
-    if blocks:
+    if bool(blocks):
         args["blocks"] = blocks
     else:
         args["text"] = text
@@ -183,10 +183,11 @@ async def list_scheduled(session: AsyncSession, user: User) -> dict[str, Any]:
                 ScheduledMessage.origin == "ui",
                 ScheduledMessage.status == "pending",
             )
-            .order_by(ScheduledMessage.post_at, ScheduledMessage.id)
+            .order_by(col(ScheduledMessage.post_at), ScheduledMessage.id)
         )
     ).all()
     clock = await session.get(WorldMeta, "clock_us")
+    assert clock is not None
     recent = await session.get(
         WorldMeta, f"recent_custom_time:{user.id}", populate_existing=True
     )
@@ -318,6 +319,7 @@ async def update(
     )
     target, text, blocks, thread = await validate_post_message(session, user, message)
     clock = await session.get(WorldMeta, "clock_us")
+    assert clock is not None
     await validate_schedule_time(
         session, target.id, row.post_at, int(clock.value), exclude_id=row.id
     )
@@ -344,6 +346,7 @@ async def reschedule(
 ) -> dict[str, Any]:
     when = local_time(user, args)
     clock = await session.get(WorldMeta, "clock_us")
+    assert clock is not None
     await validate_schedule_time(
         session, row.channel_id, when, int(clock.value), exclude_id=row.id
     )

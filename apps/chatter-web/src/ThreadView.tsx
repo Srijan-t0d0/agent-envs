@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { loadReplies, type Message, type User, type Channel } from "./api";
 import { RichEditor } from "./RichEditor";
 import { hasRichContent, type RichBlocks } from "./rich-text";
-import { Icon, Unavailable } from "./icons";
+import { Icon } from "./icons";
 import { MessageEditor, type MessageMutation } from "./MessageEditor";
 import {
   ReactionChips,

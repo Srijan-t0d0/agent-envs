@@ -1,6 +1,7 @@
 """Private scheduling integration against disposable worlds."""
 
 import asyncio
+from typing import Any, cast
 from uuid import uuid4
 
 import httpx
@@ -29,7 +30,7 @@ BLOCKS = [
 ]
 
 
-def compose_body(ident, **changes):
+def compose_body(ident: str, **changes: Any) -> dict[str, Any]:
     return {
         "id": ident,
         "users": [],
@@ -45,7 +46,7 @@ def compose_body(ident, **changes):
 
 
 def test_draft_consumption_edit_cancel_and_delivery(world_url: str) -> None:
-    async def run():
+    async def run() -> None:
         app = create_ui_app(world_url)
         async with (
             app.router.lifespan_context(app),
@@ -56,8 +57,10 @@ def test_draft_consumption_edit_cancel_and_delivery(world_url: str) -> None:
             ) as client,
         ):
 
-            async def post(path, body):
-                return (await client.post("/ui/" + path, json=body)).json()
+            async def post(path: str, body: dict[str, Any]) -> dict[str, Any]:
+                return cast(
+                    dict[str, Any], (await client.post("/ui/" + path, json=body)).json()
+                )
 
             root = (
                 await client.post(
@@ -201,7 +204,7 @@ def test_draft_consumption_edit_cancel_and_delivery(world_url: str) -> None:
 def test_compose_schedule_update_reschedule_send_delete_and_isolation(
     world_url: str,
 ) -> None:
-    async def run():
+    async def run() -> None:
         app = create_ui_app(world_url)
         async with (
             app.router.lifespan_context(app),
@@ -212,8 +215,10 @@ def test_compose_schedule_update_reschedule_send_delete_and_isolation(
             ) as client,
         ):
 
-            async def post(path, body):
-                return (await client.post("/ui/" + path, json=body)).json()
+            async def post(path: str, body: dict[str, Any]) -> dict[str, Any]:
+                return cast(
+                    dict[str, Any], (await client.post("/ui/" + path, json=body)).json()
+                )
 
             ident, other = str(uuid4()), str(uuid4())
             assert (await post("compose-draft", compose_body(ident)))["ok"]
@@ -351,7 +356,7 @@ def test_compose_schedule_update_reschedule_send_delete_and_isolation(
 
 
 def test_working_update_and_concurrent_slot_send(world_url: str) -> None:
-    async def run():
+    async def run() -> None:
         app = create_ui_app(world_url)
         async with (
             app.router.lifespan_context(app),
@@ -362,8 +367,10 @@ def test_working_update_and_concurrent_slot_send(world_url: str) -> None:
             ) as client,
         ):
 
-            async def post(path, body):
-                return (await client.post("/ui/" + path, json=body)).json()
+            async def post(path: str, body: dict[str, Any]) -> dict[str, Any]:
+                return cast(
+                    dict[str, Any], (await client.post("/ui/" + path, json=body)).json()
+                )
 
             ident = str(uuid4())
             await post("compose-draft", compose_body(ident))
@@ -458,7 +465,7 @@ def test_working_update_and_concurrent_slot_send(world_url: str) -> None:
 def test_cancel_requeue_self_dm_and_delivery_recovers_working_copy(
     world_url: str,
 ) -> None:
-    async def run():
+    async def run() -> None:
         app = create_ui_app(world_url)
         async with (
             app.router.lifespan_context(app),
@@ -469,8 +476,10 @@ def test_cancel_requeue_self_dm_and_delivery_recovers_working_copy(
             ) as client,
         ):
 
-            async def post(path, body):
-                return (await client.post("/ui/" + path, json=body)).json()
+            async def post(path: str, body: dict[str, Any]) -> dict[str, Any]:
+                return cast(
+                    dict[str, Any], (await client.post("/ui/" + path, json=body)).json()
+                )
 
             ident = str(uuid4())
             await post(
@@ -545,7 +554,7 @@ def test_cancel_requeue_self_dm_and_delivery_recovers_working_copy(
 
 
 def test_unrelated_compose_collision_is_not_overwritten(world_url: str) -> None:
-    async def run():
+    async def run() -> None:
         app = create_ui_app(world_url)
         async with (
             app.router.lifespan_context(app),
@@ -556,8 +565,10 @@ def test_unrelated_compose_collision_is_not_overwritten(world_url: str) -> None:
             ) as client,
         ):
 
-            async def post(path, body):
-                return (await client.post("/ui/" + path, json=body)).json()
+            async def post(path: str, body: dict[str, Any]) -> dict[str, Any]:
+                return cast(
+                    dict[str, Any], (await client.post("/ui/" + path, json=body)).json()
+                )
 
             await post(
                 "draft",
@@ -605,7 +616,7 @@ def test_unrelated_compose_collision_is_not_overwritten(world_url: str) -> None:
 def test_delivery_consumes_unchanged_working_copy(
     world_url: str, delivery: str, changed: bool
 ) -> None:
-    async def run():
+    async def run() -> None:
         app = create_ui_app(world_url)
         async with (
             app.router.lifespan_context(app),
@@ -616,8 +627,10 @@ def test_delivery_consumes_unchanged_working_copy(
             ) as client,
         ):
 
-            async def post(path, body):
-                return (await client.post("/ui/" + path, json=body)).json()
+            async def post(path: str, body: dict[str, Any]) -> dict[str, Any]:
+                return cast(
+                    dict[str, Any], (await client.post("/ui/" + path, json=body)).json()
+                )
 
             ident = str(uuid4())
             await post(
@@ -675,7 +688,7 @@ def test_delivery_consumes_unchanged_working_copy(
 
 
 def test_foreign_and_pending_queue_collisions_preserve_drafts(world_url: str) -> None:
-    async def run():
+    async def run() -> None:
         app = create_ui_app(world_url)
         async with (
             app.router.lifespan_context(app),
@@ -686,14 +699,19 @@ def test_foreign_and_pending_queue_collisions_preserve_drafts(world_url: str) ->
             ) as client,
         ):
 
-            async def post(path, body, token="xoxp-ana"):
-                return (
-                    await client.post(
-                        "/ui/" + path,
-                        json=body,
-                        headers={"Authorization": "Bearer " + token},
-                    )
-                ).json()
+            async def post(
+                path: str, body: dict[str, Any], token: str = "xoxp-ana"
+            ) -> dict[str, Any]:
+                return cast(
+                    dict[str, Any],
+                    (
+                        await client.post(
+                            "/ui/" + path,
+                            json=body,
+                            headers={"Authorization": "Bearer " + token},
+                        )
+                    ).json(),
+                )
 
             await post(
                 "draft",
@@ -767,7 +785,7 @@ def test_foreign_and_pending_queue_collisions_preserve_drafts(world_url: str) ->
 
 
 def test_cancelled_thread_draft_reroute_clears_thread(world_url: str) -> None:
-    async def run():
+    async def run() -> None:
         app = create_ui_app(world_url)
         async with (
             app.router.lifespan_context(app),
@@ -778,8 +796,10 @@ def test_cancelled_thread_draft_reroute_clears_thread(world_url: str) -> None:
             ) as client,
         ):
 
-            async def post(path, body):
-                return (await client.post("/ui/" + path, json=body)).json()
+            async def post(path: str, body: dict[str, Any]) -> dict[str, Any]:
+                return cast(
+                    dict[str, Any], (await client.post("/ui/" + path, json=body)).json()
+                )
 
             root = (
                 await client.post(
@@ -852,7 +872,7 @@ def test_cancelled_thread_draft_reroute_clears_thread(world_url: str) -> None:
     asyncio.run(run())
 
 
-def test_timezone_strict_and_dst():
+def test_timezone_strict_and_dst() -> None:
     user = User(id="u", name="u", real_name="u", tz="America/New_York")
     with pytest.raises(ApiError) as gap:
         local_time(user, {"date": "2026-03-08", "time": "02:30"})

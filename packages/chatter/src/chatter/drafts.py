@@ -89,7 +89,7 @@ async def list_drafts(session: AsyncSession, user: User) -> list[dict[str, Any]]
     return [
         projection(row.channel_id, row.thread_ts, row)
         for row in rows
-        if row.text or row.blocks
+        if row.text or bool(row.blocks)
     ]
 
 
@@ -113,7 +113,7 @@ async def save_draft(
 ) -> dict[str, Any]:
     text, revision, blocks = validate_draft(args)
     channel, thread = await target(
-        session, user, args, lock=True, recover=not text and not blocks
+        session, user, args, lock=True, recover=not text and not bool(blocks)
     )
     draft = await session.get(Draft, (user.id, channel, thread))
     current = projection(channel, thread, draft)
@@ -133,7 +133,7 @@ async def send_draft(
     session: AsyncSession, user: User, args: dict[str, Any]
 ) -> dict[str, Any]:
     text, revision, blocks = validate_draft(args)
-    if not text and not blocks:
+    if not text and not bool(blocks):
         raise ApiError("no_text")
     channel, thread = await target(session, user, args, lock=True)
     draft = await session.get(Draft, (user.id, channel, thread))
@@ -146,7 +146,7 @@ async def send_draft(
         raise ApiError("draft_conflict", draft=current)
     assert draft is not None
     message_args: dict[str, Any] = {"channel": channel}
-    if blocks:
+    if bool(blocks):
         message_args["blocks"] = blocks
     else:
         message_args["text"] = text

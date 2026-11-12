@@ -364,12 +364,13 @@ def main() -> None:
             token="xoxp-ana",
             base_url=f"http://127.0.0.1:{configured_port('backend_port')}/api/",
         )
-        pages = [
-            list(page["messages"])
-            for page in client.conversations_replies(
-                channel="C0000GEN", ts=sys.argv[2], limit=100
-            )
-        ]
+        pages = []
+        for page in client.conversations_replies(
+            channel="C0000GEN", ts=sys.argv[2], limit=100
+        ):
+            messages = page["messages"]
+            assert isinstance(messages, list)
+            pages.append(list(messages))
         print(json.dumps(pages))
     elif command == "sdk-history":
         from slack_sdk import WebClient
@@ -378,10 +379,11 @@ def main() -> None:
             token="xoxp-ana",
             base_url=f"http://127.0.0.1:{configured_port('backend_port')}/api/",
         )
-        pages = [
-            [message["ts"] for message in page["messages"]]
-            for page in client.conversations_history(channel="C0000GEN", limit=100)
-        ]
+        pages = []
+        for page in client.conversations_history(channel="C0000GEN", limit=100):
+            messages = page["messages"]
+            assert isinstance(messages, list)
+            pages.append([message["ts"] for message in messages])
         print(json.dumps(pages))
     elif command == "snapshot":
         print(json.dumps(snapshot(url), sort_keys=True))

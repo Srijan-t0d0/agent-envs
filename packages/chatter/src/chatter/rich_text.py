@@ -3,7 +3,8 @@
 import json
 import re
 import unicodedata
-from typing import Any
+from typing import Any, Never, cast
+
 from pydantic import AnyUrl, ValidationError
 
 from chatter.wire import ApiError
@@ -13,7 +14,7 @@ def validate_blocks(blocks: Any) -> list[dict[str, Any]] | None:
     if blocks is None:
         return None
 
-    def fail() -> None:
+    def fail() -> Never:
         raise ApiError("invalid_blocks")
 
     if isinstance(blocks, str):
@@ -121,8 +122,8 @@ def validate_blocks(blocks: Any) -> list[dict[str, Any]] | None:
                 parts = AnyUrl(url)
                 if (
                     parts.scheme not in {"http", "https", "mailto"}
-                    or (parts.scheme == "mailto" and not parts.path)
-                    or (parts.scheme in {"http", "https"} and not parts.host)
+                    or (parts.scheme == "mailto" and not bool(parts.path))
+                    or (parts.scheme in {"http", "https"} and not bool(parts.host))
                     or any(c.isspace() or c in "<>|" for c in url)
                 ):
                     fail()
@@ -163,7 +164,7 @@ def validate_blocks(blocks: Any) -> list[dict[str, Any]] | None:
         fail()
     for block in blocks:
         node(block, {"rich_text", "header", "divider"})
-    return blocks
+    return cast(list[dict[str, Any]], blocks)
 
 
 def fallback(blocks: list[dict[str, Any]]) -> str:
