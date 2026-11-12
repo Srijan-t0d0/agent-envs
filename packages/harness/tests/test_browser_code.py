@@ -621,6 +621,70 @@ def test_supplied_runtime_summary(
     )
 
 
+@pytest.mark.parametrize("capture_final", [False, True])
+def test_optional_final_capture(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capture_final: bool
+) -> None:
+    class Runtime(CodeContainer):
+        target = "owned-loopback-ui-v1"
+
+        def __init__(self, image: str) -> None:
+            super().__init__(image)
+            self.events: list[str] = []
+
+        @override
+        async def start(self) -> Message:
+            self.url = "http://127.0.0.1:8080/"
+            return {"browser": {}, "playwright": "test"}
+
+        @override
+        async def stop_worker(self) -> None:
+            self.events.append("stop_worker")
+            self.worker_stopped = True
+
+        @override
+        async def final_state(self) -> tuple[Message, bytes, Message]:
+            self.events.append("final_state")
+            return {"state": "captured"}, b"image", {}
+
+        @override
+        async def close(self) -> list[Message]:
+            self.events.append("close")
+            return []
+
+    monkeypatch.setattr(
+        browser_code.Evidence, "worker_images", lambda *_: ({}, ["obs-0001"])
+    )
+    monkeypatch.setattr(
+        browser_code,
+        "observation_message",
+        lambda *_: {"role": "user", "content": "image"},
+    )
+    image = "sha256:" + "0" * 64
+    runtime = Runtime(image)
+    path = tmp_path / "attempt"
+    result = asyncio.run(
+        browser_code.run_browser_code(
+            ScriptedProvider([finish()]),
+            "task",
+            runtime.target,
+            path,
+            image=image,
+            runtime=runtime,
+            capture_final=capture_final,
+        )
+    )
+    assert runtime.events == (
+        ["stop_worker", "final_state", "close"]
+        if capture_final
+        else ["stop_worker", "close"]
+    )
+    assert result["stop_reason"] == "finish"
+    assert result["final_observation_id"] == ("obs-0001" if capture_final else None)
+    assert json.loads((path / "summary.json").read_text()) == result
+    assert (path / "trusted-fixture-state.json").exists() is capture_final
+
+
 def test_artifact_basename_and_size_boundary(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

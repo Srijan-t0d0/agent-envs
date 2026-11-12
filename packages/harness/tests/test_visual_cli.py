@@ -29,6 +29,43 @@ def test_cli_requires_explicit_target_model_and_cost_acknowledgement() -> None:
     assert parsed.provider_timeout == 30 and parsed.operation_timeout == 5
 
 
+def test_openai_selection(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    pytest.importorskip("playwright")
+    from harness import visual
+    from harness.openai import OpenAIProvider
+
+    task = tmp_path / "task"
+    task.write_text("task")
+    args = [
+        str(task),
+        "--approved-url",
+        "http://127.0.0.1/",
+        "--artifacts",
+        str(tmp_path / "out"),
+        "--model",
+        "gpt-6-luna",
+        "--provider",
+        "openai",
+        "--cost-approved",
+    ]
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    with pytest.raises(SystemExit, match="OPENAI_API_KEY"):
+        asyncio.run(main(args))
+    with pytest.raises(SystemExit, match="--only"):
+        asyncio.run(main([*args, "--only", "host"]))
+    monkeypatch.setenv("OPENAI_API_KEY", "openai-test-key")
+
+    async def run(provider: Provider, *args: Any, **kwargs: Any) -> Message:
+        assert isinstance(provider, OpenAIProvider)
+        assert str(provider.http.base_url) == "https://api.openai.com/v1/"
+        assert provider.http.headers["Authorization"] == "Bearer openai-test-key"
+        assert provider.routing is None
+        return {"stop_reason": "done"}
+
+    monkeypatch.setattr(visual, "run_visual", run)
+    assert asyncio.run(main(args)) == 0
+
+
 def test_explicit_cli_uses_existing_provider_without_mcp(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

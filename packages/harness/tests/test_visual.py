@@ -21,6 +21,28 @@ from harness.evidence import reconstruct_input
 from harness.loop import Message, ScriptedProvider
 
 
+def test_tool_schema_accepts_openai_object_root_without_weakening_actions() -> None:
+    schema = visual.TOOLS[0]["function"]["parameters"]
+    assert schema["type"] == "object"
+    assert not {"oneOf", "anyOf", "allOf", "enum", "const", "not"}.intersection(schema)
+    assert schema["properties"]["kind"]["enum"] == [
+        "click",
+        "type",
+        "press",
+        "scroll",
+        "wait",
+        "done",
+    ]
+    assert schema["additionalProperties"] is False
+    for value in (
+        {"kind": "click"},
+        {"kind": "done", "x": 1},
+        {"kind": "click", "x": 1280, "y": 0},
+    ):
+        with pytest.raises(ValueError):
+            visual.ACTION.validate_python(value)
+
+
 @pytest.fixture
 def app(tmp_path: Path) -> Iterator[tuple[str, list[str]]]:
     # Local fixture records submissions and requests independently of browser evidence.

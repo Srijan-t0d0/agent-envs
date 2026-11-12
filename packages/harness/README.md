@@ -34,6 +34,14 @@ uv run --no-sync --env-file .env python -m harness.visual_cli TASK_FILE \
 #           --provider-timeout 30 --operation-timeout 5
 ```
 
+For direct OpenAI, add `--provider openai --model gpt-6-luna` and set
+`OPENAI_API_KEY` on the trusted runner host. The browser-code CLI accepts the same
+provider option. OpenRouter remains the default; `--only` is OpenRouter-only.
+Direct Luna uses `reasoning_effort=none` because Chat Completions function tools
+require it, with a 4096-token completion cap. Both providers keep missing dollar
+cost telemetry unknown rather than reporting zero. See the
+[matched Chatter smoke report](../../evals/reports/chatter-luna-comparison.md).
+
 `OPENROUTER_API_KEY` remains in the trusted HTTP provider. There is no URL/model default in this CLI. The existing `python -m harness` MCP CLI is unchanged. Ctrl-C/SIGTERM cancels the attempt and runs bounded finalization; SIGKILL, machine failure and unavailable storage cannot guarantee evidence writes.
 
 ## Runtime contract

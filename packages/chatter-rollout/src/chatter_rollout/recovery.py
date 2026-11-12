@@ -7,8 +7,9 @@ import signal
 from pathlib import Path
 from typing import Any
 
-from chatter_rollout.attempt import command, save
+from chatter_rollout.attempt import command
 from harness.code_container import docker_command
+from harness.evidence import save
 from harness.sandbox import recover_sandbox
 
 Message = dict[str, Any]

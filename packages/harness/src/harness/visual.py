@@ -98,8 +98,30 @@ TOOLS: list[Message] = [
         "type": "function",
         "function": {
             "name": "computer_action",
-            "description": "Declare exactly one bounded viewport action. done ends, not grades.",
-            "parameters": {"type": "object", **ACTION.json_schema()},
+            "description": (
+                "Declare exactly one bounded viewport action. click: kind,x,y; "
+                "type: kind,text; press: kind,key; scroll: kind,x,y,delta_y; "
+                "wait: kind,ms; done: kind only. No other fields. done ends, not grades."
+            ),
+            # OpenAI rejects top-level unions; ACTION still enforces each exact variant.
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    **{
+                        key: value
+                        for action in (Click, Type, Press, Scroll, Wait, Done)
+                        for key, value in action.model_json_schema()[
+                            "properties"
+                        ].items()
+                    },
+                    "kind": {
+                        "type": "string",
+                        "enum": ["click", "type", "press", "scroll", "wait", "done"],
+                    },
+                },
+                "required": ["kind"],
+                "additionalProperties": False,
+            },
         },
     }
 ]
@@ -249,7 +271,9 @@ async def run_visual(
     active: Message | None = None  # Hold the current decision record.
     phase = "browser"  # Track execution phase for error reporting.
     cancelled = False  # Track whether execution was cancelled.
-    calls_start = len(getattr(provider, "calls", []))  # Exclude calls from earlier attempts.
+    calls_start = len(
+        getattr(provider, "calls", [])
+    )  # Exclude calls from earlier attempts.
 
     # Restrict provider telemetry to calls made during this attempt.
     def supplied_calls() -> list[Message]:

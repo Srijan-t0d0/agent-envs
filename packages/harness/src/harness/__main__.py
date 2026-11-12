@@ -110,6 +110,7 @@ async def main() -> int:
                 args.summary.parent.mkdir(parents=True, exist_ok=True)
                 args.summary.write_text(summary + "\n")
             print(summary)
+    assert episode is not None
     print(f"answer: {episode.answer}")
     return 0
 

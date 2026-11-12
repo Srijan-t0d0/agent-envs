@@ -12,6 +12,21 @@ from urllib.parse import urlsplit
 from harness.loop import Message
 
 
+def save(path: Path, value: Message) -> None:
+    temporary = path.with_suffix(".tmp")
+    with temporary.open("w", encoding="utf-8") as stream:
+        json.dump(value, stream, indent=2, allow_nan=False)
+        stream.write("\n")
+        stream.flush()
+        os.fsync(stream.fileno())
+    temporary.replace(path)
+    directory = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fsync(directory)
+    finally:
+        os.close(directory)
+
+
 # Redact recognizable secrets, embedded images, and URLs from recorded text.
 def _sanitize_text(value: str, *, source: bool = False) -> str:
     # Catch configured secrets in literal and common escaped representations.

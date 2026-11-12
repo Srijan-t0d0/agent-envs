@@ -206,6 +206,7 @@ async def run_browser_code(
     provider_timeout: float = 30,
     execution_timeout: float = 10,
     task_identity: Message | None = None,
+    capture_final: bool = True,
 ) -> Message:
     """Run an approved owned target with a trusted runtime.
 
@@ -535,8 +536,8 @@ async def run_browser_code(
                 summary["cleanup_errors"].append(
                     {"resource": "worker", "type": type(error).__name__}
                 )
-            # Observe the owned app from outside the worker, using a fresh browser.
-            if runtime.worker_stopped and runtime.url is not None:
+            # A fresh browser can mutate externally graded app state on load.
+            if capture_final and runtime.worker_stopped and runtime.url is not None:
                 try:
                     async with asyncio.timeout(20):
                         state, image_data, browser_info = await runtime.final_state()

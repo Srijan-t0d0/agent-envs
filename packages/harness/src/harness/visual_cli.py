@@ -10,6 +10,7 @@ from pathlib import Path
 import httpx
 
 from harness.evidence import sanitize
+from harness.openai import OpenAIProvider
 from harness.openrouter import OpenRouterProvider
 
 
@@ -31,13 +32,16 @@ def parser() -> argparse.ArgumentParser:
     result.add_argument(
         "--model",
         required=True,
-        help="verified image+function-tool capable OpenRouter model",
+        help="verified image+function-tool capable model",
     )
     result.add_argument(
         "--cost-approved",
         action="store_true",
         required=True,
         help="confirm capability/pricing check and user acceptance of estimated cost",
+    )
+    result.add_argument(
+        "--provider", choices=("openrouter", "openai"), default="openrouter"
     )
     result.add_argument("--only", help="pin an OpenRouter provider with no fallback")
     result.add_argument(
@@ -70,9 +74,12 @@ def parser() -> argparse.ArgumentParser:
 # Configure the paid provider and run one visual attempt from a task file.
 async def main(argv: list[str] | None = None) -> int:
     args = parser().parse_args(argv)
-    key = os.environ.get("OPENROUTER_API_KEY")
+    if args.provider == "openai" and args.only is not None:
+        raise SystemExit("--only is supported only by OpenRouter")
+    key_name = "OPENAI_API_KEY" if args.provider == "openai" else "OPENROUTER_API_KEY"
+    key = os.environ.get(key_name)
     if key is None or key == "":
-        raise SystemExit("OPENROUTER_API_KEY is not set")
+        raise SystemExit(f"{key_name} is not set")
     # Optional browser dependency stays off the existing MCP import path.
     from harness.visual import run_visual
 
@@ -84,11 +91,15 @@ async def main(argv: list[str] | None = None) -> int:
     try:
         # Optionally pin provider routing without fallback, then pass through limits.
         async with httpx.AsyncClient(
-            base_url="https://openrouter.ai/api/v1",
+            base_url="https://api.openai.com/v1"
+            if args.provider == "openai"
+            else "https://openrouter.ai/api/v1",
             headers={"Authorization": f"Bearer {key}"},
             timeout=args.provider_timeout,
         ) as http:
-            provider = OpenRouterProvider(
+            provider = (
+                OpenAIProvider if args.provider == "openai" else OpenRouterProvider
+            )(
                 http,
                 args.model,
                 routing={"only": [args.only], "allow_fallbacks": False}

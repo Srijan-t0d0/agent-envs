@@ -18,6 +18,9 @@ class ProviderError(Exception):
 
 # All agent modes reuse this adapter; it requests model decisions, not browser actions.
 class OpenRouterProvider:
+    name = "OpenRouter"
+    default_provider: str | None = None
+
     def __init__(
         self,
         http: httpx.AsyncClient,
@@ -39,12 +42,16 @@ class OpenRouterProvider:
         self.sleep = sleep
         self.calls: list[dict[str, Any]] = []
 
+    def request_options(self) -> dict[str, Any]:
+        return {}
+
     async def complete(self, messages: list[Message], tools: list[Message]) -> Message:
         # Forward messages/images and tool schemas unchanged through Chat Completions.
         body: dict[str, Any] = {
             "model": self.model,
             "messages": messages,
             "tools": tools,
+            **self.request_options(),
         }
         if self.routing is not None:
             body["provider"] = self.routing
@@ -65,26 +72,30 @@ class OpenRouterProvider:
                 code = response.status_code
                 detail = response.text[:200]
                 if isinstance(data, dict) and "error" in data:
-                    code = data["error"]["code"]
-                    detail = data["error"].get("message", detail)
+                    api_error = data["error"]
+                    if isinstance(api_error, dict):
+                        error_code = api_error.get("code")
+                        if type(error_code) is int:
+                            code = error_code
+                        detail = api_error.get("message", detail)
                 elif response.is_success and isinstance(data, dict):
                     message: Message = data["choices"][0]["message"]
                     # Keep real provider/usage metadata for the runner's evidence and totals.
                     self.calls.append(
                         {
-                            "provider": data.get("provider"),
+                            "provider": data.get("provider", self.default_provider),
                             "usage": data.get("usage", {}),
                         }
                     )
                     return message
                 problem = f"{code}: {detail}"
                 if code not in RETRYABLE:
-                    raise ProviderError(f"OpenRouter error {problem}")
+                    raise ProviderError(f"{self.name} error {problem}")
                 # Respect server pacing when supplied; otherwise use exponential backoff.
                 if "Retry-After" in response.headers:
                     delay = float(response.headers["Retry-After"])
             if attempt < self.attempts:
                 await self.sleep(delay)
         raise ProviderError(
-            f"OpenRouter gave up after {self.attempts} attempts; last: {problem}"
+            f"{self.name} gave up after {self.attempts} attempts; last: {problem}"
         )

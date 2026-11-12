@@ -6,9 +6,20 @@ import pytest
 
 from chatter_rollout import code_runtime
 from harness.code_container import CodeContainer, IsolationError
+from harness.loopback_runtime import LoopbackContainer
 
 IMAGE = "sha256:" + "0" * 64
 PREFIX = "rollout-" + "a" * 32 + "-code"
+
+
+def test_checkpoint_compatibility() -> None:
+    base = LoopbackContainer(IMAGE, "http://127.0.0.1:3000", PREFIX)
+    chatter = code_runtime.ChatterContainer(IMAGE, "http://127.0.0.1:3000", PREFIX)
+    assert isinstance(chatter, LoopbackContainer)
+    assert asyncio.run(base.checkpoint()) == {
+        "verification": "external_verifier_pending"
+    }
+    assert asyncio.run(chatter.checkpoint()) == {"verification": "external_sql_pending"}
 
 
 def test_constructor_validation() -> None:
