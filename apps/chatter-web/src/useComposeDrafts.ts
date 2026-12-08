@@ -15,7 +15,7 @@ import {
   type ComposeDraft,
 } from "./api";
 
-import { hasRichContent } from "./rich-text";
+import { containsMessageLink, hasRichContent } from "./rich-text";
 
 type Entry = {
   saved: ComposeDraft;
@@ -25,6 +25,11 @@ type Entry = {
   consuming?: boolean;
   error: string;
   sendError?: boolean;
+  removeLinkPreview?: boolean;
+  /** Pending on-demand read of a draft this session has not seen yet. */
+  fetching?: Promise<void>;
+  /** Whether the server copy was read, listed, saved or started locally. */
+  known?: boolean;
 };
 function blank(id: string): ComposeDraft {
   return {
@@ -83,6 +88,7 @@ export function useComposeDrafts(initialId?: string) {
           current: { ...saved },
           generation: 0,
           error: "",
+          known: true,
         });
       setLoading(false);
       changed();
@@ -131,6 +137,7 @@ export function useComposeDrafts(initialId?: string) {
         value.generation++;
         value.error = "";
         value.sendError = false;
+        value.known = true;
       }
       setRefreshError("");
       changed();
@@ -142,8 +149,53 @@ export function useComposeDrafts(initialId?: string) {
       throw reason;
     }
   }
+  // Read a draft reached by history or link that is absent from the list
+  // (for example a recipient-only draft) before it can be edited or saved.
+  function ensure(id: string) {
+    const value = get(id);
+    if (
+      loading ||
+      loadError ||
+      value.known ||
+      value.fetching ||
+      value.saving ||
+      value.consuming ||
+      value.saved.revision !== 0
+    )
+      return;
+    const generation = value.generation;
+    const work = loadComposeDraft(id)
+      .then((saved) => {
+        if (!alive.current) return;
+        value.known = true;
+        if (generation === value.generation) {
+          value.saved = saved;
+          value.current = { ...saved };
+          value.generation++;
+        } else if (saved.revision > 0) {
+          // Typing raced the read: keep the local text and surface the choice.
+          value.saved = saved;
+          if (!sameComposeContent(value.current, saved))
+            value.error =
+              "This new message draft changed in another session. Your version is kept; choose which draft to use.";
+        }
+        changed();
+      })
+      .catch(() => {
+        if (!alive.current) return;
+        value.error =
+          "Could not load this new message draft. Your local version is kept.";
+        changed();
+      })
+      .finally(() => {
+        value.fetching = undefined;
+      });
+    value.fetching = work;
+    changed();
+  }
   async function flush(id: string): Promise<ComposeDraft> {
     const value = get(id);
+    if (value.fetching) await value.fetching;
     if (value.saving) await value.saving;
     if (value.error) throw new Error(value.error);
     if (
@@ -159,11 +211,14 @@ export function useComposeDrafts(initialId?: string) {
     const work = (async () => {
       try {
         while (!sameComposeContent(value.current, value.saved)) {
-          value.saved = await saveComposeDraft({
-            ...value.current,
-            revision: value.saved.revision,
-          });
-          value.current = { ...value.current, revision: value.saved.revision };
+          const generation = value.generation;
+          const removePreview = value.removeLinkPreview;
+          const submitted = { ...value.current, revision: value.saved.revision };
+          value.saved = await saveComposeDraft(submitted, removePreview);
+          value.current = generation === value.generation
+            ? { ...value.saved }
+            : { ...value.current, revision: value.saved.revision };
+          if (removePreview && (!value.saved.message_link || !value.saved.message_link.preview_enabled)) value.removeLinkPreview = false;
           changed();
         }
       } catch (reason) {
@@ -191,10 +246,63 @@ export function useComposeDrafts(initialId?: string) {
     patch: Partial<Omit<ComposeDraft, "id" | "revision">>,
   ) {
     const value = get(id);
-    value.current = { ...value.current, ...patch };
+    if (!value.fetching && value.saved.revision === 0 && value.generation === 0)
+      value.known = true;
+    const next = { ...value.current, ...patch };
+    if (next.message_link && !containsMessageLink(next.text, next.blocks, next.message_link.permalink)) next.message_link = null;
+    if (value.current.message_link?.preview_enabled && next.message_link && !next.message_link.preview_enabled) value.removeLinkPreview = true;
+    if (!next.message_link) value.removeLinkPreview = false;
+    value.current = next;
     value.generation++;
     changed();
     if (!loading && !loadError) void flush(id).catch(() => {});
+  }
+  // Confirmed single delete: the local draft is only cleared after the
+  // server confirms, so a failed delete keeps it listed and recoverable.
+  async function discard(id: string, generation: number) {
+    const value = get(id);
+    if (
+      value.generation !== generation ||
+      value.saving ||
+      value.fetching ||
+      value.consuming ||
+      value.error ||
+      value.saved.scheduled_id ||
+      !sameComposeContent(value.current, value.saved)
+    )
+      return false;
+    value.consuming = true;
+    const work = saveComposeDraft({
+      ...value.saved,
+      text: "",
+      blocks: null,
+      deleted: true,
+      message_link: null,
+    })
+      .then((saved) => {
+        value.saved = saved;
+        if (value.generation === generation) {
+          value.current = { ...saved };
+          value.generation++;
+        }
+      })
+      .catch((reason: unknown) => {
+        value.sendError = false;
+        value.error =
+          reason instanceof ComposeDraftConflict
+            ? "This new message draft changed in another session. Your version is kept; check it before deleting."
+            : "Draft delete not confirmed. Your new message draft is kept here; check the saved draft before retrying.";
+      });
+    value.saving = work;
+    changed();
+    try {
+      await work;
+    } finally {
+      value.saving = undefined;
+      value.consuming = false;
+      changed();
+    }
+    return !value.error;
   }
   async function recover(id: string, replace = false) {
     const value = get(id);
@@ -211,6 +319,7 @@ export function useComposeDrafts(initialId?: string) {
       }
       if (!replace) {
         value.current = { ...saved };
+        value.removeLinkPreview = false;
         value.generation++;
       }
       value.error = "";
@@ -380,6 +489,7 @@ export function useComposeDrafts(initialId?: string) {
                   scheduled_id: result.draft.scheduled_id,
                   scheduled_revision: result.draft.scheduled_revision,
                   thread_ts: result.draft.thread_ts,
+                  ...(result.draft.message_link == null ? { message_link: null } : {}),
                 };
           changed();
         })
@@ -472,6 +582,8 @@ export function useComposeDrafts(initialId?: string) {
       else retry((n) => n + 1);
     },
     get,
+    ensure,
+    discard,
     change,
     recover,
     refresh,

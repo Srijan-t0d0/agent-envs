@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import type { BootstrapUser, Channel } from "./api";
+import { personName } from "./identity-display";
+import { loadDetails, type BootstrapUser, type Channel } from "./api";
 
 type Props = {
   channel: Channel;
@@ -11,6 +12,13 @@ type Props = {
   onCancel(): void;
   onInvite(ids: string[]): void;
   onReplace(ids: string[]): void;
+  /** B1 (CH1): opened right after Create; the footer offers "Skip for Now". */
+  afterCreate?: boolean;
+  /** Admins/owners get Slack's "Add all members of <workspace>" choice. */
+  team?: string;
+  isAdmin?: boolean;
+  /** Fetch the channel's members and hide them (callers without a member list). */
+  loadMembers?: boolean;
 };
 
 export function InvitePeople({
@@ -23,11 +31,25 @@ export function InvitePeople({
   onCancel,
   onInvite,
   onReplace,
+  afterCreate = false,
+  team = "",
+  isAdmin = false,
+  loadMembers = false,
 }: Props) {
+  const [members, setMembers] = useState<string[]>([]);
+  useEffect(() => {
+    if (!loadMembers) return;
+    const controller = new AbortController();
+    loadDetails(channel.id, controller.signal).then((d) => setMembers(d.members), () => {});
+    return () => controller.abort();
+  }, [channel.id, loadMembers]);
+  users = users.filter((user) => !members.includes(user.id));
   const dialog = useRef<HTMLDialogElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const continueButton = useRef<HTMLButtonElement>(null);
-  const [warning, setWarning] = useState(channel.is_private);
+  const [warning, setWarning] = useState(channel.is_private && !afterCreate);
+  const [skipping, setSkipping] = useState(false);
+  const [everyone, setEveryone] = useState(isAdmin && afterCreate);
   const [replacement, setReplacement] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const backButton = useRef<HTMLButtonElement>(null);
@@ -48,8 +70,9 @@ export function InvitePeople({
   useEffect(() => {
     if (warning) continueButton.current?.focus();
     else if (confirming) backButton.current?.focus();
+    else if (skipping) backButton.current?.focus();
     else input.current?.focus();
-  }, [warning, confirming]);
+  }, [warning, confirming, skipping]);
   function cancel() {
     dialog.current?.close();
     onCancel();
@@ -73,7 +96,11 @@ export function InvitePeople({
       onCancel={(event) => {
         event.preventDefault();
         event.stopPropagation();
-        if (!busy) cancel();
+        if (busy) return;
+        // Slack: closing with nobody picked asks "Skip without inviting?".
+        if (!warning && !confirming && !skipping && !selected.length && !everyone)
+          setSkipping(true);
+        else cancel();
       }}
     >
       {warning ? (
@@ -134,6 +161,24 @@ export function InvitePeople({
             </button>
           </footer>
         </>
+      ) : skipping ? (
+        <>
+          <header>
+            <h2 id="invite-title">Skip without inviting?</h2>
+          </header>
+          <p>
+            You can add members later, but channels are best with at least a
+            few teammates together.
+          </p>
+          <footer>
+            <button ref={backButton} type="button" onClick={() => setSkipping(false)}>
+              Back
+            </button>
+            <button type="button" className="invite-add" onClick={cancel}>
+              Skip for Now
+            </button>
+          </footer>
+        </>
       ) : confirming ? (
         <>
           <header>
@@ -181,28 +226,60 @@ export function InvitePeople({
         <>
           <header>
             <div>
-              <h2 id="invite-title">Add people to # {channel.name}</h2>
-              <small># {channel.name}</small>
+              <h2 id="invite-title">Add people to channel</h2>
+              <small>
+                Add people to {channel.is_private ? "🔒" : "#"}
+                {channel.name}
+              </small>
             </div>
             <button
               type="button"
-              aria-label="Close add people"
+              aria-label="Close"
               disabled={busy}
-              onClick={cancel}
+              onClick={() =>
+                !selected.length && !everyone ? setSkipping(true) : cancel()
+              }
             >
               ×
             </button>
           </header>
           <div className="invite-body">
-            <p className="invite-label">Add specific people</p>
+            {isAdmin ? (
+              <div className="invite-scope" role="radiogroup" aria-label="Who to add">
+                <label>
+                  <input
+                    type="radio"
+                    name="invite-scope"
+                    checked={everyone}
+                    disabled={locked}
+                    onChange={() => setEveryone(true)}
+                  />{" "}
+                  Add all members of {team}
+                </label>
+                <label>
+                  <input
+                    type="radio"
+                    name="invite-scope"
+                    checked={!everyone}
+                    disabled={locked}
+                    onChange={() => setEveryone(false)}
+                  />{" "}
+                  Add specific people
+                </label>
+              </div>
+            ) : (
+              <p className="invite-label">Add specific people</p>
+            )}
+            {everyone ? null : (
+            <>
             <div className="invite-input">
               {selected.map((user) => (
                 <span className="invite-chip" key={user.id}>
-                  {user.display_name.trim() || user.real_name}
+                  {personName(user as never)}
                   <button
                     type="button"
                     disabled={locked}
-                    aria-label={`Remove ${user.display_name.trim() || user.real_name}`}
+                    aria-label={`Remove ${personName(user as never)}`}
                     onClick={() => {
                       setSelected(
                         selected.filter((item) => item.id !== user.id),
@@ -217,14 +294,14 @@ export function InvitePeople({
               <input
                 ref={input}
                 role="combobox"
-                aria-label="Add specific people"
+                aria-label="Coworkers"
                 aria-expanded="true"
                 aria-controls="invite-suggestions"
                 aria-activedescendant={
                   matches[active] ? `invite-${matches[active].id}` : undefined
                 }
                 autoComplete="off"
-                placeholder={selected.length ? "" : "Search by name"}
+                placeholder={selected.length ? "" : "Enter a name or email"}
                 value={query}
                 disabled={locked}
                 onChange={(event) => {
@@ -272,11 +349,11 @@ export function InvitePeople({
                   onClick={() => select(user)}
                 >
                   <span className="invite-avatar" aria-hidden="true">
-                    {(user.display_name.trim() || user.real_name)
+                    {(personName(user as never))
                       .slice(0, 1)
                       .toUpperCase()}
                   </span>
-                  <span>{user.display_name.trim() || user.real_name}</span>
+                  <span>{personName(user as never)}</span>
                   <span className="invite-plus" aria-hidden="true">
                     +
                   </span>
@@ -288,6 +365,8 @@ export function InvitePeople({
                 No people found.
               </p>
             ) : null}
+            </>
+            )}
             {error ? (
               <p role="alert">
                 {error}{" "}
@@ -311,21 +390,26 @@ export function InvitePeople({
                   Back
                 </button>
               ) : null}
-              <button type="button" disabled={busy} onClick={cancel}>
-                Cancel
-              </button>
-              <button
-                type="button"
-                className="invite-add"
-                disabled={locked || !selected.length}
-                onClick={() =>
-                  replacement
-                    ? setConfirming(true)
-                    : onInvite(selected.map((user) => user.id))
-                }
-              >
-                {busy ? "Adding…" : "Add"}
-              </button>
+              {afterCreate && !everyone && !selected.length ? (
+                <button type="button" className="invite-add" onClick={cancel}>
+                  Skip for Now
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="invite-add"
+                  disabled={locked || (everyone ? !users.length : !selected.length)}
+                  onClick={() =>
+                    replacement
+                      ? setConfirming(true)
+                      : onInvite(
+                          everyone ? users.map((user) => user.id) : selected.map((user) => user.id),
+                        )
+                  }
+                >
+                  {busy ? "Adding…" : "Done"}
+                </button>
+              )}
             </footer>
           </div>
         </>

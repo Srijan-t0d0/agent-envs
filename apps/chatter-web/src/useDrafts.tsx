@@ -39,6 +39,7 @@ export function useDrafts() {
   const [, render] = useState(0);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
+  const [refreshError, setRefreshError] = useState("");
   const [attempt, retry] = useState(0);
   function changed() {
     if (alive.current) render((n) => n + 1);
@@ -75,6 +76,80 @@ export function useDrafts() {
     };
   }, [attempt]);
 
+  // Adopt out-of-band saves without replacing local, saving or failed entries.
+  async function refresh() {
+    if (loading || loadError) return;
+    const before = new Map(
+      [...entries.current].map(([key, value]) => [key, { ...value }]),
+    );
+    try {
+      const drafts = await loadDrafts();
+      if (!alive.current) return;
+      const listed = new Set<string>();
+      for (const saved of drafts) {
+        const key = keyOf(saved.channel, saved.thread_ts);
+        listed.add(key);
+        const current = entries.current.get(key);
+        const previous = before.get(key);
+        if (current && !unchanged(previous, current)) continue;
+        const value = entry(saved.channel, saved.thread_ts);
+        if (
+          !adoptable(value) ||
+          (value.known && saved.revision < value.saved.revision)
+        )
+          continue;
+        value.saved = saved;
+        value.text = saved.text;
+        value.blocks = saved.blocks;
+        value.known = true;
+        value.generation++;
+      }
+      // A clean listed draft that the server no longer lists was cleared
+      // elsewhere; the next edit reloads its revision before saving.
+      for (const [key, value] of entries.current) {
+        if (
+          listed.has(key) ||
+          !value.known ||
+          !hasRichContent(value.saved.text, value.saved.blocks) ||
+          !unchanged(before.get(key), value) ||
+          !adoptable(value)
+        )
+          continue;
+        value.saved = { ...value.saved, text: "", blocks: null };
+        value.text = "";
+        value.blocks = null;
+        value.known = false;
+        value.generation++;
+      }
+      setRefreshError("");
+      changed();
+    } catch (reason) {
+      if (alive.current)
+        setRefreshError(
+          "Could not refresh saved drafts. Retry before continuing; your local drafts are kept.",
+        );
+      throw reason;
+    }
+  }
+  function unchanged(previous: Entry | undefined, current: Entry) {
+    return (
+      previous !== undefined &&
+      previous.saved === current.saved &&
+      previous.text === current.text &&
+      previous.blocks === current.blocks &&
+      previous.generation === current.generation &&
+      previous.error === current.error &&
+      previous.sendError === current.sendError
+    );
+  }
+  function adoptable(value: Entry) {
+    return (
+      !value.saving &&
+      !value.consuming &&
+      !value.error &&
+      sameContent(value, value.saved)
+    );
+  }
   function entry(channel: string, thread = "") {
     const key = keyOf(channel, thread);
     let value = entries.current.get(key);
@@ -153,6 +228,47 @@ export function useDrafts() {
     changed();
     if (!loading && !loadError) void flush(channel, thread).catch(() => {});
   }
+  // Confirmed single delete: local text is only cleared after the server
+  // confirms, so a failed delete keeps the draft and its text recoverable.
+  async function discard(channel: string, thread: string, generation: number) {
+    const value = entry(channel, thread);
+    if (
+      value.generation !== generation ||
+      value.saving ||
+      value.consuming ||
+      value.error ||
+      !value.known ||
+      !sameContent(value, value.saved)
+    )
+      return false;
+    value.consuming = true;
+    const work = saveDraft({ ...value.saved, text: "", blocks: null })
+      .then((saved) => {
+        value.saved = saved;
+        if (value.generation === generation) {
+          value.text = "";
+          value.blocks = null;
+          value.generation++;
+        }
+      })
+      .catch((reason: unknown) => {
+        value.sendError = false;
+        value.error =
+          reason instanceof DraftConflict
+            ? "A saved draft changed in another session. Your text is kept; check the saved version before deleting."
+            : "Draft delete not confirmed. Your text is kept here; check the saved version before retrying.";
+      });
+    value.saving = work;
+    changed();
+    try {
+      await work;
+    } finally {
+      value.saving = undefined;
+      value.consuming = false;
+      changed();
+    }
+    return !value.error;
+  }
   async function recover(channel: string, thread = "", replace = false) {
     const value = entry(channel, thread);
     if (value.saving) return;
@@ -186,6 +302,7 @@ export function useDrafts() {
     text: string,
     thread = "",
     blocks: RichBlocks | null = null,
+    fileIds: string[] = [],
   ) {
     const value = entry(channel, thread);
     if (value.consuming) throw new Error("Draft action already in progress.");
@@ -195,7 +312,7 @@ export function useDrafts() {
       if (submitted.text !== text || !sameBlocks(submitted.blocks, blocks))
         throw new Error("Draft changed before sending.");
       const generation = value.generation;
-      const posted = postMessage(channel, text, thread || undefined, submitted);
+      const posted = postMessage(channel, text, thread || undefined, submitted, fileIds);
       const work = posted
         .then(() => {
           value.saved = {
@@ -280,8 +397,13 @@ export function useDrafts() {
   }
   return {
     loading,
-    loadError,
-    retry: () => retry((n) => n + 1),
+    loadError: loadError || refreshError,
+    retry: () => {
+      if (refreshError && !loadError) void refresh().catch(() => {});
+      else retry((n) => n + 1);
+    },
+    refresh,
+    discard,
     get: entry,
     change,
     flush,

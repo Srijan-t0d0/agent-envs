@@ -1,0 +1,248 @@
+/* Parity batch 8: rail tabs, Create new, focus mode, history and Help panel. */
+.rail-tabs {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+.app-rail.is-icons-only .rail-item {
+  min-height: 40px;
+}
+.rail-create,
+.rail-focus {
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  color: inherit;
+  background: #ffffff21;
+  cursor: pointer;
+}
+.rail-create:hover,
+.rail-focus:hover {
+  background: #ffffff38;
+}
+.rail-focus[aria-pressed="true"] {
+  background: #1164a3;
+  color: #fff;
+}
+.focus-mode .unread-badge,
+.focus-mode .draft-count {
+  display: none;
+}
+.focus-mode .channel-list a.is-unread {
+  font-weight: inherit;
+}
+.history-button,
+.help-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  min-height: 28px;
+  padding: 4px;
+  border: 0;
+  border-radius: 4px;
+  color: #f8f8f8;
+  background: none;
+  cursor: pointer;
+}
+.history-button:hover:not(:disabled),
+.help-button:hover {
+  background: #ffffff21;
+}
+.history-button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.help-button {
+  margin-left: auto;
+}
+.sidebar-header .workspace-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 4px 6px;
+  margin-left: -6px;
+  border: 0;
+  border-radius: 6px;
+  color: inherit;
+  background: none;
+  cursor: pointer;
+}
+.sidebar-header .workspace-name:hover {
+  background: #ffffff1a;
+}
+.sidebar-header .workspace-name + .sidebar-manage {
+  margin-left: auto;
+}
+.help-panel {
+  position: fixed;
+  z-index: 55;
+  top: 44px;
+  right: 8px;
+  width: min(360px, calc(100vw - 16px));
+  max-height: calc(100dvh - 56px);
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  color: #1d1c1d;
+  background: #fff;
+  border-radius: 8px;
+  box-shadow: 0 4px 16px rgb(0 0 0 / 35%);
+  font-size: 14px;
+}
+.help-panel header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.help-panel h2 {
+  margin: 0;
+  font-size: 18px;
+}
+.help-panel h3 {
+  margin: 0 0 6px;
+  font-size: 13px;
+  color: #616061;
+}
+.help-panel input {
+  padding: 8px;
+  border: 1px solid #bbb;
+  border-radius: 6px;
+}
+.help-panel ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.help-panel li > button {
+  width: 100%;
+  padding: 6px 0;
+  border: 0;
+  background: none;
+  color: #1264a3;
+  text-align: left;
+  cursor: pointer;
+}
+.help-panel li > p {
+  margin: 0 0 8px;
+  color: #454245;
+}
+.help-panel dl {
+  margin: 0;
+}
+.help-panel dl > div {
+  display: flex;
+  justify-content: space-between;
+  padding: 3px 0;
+}
+.help-panel dd {
+  margin: 0;
+}
+.help-panel footer {
+  display: flex;
+  gap: 8px;
+}
+.rail-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: grid;
+  place-items: center;
+  background: rgb(0 0 0 / 45%);
+}
+.rail-dialog {
+  width: min(400px, calc(100vw - 32px));
+  padding: 20px;
+  border-radius: 8px;
+  color: #1d1c1d;
+  background: #fff;
+  font-size: 14px;
+}
+.rail-dialog h2 {
+  margin: 0 0 12px;
+  font-size: 20px;
+}
+.rail-dialog fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0 0 12px;
+  border: 1px solid #ddd;
+  border-radius: 6px;
+}
+.rail-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+/* KB5: the ⌘/ Keyboard Shortcuts panel docks on the right, below the top bar. */
+.shortcuts-panel {
+  position: fixed;
+  z-index: 54;
+  top: 44px;
+  right: 0;
+  bottom: 0;
+  width: min(380px, 100vw);
+  overflow: auto;
+  padding: 16px;
+  color: #1d1c1d;
+  background: #fff;
+  border-left: 1px solid #ddd;
+  box-shadow: -2px 0 8px rgb(0 0 0 / 12%);
+  font-size: 14px;
+}
+.shortcuts-panel header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.shortcuts-panel h2 {
+  margin: 0;
+  font-size: 18px;
+}
+.shortcuts-panel header button {
+  border: 0;
+  background: none;
+  font-size: 20px;
+  cursor: pointer;
+}
+.shortcuts-hint {
+  margin: 4px 0 12px;
+  color: #616061;
+}
+.shortcuts-panel h3 {
+  margin: 16px 0 6px;
+  font-size: 15px;
+}
+.shortcuts-panel dl {
+  margin: 0;
+}
+.shortcuts-panel dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 0;
+}
+.shortcuts-panel dd {
+  margin: 0;
+  white-space: nowrap;
+}
+.shortcuts-panel kbd {
+  display: inline-block;
+  min-width: 18px;
+  padding: 1px 5px;
+  margin-left: 2px;
+  border: 1px solid #ccc;
+  border-radius: 4px;
+  background: #f8f8f8;
+  text-align: center;
+  font-family: inherit;
+  font-size: 12px;
+}

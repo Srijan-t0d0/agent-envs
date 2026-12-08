@@ -732,7 +732,7 @@ def test_sdk_channel_metadata_events(base_url: str, world_url: str) -> None:
     sdk.conversations_setPurpose(channel=channel, purpose="Build")
     rejected: list[tuple[Callable[[], Any], str]] = [
         (
-            lambda: ben.conversations_rename(channel=channel, name="unauthorized"),
+            lambda: ben.conversations_rename(channel="C0000GEN", name="unauthorized"),
             "not_authorized",
         ),
         (
@@ -756,11 +756,13 @@ def test_sdk_channel_metadata_events(base_url: str, world_url: str) -> None:
         assert caught.value.response["error"] == error
     events = payload(sdk.conversations_history(channel=channel))["messages"]
     assert [event["subtype"] for event in reversed(events)] == [
+        "channel_join",
         "channel_name",
         "channel_topic",
         "channel_purpose",
     ]
-    rename, topic, purpose = reversed(events)
+    join, rename, topic, purpose = reversed(events)
+    assert (join["user"], join["inviter"]) == ("U0000BEN", "U0000ANA")
     assert (rename["user"], rename["old_name"], rename["name"]) == (
         "U0000ANA",
         "history-test",
@@ -791,6 +793,7 @@ def test_sdk_channel_metadata_events(base_url: str, world_url: str) -> None:
             assert [
                 (row.subtype, row.user_id, row.old_value, row.new_value) for row in rows
             ] == [
+                ("channel_join", "U0000BEN", "U0000ANA", None),
                 ("channel_name", "U0000ANA", "history-test", "history-renamed"),
                 ("channel_topic", "U0000BEN", "", "Plan"),
                 ("channel_purpose", "U0000ANA", "", "Build"),

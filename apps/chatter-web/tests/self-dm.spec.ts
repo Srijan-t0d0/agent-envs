@@ -15,8 +15,8 @@ test("self DM uses personal copy and persists a message", async ({ page }) => {
     page.getByText(/Draft messages, list your to-dos/),
   ).toBeVisible();
   await expect(
-    page.getByRole("button", { name: "Edit Profile (not available)" }),
-  ).toBeDisabled();
+    page.getByRole("button", { name: "Edit Profile", exact: true }),
+  ).toBeEnabled();
   const editor = page.getByLabel("Jot something down");
   await editor.fill("My private note");
   await editor.press("Enter");

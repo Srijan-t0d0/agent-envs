@@ -11,19 +11,28 @@ import {
   Node as TiptapNode,
   Mark,
   Extension,
+  InputRule,
   getMarkRange,
+  markInputRule,
+  textblockTypeInputRule,
 } from "@tiptap/core";
 import { EditorContent, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import { EditorState, TextSelection } from "@tiptap/pm/state";
 import { splitBlock } from "@tiptap/pm/commands";
 import { closeHistory } from "@tiptap/pm/history";
-import emojiData from "@emoji-mart/data/sets/15/native.json";
-import type { User, Channel } from "./api";
+import { emojiSkin, preferredSkinTone, recordRecentEmoji, resolveEmoji, searchEmoji, type EmojiEntry } from "./emoji";
+import { EmojiPicker } from "./EmojiPicker";
+import { loadDetails, saveComposeDraft, type User, type Channel, type MessageLink } from "./api";
+import { SLASH_COMMANDS, commandSource, parseSlash, runShortcut, runSlash, slashShortcuts } from "./SlashCommands";
+import { RichMessage } from "./RichMessage";
 import { Icon, Unavailable } from "./icons";
+import { personName, preferences } from "./identity-display";
 import {
   namedEmoji,
+  BROADCASTS,
   hasRichContent,
+  isBroadcast,
   plainText,
   safeHref,
   sameBlocks,
@@ -48,9 +57,20 @@ type Props = {
   channels?: Channel[];
   currentUserId?: string;
   actions?: ReactNode;
+  /** Replaces the unavailable Attach placeholder when files are supported. */
+  attach?: ReactNode;
   children?: ReactNode;
   variant?: "compose" | "edit";
   describedBy?: string;
+  messageLink?: MessageLink | null;
+  onRemoveLinkPreview?(): void;
+  /** The conversation this composer posts to: enables slash commands and
+   * "Not in channel" mention annotations (batch 5, E3/E6). */
+  conversation?: Channel;
+  /** B6 (CO1): ↑ in an empty composer edits your last message; true when handled. */
+  onEditLast?(): boolean;
+  /** B6 (CO4): show "Manage drafts" (Save as draft) while the composer has text. */
+  manageDrafts?: boolean;
 };
 const esc = (s: string) =>
   s
@@ -64,12 +84,14 @@ function itemLabel(items: unknown[] | undefined, id: string, prefix: string) {
   const item = items?.find((x) => (x as { id?: string }).id === id) as
     | { name?: string; display_name?: string; real_name?: string }
     | undefined;
+  if (prefix === "@") return prefix + (personName(item as User | undefined) || id);
   return prefix + (item?.display_name || item?.real_name || item?.name || id);
 }
 function inlineHtml(
   items: RichInline[],
   users?: User[],
   channels?: Channel[],
+  messageLink?: MessageLink | null,
 ): string {
   return items
     .map((i) => {
@@ -77,13 +99,17 @@ function inlineHtml(
         i.type === "text"
           ? esc(i.text).replace(/\n/g, "<br>")
           : i.type === "link"
-            ? safeHref(i.url)
+            ? messageLink?.permalink === i.url && safeHref(i.url)
+              ? `<span contenteditable="false" data-message="${esc(i.url)}">${esc(messageLink.label)}</span>`
+              : safeHref(i.url)
               ? `<a href="${esc(i.url)}">${esc(i.text ?? i.url)}</a>`
               : esc(i.text ?? i.url)
             : i.type === "user"
               ? `<span contenteditable="false" data-user="${esc(i.user_id)}">${esc(itemLabel(users, i.user_id, "@"))}</span>`
               : i.type === "channel"
                 ? `<span contenteditable="false" data-channel="${esc(i.channel_id)}">${esc(itemLabel(channels, i.channel_id, "#"))}</span>`
+                : i.type === "broadcast"
+                ? `<span contenteditable="false" data-broadcast="${esc(i.range)}">@${esc(i.range)}</span>`
                 : `<span contenteditable="false" data-emoji="${esc(i.name)}" data-unicode="${esc(i.unicode ?? "")}">${esc(namedEmoji(i.name, i.unicode))}</span>`;
       for (const [key, tag] of [
         ["code", 'font face="monospace"'],
@@ -101,16 +127,40 @@ function inlineHtml(
     })
     .join("");
 }
-function blockHtml(blocks: RichBlocks, users?: User[], channels?: Channel[]) {
+function blockHtml(blocks: RichBlocks, users?: User[], channels?: Channel[], messageLink?: MessageLink | null) {
   return blocks
     .map((b) =>
       b.type === "divider"
         ? `<hr${attrs(b)}>`
         : b.type === "header"
           ? `<h${b.level ?? 1}${attrs(b)} data-header-level="${b.level ?? ""}" data-header-emoji="${b.text.emoji === undefined ? "" : String(b.text.emoji)}">${esc(b.text.text)}</h${b.level ?? 1}>`
-          : `<div data-rich-root${attrs(b)}>${b.elements.map((e) => (e.type === "rich_text_list" ? `<${e.style === "ordered" ? "ol" : "ul"}${e.indent === undefined ? "" : ` data-indent="${e.indent}"`}${e.border === undefined ? "" : ` data-border="${e.border}"`}>${e.elements.map((s) => `<li>${inlineHtml(s.elements, users, channels)}</li>`).join("")}</${e.style === "ordered" ? "ol" : "ul"}>` : e.type === "rich_text_section" ? `<p>${inlineHtml(e.elements, users, channels)}</p>` : e.type === "rich_text_quote" ? `<blockquote${e.border === undefined ? "" : ` data-border="${e.border}"`}>${inlineHtml(e.elements, users, channels)}</blockquote>` : `<pre${e.border === undefined ? "" : ` data-border="${e.border}"`}>${inlineHtml(e.elements, users, channels)}</pre>`)).join("")}</div>`,
+          : `<div data-rich-root${attrs(b)}>${b.elements.map((e) => (e.type === "rich_text_list" ? `<${e.style === "ordered" ? "ol" : "ul"}${e.indent === undefined ? "" : ` data-indent="${e.indent}"`}${e.border === undefined ? "" : ` data-border="${e.border}"`}>${e.elements.map((s) => `<li>${inlineHtml(s.elements, users, channels, messageLink)}</li>`).join("")}</${e.style === "ordered" ? "ol" : "ul"}>` : e.type === "rich_text_section" ? `<p>${inlineHtml(e.elements, users, channels, messageLink)}</p>` : e.type === "rich_text_quote" ? `<blockquote${e.border === undefined ? "" : ` data-border="${e.border}"`}>${inlineHtml(e.elements, users, channels, messageLink)}</blockquote>` : `<pre${e.border === undefined ? "" : ` data-border="${e.border}"`}>${inlineHtml(e.elements, users, channels, messageLink)}</pre>`)).join("")}</div>`,
     )
     .join("");
+}
+// Trailing blank lines are never sent (Slack trims them); the editor keeps
+// them on screen so the caret can still move into a new line.
+function trimTrailingEmpty(blocks: RichBlocks): RichBlocks {
+  const out = [...blocks];
+  for (;;) {
+    const last = out[out.length - 1];
+    if (last?.type !== "rich_text") return out;
+    const elements = [...last.elements];
+    for (;;) {
+      const tail = elements[elements.length - 1];
+      if (
+        tail?.type !== "rich_text_section" ||
+        !tail.elements.every((i) => i.type === "text" && !i.text.trim())
+      )
+        break;
+      elements.pop();
+    }
+    if (elements.length) {
+      out[out.length - 1] = { ...last, elements };
+      return out;
+    }
+    out.pop();
+  }
 }
 function inlineNodes(
   nodes: NodeListOf<ChildNode> | ChildNode[],
@@ -132,12 +182,20 @@ function inlineNodes(
       push({ type: "text", text: "\n" });
       continue;
     }
+    if (n.dataset.message && safeHref(n.dataset.message)) {
+      push({ type: "link", url: n.dataset.message });
+      continue;
+    }
     if (n.dataset.user) {
       push({ type: "user", user_id: n.dataset.user });
       continue;
     }
     if (n.dataset.channel) {
       push({ type: "channel", channel_id: n.dataset.channel });
+      continue;
+    }
+    if (isBroadcast(n.dataset.broadcast)) {
+      push({ type: "broadcast", range: n.dataset.broadcast });
       continue;
     }
     if (n.dataset.emoji) {
@@ -374,6 +432,8 @@ function sanitize(html: string, users?: User[], channels?: Channel[]): string {
         return `<span contenteditable="false" data-user="${esc(user)}">${esc(n.textContent ?? "")}</span>`;
       if (channel && id.test(channel))
         return `<span contenteditable="false" data-channel="${esc(channel)}">${esc(n.textContent ?? "")}</span>`;
+      if (isBroadcast(n.dataset.broadcast))
+        return `<span contenteditable="false" data-broadcast="${n.dataset.broadcast}">@${n.dataset.broadcast}</span>`;
       if (
         emoji &&
         id.test(emoji) &&
@@ -462,10 +522,11 @@ const Token = TiptapNode.create<{ currentUserId?: string }>({
     };
   },
   parseHTML() {
-    return ["user", "channel", "emoji"].map((kind) => ({
+    return ["user", "channel", "emoji", "message", "broadcast"].map((kind) => ({
       tag: `span[data-${kind}]`,
       getAttrs: (element) => {
         const el = element as HTMLElement;
+        if (kind === "message" && !safeHref(el.getAttribute("data-message") ?? "")) return false;
         return {
           kind,
           id: el.getAttribute(`data-${kind}`),
@@ -485,13 +546,14 @@ const Token = TiptapNode.create<{ currentUserId?: string }>({
           ? { "data-self-mention": "" }
           : {}),
         ...(unicode ? { "data-unicode": unicode } : {}),
+        ...(kind === "message" ? { role: "link", "aria-roledescription": "Message link" } : {}),
         contenteditable: "false",
       },
       label,
     ];
   },
   renderText({ node }) {
-    return node.attrs.label;
+    return node.attrs.kind === "message" ? node.attrs.id : node.attrs.label;
   },
 });
 
@@ -611,26 +673,55 @@ const Metadata = Extension.create({
   },
 });
 
-type EmojiEntry = {
-  id: string;
-  name: string;
-  keywords?: string[];
-  skins: { native: string; unified: string }[];
+// Slack-style markdown autoformat: *bold*, _italic_, ~strike~, `code`,
+// "> " quote, "```" code block and :name: emoji. StarterKit's own bold/italic
+// rules are disabled because their "*x*" means italic, not Slack's bold.
+const inlineRule = (marker: string) => {
+  const m = marker.replace(/[*~`]/g, "\\$&");
+  return new RegExp(
+    `(?:^|[\\s(])(${m}(?!\\s)([^${m}\\n]+?)(?<!\\s)${m})$`,
+  );
 };
-const catalog = emojiData as unknown as {
-  categories: { id: string; emojis: string[] }[];
-  emojis: Record<string, EmojiEntry>;
-};
-const categoryNames: Record<string, string> = {
-  people: "Smileys & People",
-  nature: "Animals & Nature",
-  foods: "Food & Drink",
-  activity: "Activities",
-  places: "Travel & Places",
-  objects: "Objects",
-  symbols: "Symbols",
-  flags: "Flags",
-};
+const SlackInput = Extension.create({
+  name: "slackInput",
+  addInputRules() {
+    const { marks, nodes } = this.editor.schema;
+    return [
+      markInputRule({ find: inlineRule("*"), type: marks.bold }),
+      markInputRule({ find: inlineRule("_"), type: marks.italic }),
+      markInputRule({ find: inlineRule("~"), type: marks.strike }),
+      markInputRule({ find: inlineRule("`"), type: marks.code }),
+      textblockTypeInputRule({ find: /^>\s$/, type: nodes.blockquote }),
+      textblockTypeInputRule({ find: /^```$/, type: nodes.codeBlock }),
+      new InputRule({
+        find: /:([a-z0-9_+\-]+(?:::skin-tone-[2-6])?):$/,
+        handler: ({ state, range, match }) => {
+          if (state.selection.$from.parent.type.name === "codeBlock") return null;
+          const found = resolveEmoji(match[1]);
+          if (!found) return null;
+          const skin = emojiSkin(found.entry, found.tone);
+          recordRecentEmoji(found.entry.id);
+          state.tr.replaceWith(
+            range.from,
+            range.to,
+            nodes.richToken.create({
+              kind: "emoji",
+              id: found.entry.id,
+              unicode: skin.unified.toLowerCase(),
+              label: skin.native,
+            }),
+          );
+        },
+      }),
+    ];
+  },
+});
+
+// Emoji rich token HTML for an entry at the user's preferred skin tone.
+function emojiToken(entry: EmojiEntry, tone = preferredSkinTone()) {
+  const skin = emojiSkin(entry, tone);
+  return `<span contenteditable="false" data-emoji="${esc(entry.id)}" data-unicode="${esc(skin.unified.toLowerCase())}">${esc(skin.native)}</span>&nbsp;`;
+}
 export function RichEditor({
   text,
   blocks,
@@ -645,11 +736,18 @@ export function RichEditor({
   channels,
   currentUserId,
   actions,
+  attach,
   children,
   variant = "compose",
   describedBy,
+  messageLink,
+  onRemoveLinkPreview,
+  conversation,
+  onEditLast,
+  manageDrafts,
 }: Props) {
   const local = useRef<HTMLDivElement | null>(null);
+  const didAutoFocus = useRef(false);
   const saved = useRef<{ from: number; to: number }>({ from: 1, to: 1 });
   const paragraphTrigger = useRef<HTMLButtonElement>(null);
   const paragraphMenu = useRef<HTMLDivElement>(null);
@@ -662,8 +760,8 @@ export function RichEditor({
     text,
     blocks: blocks ?? null,
   });
-  const current = useRef({ onChange, onSend, users, channels, disabled });
-  current.current = { onChange, onSend, users, channels, disabled };
+  const current = useRef({ onChange, onSend, users, channels, disabled, conversation, onEditLast });
+  current.current = { onChange, onSend, users, channels, disabled, conversation, onEditLast };
   const dialog = useRef<HTMLDialogElement>(null);
   const linkInput = useRef<HTMLInputElement>(null);
   const urlInput = useRef<HTMLInputElement>(null);
@@ -672,16 +770,47 @@ export function RichEditor({
   const [active, setActive] = useState<Record<string, boolean>>({});
   const [toolbar, setToolbar] = useState(true);
   const [paragraph, setParagraph] = useState("p");
-  const [menu, setMenu] = useState<"paragraph" | "emoji" | "mention" | null>(
+  const [menu, setMenu] = useState<"paragraph" | "emoji" | "drafts" | null>(
     null,
   );
-  const [search, setSearch] = useState("");
-  const [category, setCategory] = useState("people");
   const [linkText, setLinkText] = useState("");
   const [linkUrl, setLinkUrl] = useState("");
   const [linkError, setLinkError] = useState("");
   const linkRange = useRef<{ from: number; to: number }>({ from: 1, to: 1 });
   const linkOpen = useRef<() => void>(() => {});
+  const shortcut = useRef<(event: KeyboardEvent) => boolean>(() => false);
+  const typeaheadKey = useRef<(event: KeyboardEvent) => boolean>(() => false);
+  const editorHandle = useRef<ReturnType<typeof useEditor>>(null);
+  const [typeahead, setTypeahead] = useState<{
+    trigger: string;
+    query: string;
+    from: number;
+    to: number;
+  } | null>(null);
+  const [typeaheadIndex, setTypeaheadIndex] = useState(0);
+  useEffect(() => setTypeaheadIndex(0), [typeahead?.trigger, typeahead?.query]);
+  // E3: channel membership for "Not in channel" annotations, loaded when the
+  // @ list first opens in a channel (DMs are not annotated).
+  const [members, setMembers] = useState<{ key: string; ids: Set<string> } | null>(null);
+  const memberKey =
+    conversation && !conversation.is_im && !conversation.is_mpim
+      ? `${conversation.id}:${conversation.num_members}`
+      : "";
+  const memberIds = memberKey && members?.key === memberKey ? members.ids : null;
+  const wantMembers = typeahead?.trigger === "@" && !!memberKey && !memberIds;
+  useEffect(() => {
+    if (!wantMembers || !conversation) return;
+    const controller = new AbortController();
+    loadDetails(conversation.id, controller.signal)
+      .then((details) => setMembers({ key: memberKey, ids: new Set(details.members) }))
+      .catch(() => {});
+    return () => controller.abort();
+  }, [wantMembers, memberKey]);
+  // E6: slash command feedback, "Only visible to you" as in Slack.
+  const [slashNotice, setSlashNotice] = useState<{ text: string; error: boolean } | null>(null);
+  const slashBusy = useRef(false);
+  const slashRun = useRef<() => boolean>(() => false);
+  useEffect(() => setSlashNotice(null), [conversation?.id]);
   const editorAttributes = (state: EditorState) => {
     let content = false;
     state.doc.descendants((node) => {
@@ -725,9 +854,11 @@ export function RichEditor({
       Quote,
       Pre,
       Metadata,
+      SlackInput,
     ],
+    enableInputRules: ["bulletList", "orderedList", "slackInput"],
     content: blocks?.length
-      ? blockHtml(blocks, users, channels)
+      ? blockHtml(blocks, users, channels, messageLink)
       : `<p>${esc(text).replace(/\n/g, "<br>")}</p>`,
     editable: !disabled,
     editorProps: {
@@ -736,19 +867,47 @@ export function RichEditor({
         sanitize(html, current.current.users, current.current.channels),
       handleKeyDown: (view, event) => {
         if (event.isComposing || event.keyCode === 229) return false;
-        if (
-          event.metaKey &&
-          event.shiftKey &&
-          !event.altKey &&
-          event.key.toLowerCase() === "u"
-        ) {
+        if (typeaheadKey.current(event)) return true;
+        if (shortcut.current(event)) return true;
+        // B6 (CO7): ⇧⌘Enter creates a text snippet, ⌘O adds a file.
+        if ((event.metaKey || event.ctrlKey) && !event.altKey && ((event.shiftKey && event.key === "Enter") || (!event.shiftKey && event.key.toLowerCase() === "o")) && editorContainer.current?.querySelector(".attach-button")) {
           event.preventDefault();
-          linkOpen.current();
+          editorContainer.current.dispatchEvent(new CustomEvent("chatter:attach", { detail: event.key === "Enter" ? "snippet" : "upload" }));
           return true;
         }
-        if (event.key === "Enter" && !event.shiftKey) {
+        // B6 (CO1): ↑ in an empty composer edits your last message.
+        if (event.key === "ArrowUp" && !event.shiftKey && !event.metaKey && !event.ctrlKey && !event.altKey && current.current.onEditLast && !hasRichContent(last.current.text, last.current.blocks) && current.current.onEditLast()) {
           event.preventDefault();
-          if (current.current.onSend) current.current.onSend();
+          return true;
+        }
+        // Integration: Preferences › Advanced "enter_behavior". Default: Enter
+        // sends, Shift+Enter adds a line. "newline": Enter adds a line and
+        // Cmd/Ctrl+Enter sends. Only composers that send are affected.
+        const enterAction =
+          event.key !== "Enter"
+            ? null
+            : current.current.onSend && preferences().enter_behavior === "newline"
+              ? event.metaKey || event.ctrlKey
+                ? "send"
+                : "newline"
+              : event.shiftKey
+                ? "newline"
+                : "send";
+        if (enterAction === "newline" && view.state.selection.$from.depth > 1 && view.state.selection.$from.node(-1).type.name === "listItem") {
+          // Slack: Shift+Enter adds a list item; on an empty item it leaves the list.
+          event.preventDefault();
+          const { $from } = view.state.selection;
+          const chain = editorHandle.current?.chain();
+          if (!chain) return false;
+          if ($from.parent.content.size === 0) chain.liftListItem("listItem").run();
+          else chain.splitListItem("listItem").run();
+          return true;
+        }
+        if (enterAction === "send") {
+          event.preventDefault();
+          if (current.current.onSend) {
+            if (!slashRun.current()) current.current.onSend();
+          }
           else if (!splitBlock(view.state, view.dispatch))
             view.dispatch(
               view.state.tr
@@ -759,8 +918,31 @@ export function RichEditor({
             );
           return true;
         }
-        if (event.key === "Enter" && event.shiftKey) {
+        if (enterAction === "newline") {
           event.preventDefault();
+          const { state } = view;
+          const { $from, empty } = state.selection;
+          // Plain lines become separate paragraphs, so a later line can be
+          // quoted/code-blocked on its own as in Slack.
+          if ($from.parent.type.name === "paragraph" && splitBlock(state, view.dispatch))
+            return true;
+          // Shift+Enter on an empty last line of a quote/code block leaves it.
+          if (
+            empty &&
+            $from.parentOffset === $from.parent.content.size &&
+            $from.nodeBefore?.type.name === "hardBreak"
+          ) {
+            const after = $from.after();
+            const tr = state.tr
+              .delete($from.pos - 1, $from.pos)
+              .insert(after - 1, state.schema.nodes.paragraph.create());
+            view.dispatch(
+              tr
+                .setSelection(TextSelection.near(tr.doc.resolve(after)))
+                .scrollIntoView(),
+            );
+            return true;
+          }
           const node = view.state.schema.nodes.hardBreak.create();
           view.dispatch(
             view.state.tr.replaceSelectionWith(node).scrollIntoView(),
@@ -771,6 +953,47 @@ export function RichEditor({
       },
     },
     onTransaction: ({ editor }) => {
+      const { selection } = editor.state;
+      const { $from } = selection;
+      const found =
+        selection.empty && $from.parent.type.name !== "codeBlock"
+          ? /(?:^|[\s(])([@#:])([\p{L}\p{N}_.+\-]*)$/u.exec(
+              $from.parent.textBetween(
+                Math.max(0, $from.parentOffset - 40),
+                $from.parentOffset,
+                undefined,
+                "\ufffc",
+              ),
+            )
+          : null;
+      const slash =
+        current.current.conversation && selection.empty
+          ? /^\/([a-z0-9_-]*)$/i.exec(
+              editor.state.doc.textBetween(0, $from.pos, "\n", "\ufffc"),
+            )
+          : null;
+      const next = slash
+        ? {
+            trigger: "/",
+            query: slash[1],
+            from: $from.pos - slash[0].length,
+            to: $from.pos,
+          }
+        : found && (found[1] !== ":" || found[2].length >= 2)
+          ? {
+              trigger: found[1],
+              query: found[2],
+              from: $from.pos - found[2].length - 1,
+              to: $from.pos,
+            }
+          : null;
+      setTypeahead((old) =>
+        old?.trigger === next?.trigger &&
+        old?.query === next?.query &&
+        old?.from === next?.from
+          ? old
+          : next,
+      );
       saved.current = {
         from: editor.state.selection.from,
         to: editor.state.selection.to,
@@ -790,6 +1013,8 @@ export function RichEditor({
         underline: editor.isActive("underline"),
         strikeThrough: editor.isActive("strike"),
         code: editor.isActive("code"),
+        insertOrderedList: editor.isActive("orderedList"),
+        insertUnorderedList: editor.isActive("bulletList"),
         blockquote: editor.isActive("blockquote"),
         pre: editor.isActive("codeBlock"),
       });
@@ -797,7 +1022,7 @@ export function RichEditor({
     onUpdate: ({ editor }) => {
       const root = document.createElement("div");
       root.innerHTML = editor.getHTML();
-      const result = fromDom(root);
+      const result = trimTrailingEmpty(fromDom(root));
       const visibleInline = (items: RichInline[]): RichInline[] =>
         items.map((i) =>
           i.type === "user"
@@ -840,6 +1065,7 @@ export function RichEditor({
       current.current.onChange(normalizedText, next);
     },
   });
+  editorHandle.current = editor;
   useLayoutEffect(() => {
     if (!editor) return;
     const node = editor.view.dom as HTMLDivElement;
@@ -859,7 +1085,7 @@ export function RichEditor({
       return;
     editor.commands.setContent(
       blocks?.length
-        ? blockHtml(blocks, users, channels)
+        ? blockHtml(blocks, users, channels, messageLink)
         : `<p>${esc(text).replace(/\n/g, "<br>")}</p>`,
       { emitUpdate: false },
     );
@@ -877,6 +1103,20 @@ export function RichEditor({
     };
     last.current = { text, blocks: blocks ?? null };
   }, [editor, text, blocks, users, channels]);
+  useLayoutEffect(() => {
+    if (!editor) return;
+    const tokens: { pos: number; size: number; attrs: Record<string, unknown> }[] = [];
+    editor.state.doc.descendants((node, pos) => {
+      if (node.type.name === "richToken" && node.attrs.kind === "message") tokens.push({ pos, size: node.nodeSize, attrs: node.attrs });
+    });
+    const transaction = editor.state.tr;
+    for (const token of tokens.reverse()) {
+      if (!messageLink || token.attrs.id !== messageLink.permalink) {
+        transaction.replaceWith(token.pos, token.pos + token.size, editor.schema.text(String(token.attrs.id), [editor.schema.marks.link.create({ href: token.attrs.id })]));
+      } else if (token.attrs.label !== messageLink.label) transaction.setNodeMarkup(token.pos, undefined, { ...token.attrs, label: messageLink.label });
+    }
+    if (transaction.docChanged) editor.view.dispatch(transaction.setMeta("addToHistory", false).setMeta("preventUpdate", true));
+  }, [editor, messageLink?.permalink, messageLink?.label]);
   useEffect(() => {
     editor?.setEditable(!disabled, false);
     if (disabled) {
@@ -885,7 +1125,12 @@ export function RichEditor({
     }
   }, [editor, disabled]);
   useEffect(() => {
-    if (autoFocus && !disabled) editor?.commands.focus();
+    if (editor && autoFocus && !disabled && !didAutoFocus.current) {
+      // Inline edits and reopened drafts get the caret after the existing
+      // text, as in Slack.
+      editor.commands.focus("end");
+      didAutoFocus.current = true;
+    }
   }, [editor, autoFocus, disabled]);
   useEffect(() => {
     if (!editor) return;
@@ -1018,6 +1263,205 @@ export function RichEditor({
       }
     });
   };
+  // Slack keyboard formatting; Cmd/Ctrl+B/I/U and Undo/Redo come from StarterKit.
+  shortcut.current = (event) => {
+    if (!(event.metaKey || event.ctrlKey) || !event.shiftKey || disabled)
+      return false;
+    const key = event.code;
+    const run = (fn: () => void) => {
+      event.preventDefault();
+      fn();
+      return true;
+    };
+    if (event.altKey)
+      return key === "KeyC"
+        ? run(() => command("formatBlock", active.pre ? "p" : "pre"))
+        : false;
+    if (key === "KeyX") return run(() => command("strikeThrough"));
+    if (key === "KeyC") return run(() => command("fontName"));
+    if (key === "KeyU") return run(() => linkOpen.current());
+    if (key === "Digit7") return run(() => command("insertOrderedList"));
+    if (key === "Digit8") return run(() => command("insertUnorderedList"));
+    if (key === "Digit9")
+      return run(() =>
+        command("formatBlock", active.blockquote ? "p" : "blockquote"),
+      );
+    return false;
+  };
+  const typeaheadItems: { key: string; label: string; html: string; note?: string; description?: string; run?(): void }[] = [];
+  if (typeahead) {
+    const q = typeahead.query.toLowerCase();
+    if (typeahead.trigger === "/")
+      for (const c of SLASH_COMMANDS) {
+        if (!c.name.startsWith(q)) continue;
+        typeaheadItems.push({
+          key: c.name,
+          label: `/${c.name}${c.usage ? ` ${c.usage}` : ""}`,
+          html: `/${c.name}&nbsp;`,
+          description: c.description,
+          note: c.unavailable ? "Not available" : undefined,
+        });
+      }
+    if (typeahead.trigger === "/" && conversation)
+      for (const shortcut of slashShortcuts(q, conversation))
+        typeaheadItems.push({
+          key: `shortcut:${shortcut.id}`,
+          label: shortcut.label,
+          html: "",
+          description: "Shortcut",
+          run: () => {
+            const root = editorContainer.current;
+            void runShortcut(shortcut.id, conversation, root).then((outcome) =>
+              setSlashNotice(outcome.notice ? { text: outcome.notice, error: outcome.kind === "error" } : null),
+            );
+          },
+        });
+    else if (typeahead.trigger === ":")
+      for (const e of searchEmoji(q, 8))
+        typeaheadItems.push({
+          key: e.id,
+          label: `${emojiSkin(e, preferredSkinTone()).native} :${e.id}:`,
+          html: emojiToken(e),
+        });
+    else {
+      const kind = typeahead.trigger === "@" ? "user" : "channel";
+      const all = ((kind === "user" ? users : channels) ?? []) as unknown as { id: string; deleted?: boolean; name?: string; real_name?: string }[];
+      // Slack lists conversation members first and marks everyone else.
+      const items =
+        kind === "user" && memberIds
+          ? [...all.filter((u) => memberIds.has(u.id)), ...all.filter((u) => !memberIds.has(u.id))]
+          : all;
+      for (const item of items) {
+        if (typeaheadItems.length >= 8) break;
+        if (item.deleted) continue;
+        const name = itemLabel([item], item.id, typeahead.trigger);
+        const display = (item as { display_name?: string; profile?: { display_name?: string } }).display_name || (item as { profile?: { display_name?: string } }).profile?.display_name;
+        const hay = `${name} ${item.name ?? ""} ${item.real_name ?? ""} ${display ?? ""}`.toLowerCase();
+        if (hay.includes(q))
+          typeaheadItems.push({
+            key: item.id,
+            // Slack: full name (or display name, per preference) with the handle muted.
+            label: kind === "user" ? name.slice(1) + (item.id === currentUserId ? " (you)" : "") : name,
+            description: kind === "user" && (display || item.name) !== name.slice(1) ? (display || item.name) : undefined,
+            html: `<span contenteditable="false" data-${kind}="${esc(item.id)}">${esc(name)}</span>&nbsp;`,
+            note: kind === "user" && memberIds && !memberIds.has(item.id) ? "Not in channel" : undefined,
+          });
+      }
+      if (kind === "user" && !conversation?.is_im)
+        for (const b of BROADCASTS)
+          if (b.range.startsWith(q))
+            typeaheadItems.push({
+              key: `!${b.range}`,
+              label: `@${b.range}`,
+              html: `<span contenteditable="false" data-broadcast="${b.range}">@${b.range}</span>&nbsp;`,
+              description: b.description,
+            });
+    }
+  }
+  const pickTypeahead = (index: number) => {
+    const item = typeaheadItems[index];
+    if (!editor || !typeahead || !item) return;
+    const { from, to } = typeahead;
+    if (typeahead.trigger === ":") recordRecentEmoji(item.key);
+    if (item.run) {
+      discreteEdit(() => {
+        editor.chain().focus().deleteRange({ from, to }).run();
+      });
+      setTypeahead(null);
+      item.run();
+      return;
+    }
+    discreteEdit(() => {
+      editor.chain().focus().insertContentAt({ from, to }, item.html).run();
+    });
+    setTypeahead(null);
+  };
+  const shownIndex = Math.min(typeaheadIndex, Math.max(0, typeaheadItems.length - 1));
+  // E6: runs a "/command" instead of sending it. Returns true when handled.
+  slashRun.current = () => {
+    if (!editor || !conversation || disabled) return false;
+    const source = commandSource(last.current.text, last.current.blocks);
+    if (!parseSlash(source)) return false;
+    if (slashBusy.current) return true;
+    slashBusy.current = true;
+    setTypeahead(null);
+    void runSlash(source, { channel: conversation, currentUserId, users: users ?? [], channels: channels ?? [] })
+      .then((outcome) => {
+        if (!outcome) return;
+        if (outcome.kind === "send") {
+          setSlashNotice(null);
+          editor.commands.setContent(outcome.html, { emitUpdate: true });
+          // Send once the parent has the rewritten draft.
+          window.setTimeout(() => current.current.onSend?.(), 0);
+          return;
+        }
+        setSlashNotice(outcome.notice ? { text: outcome.notice, error: outcome.kind === "error" } : null);
+        if (outcome.kind === "done") editor.commands.clearContent(true);
+      })
+      .finally(() => {
+        slashBusy.current = false;
+      });
+    return true;
+  };
+  // The send button submits the surrounding form; intercept commands there too.
+  useEffect(() => {
+    const form = editorContainer.current?.closest("form");
+    if (!form || !conversation) return;
+    const submit = (event: Event) => {
+      if (slashRun.current()) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    };
+    form.addEventListener("submit", submit);
+    return () => form.removeEventListener("submit", submit);
+  }, [!!conversation]);
+  typeaheadKey.current = (event) => {
+    if (!typeahead || !typeaheadItems.length) return false;
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      const n = typeaheadItems.length;
+      setTypeaheadIndex((shownIndex + (event.key === "ArrowDown" ? 1 : n - 1)) % n);
+      return true;
+    }
+    // A fully typed command runs on Enter instead of being re-picked.
+    if (event.key === "Enter" && typeahead.trigger === "/" && typeaheadItems[shownIndex]?.key === typeahead.query.toLowerCase()) {
+      // In "Enter adds a new line" mode, plain Enter still runs the open command.
+      if (!event.shiftKey && !(event.metaKey || event.ctrlKey) && current.current.onSend && preferences().enter_behavior === "newline" && slashRun.current()) {
+        event.preventDefault();
+        return true;
+      }
+      return false;
+    }
+    if ((event.key === "Enter" && !event.shiftKey) || event.key === "Tab") {
+      event.preventDefault();
+      pickTypeahead(shownIndex);
+      return true;
+    }
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      setTypeahead(null);
+      return true;
+    }
+    return false;
+  };
+  // E4: "@" (and "/") insert the trigger and open the inline listbox, as in Slack.
+  const startTrigger = (trigger: "@" | "/") => {
+    if (!editor || disabled) return;
+    restore();
+    setMenu(null);
+    discreteEdit(() => {
+      if (trigger === "/") {
+        const start = TextSelection.atStart(editor.state.doc).from;
+        editor.chain().focus().insertContentAt(start, { type: "text", text: "/" }).setTextSelection(start + 1).run();
+        return;
+      }
+      const { $from } = editor.state.selection;
+      const before = $from.parent.textBetween(Math.max(0, $from.parentOffset - 1), $from.parentOffset, undefined, "\ufffc");
+      editor.chain().focus().insertContent({ type: "text", text: before && !/\s/.test(before) ? " @" : "@" }).run();
+    });
+  };
   const insert = (html: string) => {
     if (!editor || disabled) return;
     restore();
@@ -1113,7 +1557,7 @@ export function RichEditor({
       aria-pressed={
         cmd === "formatBlock"
           ? !!active[value ?? ""]
-          : ["bold", "italic", "underline", "strikeThrough"].includes(cmd)
+          : ["bold", "italic", "underline", "strikeThrough", "insertOrderedList", "insertUnorderedList"].includes(cmd)
             ? !!active[cmd]
             : undefined
       }
@@ -1130,7 +1574,7 @@ export function RichEditor({
   );
   const picker = (
     name: string,
-    which: "paragraph" | "emoji" | "mention",
+    which: "paragraph" | "emoji",
     symbol: ReactNode,
   ) => (
     <button
@@ -1145,7 +1589,6 @@ export function RichEditor({
       onClick={() => {
         remember();
         setMenu(menu === which ? null : which);
-        setSearch("");
       }}
     >
       {symbol}
@@ -1286,10 +1729,48 @@ export function RichEditor({
           ))}
         </div>
       )}
+      {slashNotice ? (
+        <div className={`slash-notice${slashNotice.error ? " is-error" : ""}`} role={slashNotice.error ? "alert" : "status"}>
+          <span className="slash-notice-label">Only visible to you</span>
+          <span className="slash-notice-text">{slashNotice.text}</span>
+          <button type="button" aria-label="Dismiss" onClick={() => setSlashNotice(null)}>×</button>
+        </div>
+      ) : null}
       <EditorContent editor={editor} />
+      {typeahead && typeaheadItems.length > 0 && !disabled && (
+        <div
+          className="rich-picker rich-typeahead"
+          role="listbox"
+          aria-label={
+            typeahead.trigger === ":" ? "Emoji suggestions" : typeahead.trigger === "@" ? "Member suggestions" : typeahead.trigger === "/" ? "Slash commands" : "Channel suggestions"
+          }
+        >
+          {typeaheadItems.map((item, index) => (
+            <button
+              type="button"
+              role="option"
+              key={item.key}
+              aria-selected={index === shownIndex}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => pickTypeahead(index)}
+            >
+              {item.label}
+              {item.description ? <span className="rich-typeahead-description">{item.description}</span> : null}
+              {item.note ? <span className="rich-typeahead-note"> {item.note}</span> : null}
+            </button>
+          ))}
+        </div>
+      )}
+      {messageLink?.preview_enabled && messageLink.preview && onRemoveLinkPreview ? <div className="message-link-preview">
+        <button type="button" className="message-link-preview-remove" aria-label="Remove link preview" disabled={disabled} onClick={() => { onRemoveLinkPreview(); editor?.commands.focus(undefined, { scrollIntoView: false }); }}>×</button>
+        <strong>{messageLink.preview.author_name}</strong>
+        <RichMessage text={messageLink.preview.text} blocks={messageLink.preview.blocks} users={users} channels={channels} currentUserId={currentUserId} />
+        <span>{messageLink.preview.kind === "im" ? "Direct Message" : `${messageLink.preview.thread_ts && messageLink.preview.thread_ts !== messageLink.preview.ts ? "From a thread in " : messageLink.preview.thread_ts ? "Thread in " : "Posted in "}${messageLink.preview.is_private ? "🔒 " : "#"}${messageLink.preview.label}`}</span>
+      </div> : null}
       {children}
       <div className="rich-actions composer-actions">
-        {variant === "compose" && (
+        {variant === "compose" && attach}
+        {variant === "compose" && !attach && (
           <Unavailable name="Attach">
             <Icon name="plus" />
           </Unavailable>
@@ -1297,102 +1778,102 @@ export function RichEditor({
         <button
           type="button"
           disabled={disabled}
-          aria-label="Formatting"
+          aria-label="Show formatting"
+          title={toolbar ? "Hide formatting" : "Show formatting"}
           aria-pressed={toolbar}
           onClick={() => setToolbar(!toolbar)}
         >
           Aa
         </button>
         {picker("Emoji", "emoji", <Icon name="emoji" />)}
-        {picker("Mention someone", "mention", "@")}
+        <button
+          type="button"
+          disabled={disabled}
+          aria-label="Mention someone"
+          title="Mention someone"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => startTrigger("@")}
+        >
+          @
+        </button>
+        {conversation && variant === "compose" ? (
+          <button
+            type="button"
+            disabled={disabled}
+            aria-label="Run shortcut"
+            title="Run shortcut"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => startTrigger("/")}
+          >
+            /
+          </button>
+        ) : null}
+        {manageDrafts && variant === "compose" && conversation && hasRichContent(text, blocks) ? (
+          <span className="manage-drafts">
+            <button
+              type="button"
+              disabled={disabled}
+              aria-label="Manage drafts"
+              title="Manage drafts"
+              aria-haspopup="menu"
+              aria-expanded={menu === "drafts"}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                remember();
+                setMenu(menu === "drafts" ? null : "drafts");
+              }}
+            >
+              <Icon name="compose" />
+            </button>
+            {menu === "drafts" ? (
+              <div
+                className="rich-menu manage-drafts-menu"
+                role="menu"
+                aria-label="Manage drafts"
+                onKeyDown={(e) => {
+                  if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+                  e.preventDefault();
+                  const items = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>("button"));
+                  const index = items.indexOf(document.activeElement as HTMLButtonElement);
+                  items[(index + (e.key === "ArrowDown" ? 1 : items.length - 1)) % items.length]?.focus();
+                }}
+              >
+                <button type="button" role="menuitemradio" aria-checked="true" autoFocus onClick={() => { setMenu(null); restore(); }}>
+                  {text.length > 60 ? `${text.slice(0, 60)}…` : text}
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setMenu(null);
+                    const draft = { text, blocks: blocks ?? null };
+                    void saveComposeDraft({ id: crypto.randomUUID(), users: [], channel: conversation.id, name: "", expected_name: "", text: draft.text, blocks: draft.blocks, revision: 0, deleted: false })
+                      .then(() => {
+                        editor?.commands.clearContent(true);
+                        editor?.commands.focus();
+                      })
+                      .catch((reason: unknown) => setSlashNotice({ text: `Couldn't save the draft: ${reason instanceof Error ? reason.message : "try again"}`, error: true }));
+                  }}
+                >
+                  Save as draft
+                </button>
+              </div>
+            ) : null}
+          </span>
+        ) : null}
         <span className="rich-actions-end">{actions}</span>
       </div>
       {menu === "emoji" && (
         <div className="rich-picker" role="dialog" aria-label="Emoji">
-          <input
-            autoFocus
-            aria-label="Emoji name"
-            placeholder="Search all emoji"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
+          <EmojiPicker
+            label="Emoji name"
+            onPick={({ entry, native, unified }) =>
+              entry &&
+              insert(
+                `<span contenteditable="false" data-emoji="${esc(entry.id)}" data-unicode="${esc(unified ?? "")}">${esc(native)}</span>&nbsp;`,
+              )
+            }
           />
-          <div className="rich-categories">
-            {Object.entries(categoryNames).map(([id, title]) => (
-              <button
-                key={id}
-                type="button"
-                aria-label={title}
-                aria-pressed={category === id}
-                onClick={() => setCategory(id)}
-              >
-                {title}
-              </button>
-            ))}
-          </div>
-          <div className="rich-emoji-grid">
-            {(search
-              ? Object.values(catalog.emojis).filter((e) =>
-                  `${e.id} ${e.name} ${(e.keywords ?? []).join(" ")}`
-                    .toLowerCase()
-                    .includes(search.toLowerCase()),
-                )
-              : (
-                  catalog.categories.find((c) => c.id === category)?.emojis ??
-                  []
-                )
-                  .map((id) => catalog.emojis[id])
-                  .filter(Boolean)
-            ).map((e) => (
-              <button
-                type="button"
-                key={e.id}
-                title={e.name}
-                aria-label={e.name}
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={() =>
-                  insert(
-                    `<span contenteditable="false" data-emoji="${esc(e.id)}" data-unicode="${esc(e.skins[0].unified.toLowerCase())}">${esc(e.skins[0].native)}</span>&nbsp;`,
-                  )
-                }
-              >
-                {e.skins[0].native}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-      {menu === "mention" && (
-        <div className="rich-picker" role="dialog" aria-label="Mention someone">
-          <input
-            autoFocus
-            aria-label="Search members and channels"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-          {[
-            ...(users ?? []).map((x) => ({ item: x, kind: "user" as const })),
-            ...(channels ?? []).map((x) => ({
-              item: x,
-              kind: "channel" as const,
-            })),
-          ].map(({ item, kind }) => {
-            const id = (item as { id: string }).id;
-            const name = itemLabel([item], id, kind === "user" ? "@" : "#");
-            return name.toLowerCase().includes(search.toLowerCase()) ? (
-              <button
-                key={`${kind}-${id}`}
-                type="button"
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() =>
-                  insert(
-                    `<span contenteditable="false" data-${kind}="${esc(id)}">${esc(name)}</span>&nbsp;`,
-                  )
-                }
-              >
-                {name}
-              </button>
-            ) : null;
-          })}
         </div>
       )}
       <dialog

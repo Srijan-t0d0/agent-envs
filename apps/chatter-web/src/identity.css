@@ -1,0 +1,489 @@
+/* V7 lean: avatar menu, identity dialogs, status/presence marks and the light theme. */
+.self-menu {
+  position: relative;
+}
+.self-menu .self-avatar {
+  position: relative;
+  border: 0;
+  cursor: pointer;
+}
+.presence-dot {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: #2bac76;
+  border: 2px solid #1a1d21;
+}
+.presence-dot.is-away {
+  background: #1a1d21;
+  box-shadow: inset 0 0 0 2px #b9babd;
+}
+.dnd-badge {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  font-size: 11px;
+  background: #1a1d21;
+  color: #f8f8f8;
+  border-radius: 50%;
+  width: 15px;
+  height: 15px;
+  line-height: 15px;
+  text-align: center;
+}
+.self-menu-popover {
+  position: absolute;
+  left: 44px;
+  bottom: 0;
+  z-index: 50;
+  width: 280px;
+  padding: 10px 0;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 4px 16px #0008;
+  text-align: left;
+}
+.self-menu-popover button {
+  display: block;
+  width: 100%;
+  padding: 6px 18px;
+  border: 0;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.self-menu-popover button:hover,
+.self-menu-popover button:focus-visible {
+  background: #1264a3;
+  color: white;
+}
+.self-menu-popover hr {
+  border: 0;
+  border-top: 1px solid var(--border);
+  margin: 8px 0;
+}
+.self-menu-head {
+  display: flex;
+  flex-direction: column;
+  padding: 4px 18px 8px;
+}
+.status-entry {
+  border: 1px solid var(--border) !important;
+  border-radius: 6px;
+  margin: 0 12px;
+  width: calc(100% - 24px) !important;
+}
+.snooze-note {
+  margin: 4px 18px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.identity-dialog {
+  width: min(480px, calc(100vw - 32px));
+  padding: 20px 24px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+}
+.identity-dialog::backdrop {
+  background: #0009;
+}
+.identity-dialog header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.identity-dialog h2 {
+  margin: 0 0 12px;
+}
+.identity-dialog header button {
+  border: 0;
+  color: inherit;
+  font-size: 24px;
+  cursor: pointer;
+}
+.identity-dialog form > label,
+.identity-dialog fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 10px 0;
+  font-weight: 700;
+  border: 0;
+  padding: 0;
+}
+.identity-dialog legend {
+  font-weight: 700;
+  margin-bottom: 6px;
+}
+.identity-dialog label.radio {
+  flex-direction: row;
+  font-weight: 400;
+  display: flex;
+  gap: 8px;
+}
+.identity-dialog input:not([type="radio"]),
+.identity-dialog select {
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 400;
+}
+.identity-dialog select option {
+  background: var(--surface);
+  color: var(--text);
+}
+.identity-dialog footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}
+.identity-dialog footer button {
+  padding: 8px 14px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  color: inherit;
+  cursor: pointer;
+}
+.identity-dialog footer button.primary {
+  background: #007a5a;
+  border-color: #007a5a;
+  color: white;
+}
+.identity-dialog footer button:disabled {
+  opacity: 0.5;
+}
+.status-input {
+  display: flex;
+  gap: 8px;
+}
+.status-input input {
+  flex: 1;
+}
+.status-presets {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0;
+}
+.status-presets button {
+  width: 100%;
+  text-align: left;
+  padding: 6px 4px;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+}
+.status-presets small {
+  color: var(--muted);
+}
+.status-emoji {
+  margin-left: 4px;
+  font-weight: 400;
+}
+.dm-snoozed {
+  margin-left: 4px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+/* Light theme: swap the shared surface tokens and the few hard-coded dark panes. */
+:root[data-theme="light"] {
+  color-scheme: light;
+  color: #1d1c1d;
+  background: #f8f8f8;
+  --surface: #ffffff;
+  --text: #1d1c1d;
+  --bright: #1d1c1d;
+  --muted: #616061;
+  --border: #dddddd;
+  --selected: #1164a3;
+}
+:root[data-theme="light"] .workspace-shell {
+  background: #3f0e40;
+}
+:root[data-theme="light"] .sidebar {
+  background: #3f0e40;
+}
+:root[data-theme="light"] .channel-main,
+:root[data-theme="light"] .thread-panel,
+:root[data-theme="light"] .people-view {
+  background: #ffffff;
+  color: #1d1c1d;
+}
+:root[data-theme="light"] .message-row:hover,
+:root[data-theme="light"] .message-row:focus-within {
+  background: #f8f8f8;
+}
+:root[data-theme="light"] .composer,
+:root[data-theme="light"] .reaction-chip {
+  background: #ffffff;
+  color: #1d1c1d;
+}
+:root[data-theme="light"] .sidebar {
+  --bright: #ffffff;
+  --text: #e9e3ea;
+  --muted: #cfc3cf;
+}
+:root[data-theme="light"] .message-meta strong,
+:root[data-theme="light"] .thread-message strong,
+:root[data-theme="light"] .messages-tab {
+  color: #1d1c1d;
+}
+:root[data-theme="light"] .message-meta time,
+:root[data-theme="light"] .grouped-time {
+  color: #616061;
+}
+
+/* Batch 7: Notifications submenu, sign-out screen, sectioned Preferences,
+   own Profile panel, profile edit links / More menu, directory tabs, invitations. */
+.self-submenu-anchor {
+  position: relative;
+}
+.self-menu-popover .self-submenu-trigger {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.self-submenu-trigger > span:first-child {
+  flex: 1;
+}
+.self-submenu-note {
+  font-size: 12px;
+  opacity: 0.75;
+}
+.self-submenu {
+  position: absolute;
+  left: 100%;
+  top: 0;
+  width: 240px;
+  padding: 8px 0;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 4px 16px #0008;
+  z-index: 51;
+}
+.self-menu-popover .unavailable {
+  opacity: 0.6;
+}
+.signed-out {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  background: var(--surface);
+  color: var(--text);
+  text-align: center;
+}
+.signed-out button.primary,
+.identity-dialog .primary {
+  background: #007a5a;
+  color: white;
+  border: 0;
+  border-radius: 5px;
+  padding: 8px 14px;
+  cursor: pointer;
+}
+.identity-dialog:has(.preferences-layout) {
+  width: min(760px, calc(100vw - 32px));
+}
+.preferences-layout {
+  display: flex;
+  gap: 20px;
+  min-height: 360px;
+}
+.preferences-tabs {
+  display: flex;
+  flex-direction: column;
+  min-width: 190px;
+  border-right: 1px solid var(--border);
+  padding-right: 8px;
+}
+.preferences-tabs [role="tab"] {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  padding: 6px 10px;
+  border-radius: 5px;
+  font: inherit;
+  cursor: pointer;
+}
+.preferences-tabs [aria-selected="true"] {
+  background: #1264a3;
+  color: white;
+}
+.preferences-panel {
+  flex: 1;
+}
+.preferences-panel h3 {
+  margin: 4px 0 12px;
+}
+.preferences-panel > label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-weight: 700;
+}
+.identity-dialog textarea {
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 400;
+}
+.own-profile-panel {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(400px, 100vw);
+  z-index: 40;
+  overflow-y: auto;
+  background: var(--surface);
+  color: var(--text);
+  border-left: 1px solid var(--border);
+  box-shadow: -4px 0 16px #0006;
+}
+.own-profile-panel > header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border);
+}
+.own-profile-panel > header h1 {
+  margin: 0;
+  font-size: 18px;
+}
+.own-profile-panel > header button {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 22px;
+  cursor: pointer;
+}
+.profile-edit-link {
+  border: 0;
+  background: transparent;
+  color: #1d9bd1;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 400;
+  margin-left: 8px;
+  padding: 0;
+  cursor: pointer;
+}
+.profile-add-start {
+  display: block;
+  margin: 12px 0 0;
+}
+.profile-muted,
+.profile-pronunciation {
+  opacity: 0.75;
+}
+.profile-more {
+  position: relative;
+  display: inline-block;
+}
+.profile-more-menu {
+  position: absolute;
+  right: 0;
+  top: 100%;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  min-width: 200px;
+  padding: 6px 0;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 4px 16px #0008;
+}
+.profile-more-menu button {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  padding: 6px 16px;
+  font: inherit;
+  cursor: pointer;
+}
+.profile-more-menu button:hover,
+.profile-more-menu button:focus-visible {
+  background: #1264a3;
+  color: white;
+}
+.profile-actions [aria-pressed="true"] {
+  border-color: #e8a33d;
+}
+.directory-tabs [role="tab"] {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  padding: 0 0 10px;
+  cursor: pointer;
+}
+.directory-tabs [role="tab"].people-tab {
+  border-bottom: 2px solid #c6a7d5;
+  font-weight: bold;
+}
+.invitation-list {
+  list-style: none;
+  padding: 0;
+  margin: 12px 0;
+}
+.invitation-list li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+.people-note {
+  margin: 8px 0;
+}
+.profile-section-head {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+}
+/* Parity2 B5: preference hints, panel scrolling, status custom end, time selects. */
+.preferences-hint {
+  margin: 2px 0 6px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+.preferences-panel {
+  max-height: 60vh;
+  overflow-y: auto;
+}
+.preferences-panel > label,
+.preferences-panel fieldset > label:not(.radio) {
+  margin-bottom: 10px;
+}
+.preferences-panel fieldset > label:not(.radio) {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.status-custom-end {
+  display: flex;
+  gap: 12px;
+}

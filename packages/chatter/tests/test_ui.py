@@ -17,7 +17,7 @@ from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
 from sqlmodel import Session
 
-from chatter import dev, seed
+from chatter import dev, identity, seed
 from chatter.api import METHODS, create_app
 from chatter.models import User, WorldMeta
 from chatter.ui import create_ui_app
@@ -42,6 +42,24 @@ def test_bootstrap_public_users(ui_client: TestClient) -> None:
         "current_user_id": "U0000BEN",
         "recent_channels": ["C0000ENG", "C0000GEN", "C0000RND", "C0000OLD"],
         "emoji_names": sorted(seed.EMOJI),
+        "starred_channels": [],
+        "muted_channels": [],
+        "channel_notifications": {},
+        "preferences": {
+            "theme": "dark",
+            "name_display": "real_name",
+            "time_format": "12h",
+            "notifications": "mentions",
+            "mark_read": "where_left",
+            "enter_behavior": "send",
+            "vip_users": [],
+            "timezone": "UTC",
+            # Parity2 B5 preferences.
+            **identity.DEFAULT_PREFERENCES,
+            **identity.FLAGS,
+            "home_show": identity.DEFAULT_HOME,
+            "keywords": "",
+        },
         "users": [
             {
                 "id": uid,
@@ -50,6 +68,13 @@ def test_bootstrap_public_users(ui_client: TestClient) -> None:
                 "display_name": name,
                 "is_bot": is_bot,
                 "deleted": False,
+                "title": "",
+                "pronouns": "",
+                "status_text": "",
+                "status_emoji": "",
+                "status_expiration": 0,
+                "presence": "auto",
+                "dnd_snooze_until": 0,
             }
             for uid, name, real_name, is_bot in seed.USERS
         ],
@@ -110,7 +135,7 @@ def test_bootstrap_reads_live_world(ui_client: TestClient, world_url: str) -> No
 
 
 def test_existing_api_behavior(ui_client: TestClient, world_url: str) -> None:
-    assert len(METHODS) == 23
+    assert len(METHODS) == 64
     with TestClient(create_app(world_url)) as original:
         for method in METHODS:
             for headers in (

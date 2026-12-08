@@ -48,7 +48,14 @@ def test_draft_lifecycle_and_races(world_url: str) -> None:
                 ).json()
                 return result
 
-            empty = {"channel": CHANNEL, "thread_ts": "", "text": "", "revision": 0}
+            empty = {
+                "channel": CHANNEL,
+                "thread_ts": "",
+                "text": "",
+                "blocks": None,
+                "revision": 0,
+                "updated_us": 0,
+            }
             assert (
                 await client.get("/ui/draft", params={"channel": CHANNEL})
             ).json() == {"ok": True, "draft": empty}
@@ -77,10 +84,18 @@ def test_draft_lifecycle_and_races(world_url: str) -> None:
                 "channel": CHANNEL,
                 "thread_ts": ROOT,
                 "text": " thread ",
+                "blocks": None,
                 "revision": 1,
+                "updated_us": thread["draft"]["updated_us"],
             }
+            assert thread["draft"]["updated_us"] > winner["draft"]["updated_us"]
             cleared = await save("", 1)
-            assert cleared["draft"] == {**empty, "revision": 2}
+            assert cleared["draft"] == {
+                **empty,
+                "revision": 2,
+                "updated_us": cleared["draft"]["updated_us"],
+            }
+            assert cleared["draft"]["updated_us"] > thread["draft"]["updated_us"]
             assert (await save("stale", 1))["error"] == "draft_conflict"
             assert (await client.get("/ui/drafts")).json()["drafts"] == [
                 thread["draft"]
@@ -184,10 +199,9 @@ def test_send_atomic_concurrent_and_reply(
                 session: AsyncSession,
                 user: User,
                 args: dict[str, Any],
-                *,
-                commit: bool = True,
+                **kwargs: Any,
             ) -> dict[str, Any]:
-                await original(session, user, args, commit=commit)
+                await original(session, user, args, **kwargs)
                 raise RuntimeError("injected after flush")
 
             monkeypatch.setattr(drafts, "chat_post_message", fail_after_flush)

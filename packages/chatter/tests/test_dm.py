@@ -66,7 +66,10 @@ def test_dm_round_trip(client: TestClient, world_url: str) -> None:
         call("xoxp-dia", "conversations.history", channel=channel)["error"]
         == "channel_not_found"
     )
-    assert not call("xoxp-dia", "conversations.list", types="mpim")["channels"]
+    assert channel not in {
+        item["id"]
+        for item in call("xoxp-dia", "conversations.list", types="mpim")["channels"]
+    }
     assert (
         call("xoxp-ben", "conversations.list", types="mpim")["channels"][0]["id"]
         == channel

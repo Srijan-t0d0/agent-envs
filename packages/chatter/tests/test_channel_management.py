@@ -37,8 +37,10 @@ def test_channel_lifecycle(client: TestClient, world_url: str) -> None:
     assert call(client, "invite", channel=channel, users="U0000BEN")["ok"]
     assert call(client, "setTopic", "xoxp-ben", channel=channel, topic="Plan")["ok"]
     assert call(client, "setPurpose", channel=channel, purpose="Work")["ok"]
+    # Slack default: any member may rename; #general stays with its creator/admins.
+    assert call(client, "rename", "xoxp-ben", channel=channel, name="other")["ok"]
     assert (
-        call(client, "rename", "xoxp-ben", channel=channel, name="other")["error"]
+        call(client, "rename", "xoxp-ben", channel="C0000GEN", name="x")["error"]
         == "not_authorized"
     )
     assert call(client, "rename", channel=channel, name="renamed")["ok"]
@@ -177,3 +179,32 @@ def test_validation_and_atomic_invites(client: TestClient, world_url: str) -> No
             assert session.get(Member, ("C0000OLD", "U0000CHO")) is not None
     finally:
         engine.dispose()
+
+
+def test_public_preview_and_membership_events(client: TestClient) -> None:
+    channel = call(client, "create", name="preview-me")["channel"]["id"]
+    # Non-member users can read a public channel (Slack preview); bots cannot.
+    assert call(client, "history", "xoxp-ben", channel=channel)["ok"]
+    assert (
+        call(client, "history", "xoxb-opsbot", channel=channel)["error"]
+        == "not_in_channel"
+    )
+    secret = call(client, "create", name="preview-secret", is_private=True)[
+        "channel"
+    ]["id"]
+    assert (
+        call(client, "history", "xoxp-ben", channel=secret)["error"]
+        == "channel_not_found"
+    )
+    assert call(client, "join", "xoxp-ben", channel=channel)["ok"]
+    assert call(client, "invite", channel=channel, users="U0000CHO")["ok"]
+    assert call(client, "leave", "xoxp-ben", channel=channel)["ok"]
+    assert call(client, "archive", channel=channel)["ok"]
+    events = call(client, "history", channel=channel)["messages"]
+    assert [(e["subtype"], e["user"], e.get("inviter")) for e in reversed(events)] == [
+        ("channel_join", "U0000BEN", None),
+        ("channel_join", "U0000CHO", "U0000ANA"),
+        ("channel_leave", "U0000BEN", None),
+        ("channel_archive", "U0000ANA", None),
+    ]
+    assert events[0]["text"] == "<@U0000ANA> archived the channel"

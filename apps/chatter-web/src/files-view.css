@@ -1,0 +1,43 @@
+/* Parity batch 6 (H2): Files rail view with a category list. */
+.files-browser { display: flex; gap: 0; padding: 0; }
+.files-categories { width: 210px; flex: none; border-right: 1px solid #ffffff20; padding: 16px 8px; }
+.files-categories h1 { font-size: 20px; margin: 0 8px 12px; display: flex; align-items: center; gap: 6px; }
+.files-categories ul { list-style: none; margin: 0; padding: 0; }
+.files-categories button { display: flex; justify-content: space-between; width: 100%; text-align: left; border: 0; background: none; padding: 6px 10px; border-radius: 6px; cursor: pointer; font: inherit; color: inherit; }
+.files-categories button:hover { background: #ffffff12; }
+.files-categories button[aria-current="page"] { background: #1164a3; color: #fff; }
+.files-count { font-size: 12px; opacity: 0.8; }
+.files-main { flex: 1; min-width: 0; padding: 16px 24px; overflow: auto; }
+.files-header h2 { font-size: 18px; margin: 0; }
+.files-browser .files-header input { background: transparent; color: inherit; border-color: #ffffff40; }
+.files-filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.files-filters select, .files-filters button { padding: 4px 8px; border: 1px solid #ffffff40; border-radius: 6px; background: transparent; color: inherit; font: inherit; font-size: 13px; cursor: pointer; }
+.files-filters select option { background: #1a1d21; }
+.files-notice { opacity: 0.8; font-size: 13px; }
+.files-item { position: relative; display: flex; flex-wrap: wrap; align-items: center; border-bottom: 1px solid #ffffff20; }
+.files-item .files-row { color: inherit; }
+.files-item .files-row:hover { background: #ffffff0c; }
+.files-item .files-row { flex: 1; border-bottom: 0; }
+.files-more { position: relative; }
+.files-more > button { border: 1px solid transparent; background: none; color: inherit; border-radius: 6px; padding: 2px 8px; cursor: pointer; font-size: 16px; }
+.files-item:hover .files-more > button, .files-more > button[aria-expanded="true"] { border-color: #ffffff40; background: #ffffff12; }
+.files-more ul { position: absolute; right: 0; top: 100%; z-index: 40; min-width: 190px; list-style: none; margin: 2px 0 0; padding: 4px 0; background: #222529; border: 1px solid #ffffff30; border-radius: 8px; box-shadow: 0 6px 20px #0008; }
+.files-more ul button { display: block; width: 100%; text-align: left; border: 0; background: none; color: inherit; padding: 6px 14px; font: inherit; font-size: 14px; cursor: pointer; }
+.files-more ul button:hover { background: #1164a3; color: #fff; }
+.files-more .is-danger, .files-confirm .is-danger { color: #e01e5a; }
+.files-more ul button.is-danger:hover { background: #e01e5a; color: #fff; }
+.files-confirm { flex-basis: 100%; display: flex; gap: 8px; align-items: center; padding: 6px 4px 10px 46px; font-size: 13px; }
+.files-confirm button { border: 1px solid #ffffff40; border-radius: 6px; background: none; color: inherit; padding: 3px 10px; cursor: pointer; }
+/* B7 (SF4): Filter menu, file viewer and File details. */
+.files-owner > button { border: 1px solid #ffffff40 !important; font-size: 13px !important; }
+.files-owner ul { left: 0; right: auto; }
+.file-viewer { width: min(640px, 92vw); max-height: 85vh; overflow: auto; background: #1a1d21; color: #d1d2d3; border: 1px solid #ffffff30; border-radius: 8px; box-shadow: 0 8px 32px #000a; padding: 16px 20px; }
+.file-viewer header { display: flex; justify-content: space-between; align-items: center; }
+.file-viewer header h2 { font-size: 18px; margin: 0; overflow-wrap: anywhere; }
+.file-viewer header button { border: 0; background: none; color: inherit; font-size: 22px; cursor: pointer; }
+.file-viewer-preview { display: block; max-width: 100%; max-height: 50vh; margin: 12px auto; }
+.file-viewer dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; font-size: 14px; }
+.file-viewer dt { opacity: 0.7; }
+.file-viewer dd { margin: 0; }
+.file-viewer footer { display: flex; gap: 12px; align-items: center; }
+.file-viewer footer a, .file-viewer footer button { border: 1px solid #ffffff40; border-radius: 6px; background: none; color: inherit; padding: 4px 12px; font: inherit; font-size: 14px; cursor: pointer; text-decoration: none; }

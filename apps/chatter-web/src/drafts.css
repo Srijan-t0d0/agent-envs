@@ -7,13 +7,13 @@
   overflow: auto;
   color: var(--text);
 }
-.drafts-view header {
+.drafts-view > header {
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 12px;
-  padding: 18px 24px;
-  border-bottom: 1px solid var(--border);
+  min-height: 49px;
+  padding: 0 19px;
 }
 .draft-actions {
   display: flex;
@@ -37,17 +37,23 @@
 }
 .drafts-view h1 {
   margin: 0;
-  font-size: 20px;
+  font-size: 18px;
 }
 .draft-tabs {
   display: flex;
   gap: 24px;
-  padding: 16px 24px 0;
+  padding: 8px 19px 0;
   border-bottom: 1px solid var(--border);
+  font-size: 13px;
 }
-.draft-tabs span {
+@media (max-width: 640px) {
+  .draft-tabs {
+    gap: 8px;
+  }
+}
+.draft-tabs [aria-selected="true"] {
   border-bottom: 2px solid var(--text);
-  padding-bottom: 12px;
+  padding-bottom: 6px;
   font-weight: 700;
 }
 .draft-tabs button,
@@ -86,18 +92,52 @@
   background: var(--border);
   font-weight: 700;
 }
-.drafts-view li > .draft-row-delete {
+/* Source card: edit time top-right, replaced by Delete/Edit icons on hover. */
+.draft-time,
+.draft-row-actions {
   position: absolute;
-  right: 8px;
-  top: 8px;
+  right: 12px;
+  top: 10px;
+}
+.draft-time {
+  color: var(--muted);
+  font-size: 12px;
+  pointer-events: none;
+}
+.draft-row-actions {
+  display: flex;
+  gap: 4px;
   opacity: 0;
 }
-.drafts-view li:hover > .draft-row-delete,
-.drafts-view li:focus-within > .draft-row-delete {
+.drafts-view li:hover > .draft-row-actions,
+.drafts-view li:focus-within > .draft-row-actions {
   opacity: 1;
 }
-.drafts-view li:has(input[type="checkbox"]) > .draft-row-delete {
+.drafts-view li:hover > .draft-time,
+.drafts-view li:focus-within > .draft-time {
+  visibility: hidden;
+}
+.drafts-view li:has(input[type="checkbox"]) > .draft-row-actions {
   display: none;
+}
+.draft-row-actions button {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  color: inherit;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  cursor: pointer;
+}
+.draft-row-actions button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.draft-open {
+  padding-right: 72px;
 }
 .draft-open {
   flex: 1;
@@ -126,8 +166,7 @@
   margin: 0;
 }
 .draft-status button,
-.draft-delete button,
-.drafts-view li > .draft-row-delete {
+.draft-delete button {
   background: var(--surface);
   color: inherit;
   border: 1px solid var(--border);

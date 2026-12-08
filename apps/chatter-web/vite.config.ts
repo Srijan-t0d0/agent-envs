@@ -64,7 +64,8 @@ export default defineConfig(({ command }) => {
       },
       proxy: {
         "/api/": proxy,
-        "^/ui/(?:bootstrap|replace-private-channel|group-name|group-send|history|replies|drafts|draft|draft-send|draft-schedule|compose-drafts|compose-draft|compose-send|compose-draft-schedule|scheduled|scheduled-edit|scheduled-update|scheduled-reschedule|scheduled-send|scheduled-cancel|scheduled-delete)(?:\\?|$)":
+        "^/files-pri/": proxy,
+        "^/ui/(?:bootstrap|replace-private-channel|group-name|group-send|history|replies|forward|drafts|draft|draft-send|draft-schedule|compose-drafts|compose-draft|compose-send|compose-draft-schedule|scheduled|scheduled-edit|scheduled-update|scheduled-reschedule|scheduled-send|scheduled-cancel|scheduled-delete|sent|updates|activity|activity-mark|activity-clear|todo-add|todo-update|todo-cleanup|reminders|thread-mark|saved|saved-state|reminder-reschedule|preferences|sidebar|invite|channel-prefs|channel-delete|channel-convert-private|threads|thread-subscription|thread-unread|draft-send-broadcast|reply-broadcast)(?:\\?|$)":
           proxy,
       },
     },

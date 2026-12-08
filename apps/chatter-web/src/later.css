@@ -1,0 +1,269 @@
+/* V6 lean: Later view, pins and saved/pinned message markers. */
+.later-row {
+  border-bottom: 1px solid #ffffff14;
+  padding-bottom: 6px;
+}
+.later-row .activity-item {
+  border-bottom: 0;
+}
+.later-unavailable {
+  cursor: default;
+  font-style: italic;
+  opacity: 0.75;
+}
+.later-actions,
+.remind-custom {
+  display: flex;
+  gap: 8px;
+  padding: 0 12px 4px;
+  align-items: center;
+}
+.later-actions button,
+.remind-custom button,
+.later-link,
+.pins-count {
+  border: 1px solid #ffffff30;
+  border-radius: 6px;
+  padding: 3px 10px;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  font-size: 13px;
+}
+.later-link {
+  grid-column: 1 / -1;
+  text-align: left;
+  border: 0;
+  padding: 0;
+  text-decoration: underline;
+}
+.later-empty {
+  padding: 8px 20px;
+  opacity: 0.8;
+}
+.remind-custom input {
+  flex: 1;
+  min-width: 160px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  border: 1px solid #ffffff40;
+  background: #1a1d21;
+  color: inherit;
+}
+.remind-popup .remind-custom {
+  padding: 6px 8px;
+}
+.remind-popup .remind-custom label {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.message-pin-marker,
+.message-saved-marker {
+  font-size: 12px;
+  color: #e8a33d;
+  margin-bottom: 2px;
+}
+.message-saved-marker {
+  color: #e0457b;
+}
+.message-notice {
+  font-size: 12px;
+  opacity: 0.8;
+  margin: 2px 0;
+}
+.pins-tool {
+  position: relative;
+}
+.pins-popup {
+  position: absolute;
+  right: 0;
+  top: 100%;
+  z-index: 30;
+  width: 340px;
+  max-height: 400px;
+  overflow-y: auto;
+  background: #222529;
+  border: 1px solid #ffffff30;
+  border-radius: 8px;
+  padding: 8px 12px;
+  box-shadow: 0 6px 20px #0008;
+}
+.pins-popup h2 {
+  font-size: 15px;
+  margin: 4px 0 8px;
+}
+.pins-popup ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.pins-popup li button {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  text-align: left;
+  padding: 8px 4px;
+  border: 0;
+  border-bottom: 1px solid #ffffff14;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+.pins-popup small {
+  opacity: 0.7;
+}
+/* Batch 6: To-dos and Saved views (header actions, filters, menus). */
+.later-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.later-header h1 {
+  margin-right: auto;
+}
+.later-count,
+.later-notice {
+  font-size: 13px;
+  opacity: 0.8;
+}
+.later-notice {
+  padding: 0 20px;
+}
+.later-header > button,
+.later-menu > button,
+.later-toolbar select,
+.later-toolbar input {
+  border: 1px solid #ffffff30;
+  border-radius: 6px;
+  padding: 4px 10px;
+  background: none;
+  color: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.later-header .later-primary {
+  background: #007a5a;
+  border-color: #007a5a;
+  color: #fff;
+  font-weight: 600;
+}
+.later-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  padding: 8px 20px;
+  font-size: 13px;
+}
+.later-toolbar input {
+  cursor: text;
+  min-width: 180px;
+}
+.later-toolbar select option {
+  background: #1a1d21;
+}
+.later-group {
+  font-size: 13px;
+  font-weight: 700;
+  padding: 6px 20px 0;
+  margin: 0;
+  opacity: 0.85;
+}
+.later-menu {
+  position: relative;
+  display: inline-block;
+}
+.later-actions .later-menu > button {
+  padding: 3px 10px;
+}
+.later-menu-list {
+  position: absolute;
+  right: 0;
+  top: 100%;
+  z-index: 40;
+  min-width: 200px;
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 4px 0;
+  background: #222529;
+  border: 1px solid #ffffff30;
+  border-radius: 8px;
+  box-shadow: 0 6px 20px #0008;
+}
+.later-menu-list button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  padding: 6px 14px;
+  font-size: 13px;
+  cursor: pointer;
+}
+.later-menu-list button:hover:not(:disabled) {
+  background: #1164a3;
+  color: #fff;
+}
+.later-menu-list button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.saved-empty strong {
+  display: block;
+  font-size: 16px;
+  margin: 12px 0 4px;
+}
+/* B4 (AT1/AT4/AT5): Add To-do dialog, submenus, due labels. */
+.later-toolbar-actions { display: flex; gap: 8px; }
+.later-toolbar-actions > button,
+.later-toolbar .later-menu > button {
+  border: 1px solid #ffffff30;
+  border-radius: 6px;
+  padding: 4px 10px;
+  background: none;
+  color: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.later-primary { background: #007a5a !important; border-color: #007a5a !important; color: #fff !important; font-weight: 600; }
+.later-primary:disabled { opacity: 0.5; cursor: default; }
+.later-toolbar .later-menu-list { left: 0; right: auto; }
+.later-submenu { position: relative; }
+/* Submenus open inline (the view clips flyouts). */
+.later-submenu > .later-menu-list { position: static; min-width: 0; margin: 0; padding: 0 0 0 14px; border: 0; box-shadow: none; }
+.later-toolbar-actions .later-menu-list { left: 0; right: auto; }
+.later-check { display: inline-block; width: 1.2em; }
+.later-due { font-size: 12px; opacity: 0.8; }
+.later-due.is-overdue { color: #e01e5a; opacity: 1; font-weight: 600; }
+.later-row.is-completed .activity-text { text-decoration: line-through; opacity: 0.7; }
+.later-note { cursor: default; }
+.todo-dialog {
+  width: min(520px, calc(100vw - 32px));
+  padding: 20px 24px;
+  border: 1px solid #ffffff30;
+  border-radius: 8px;
+  background: #1a1d21;
+  color: inherit;
+}
+.todo-dialog::backdrop { background: #0009; }
+.todo-dialog header { display: flex; justify-content: space-between; align-items: center; }
+.todo-dialog h2 { margin: 0 0 12px; }
+.todo-dialog header button { border: 0; background: none; color: inherit; font-size: 24px; cursor: pointer; }
+.todo-dialog textarea {
+  width: 100%;
+  min-height: 90px;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border-radius: 6px;
+  border: 1px solid #ffffff40;
+  background: #222529;
+  color: inherit;
+  font: inherit;
+}
+.todo-dialog footer { display: flex; justify-content: space-between; align-items: center; margin-top: 12px; }
+.todo-dialog footer .later-menu-list { left: 0; right: auto; }
+.todo-dialog footer button { border: 1px solid #ffffff30; border-radius: 6px; padding: 5px 12px; background: none; color: inherit; cursor: pointer; }
+.todo-dialog .remind-custom { padding: 8px 0 0; }

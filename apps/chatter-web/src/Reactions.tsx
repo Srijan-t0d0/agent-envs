@@ -1,20 +1,11 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Reaction } from "./api";
 import { Icon } from "./icons";
+import { emojiGlyph } from "./emoji";
+import { EmojiPicker } from "./EmojiPicker";
 
-const glyphs: Record<string, string> = {
-  eyes: "👀",
-  heart: "❤️",
-  joy: "😂",
-  pray: "🙏",
-  raised_hands: "🙌",
-  rocket: "🚀",
-  tada: "🎉",
-  thumbsup: "👍",
-  wave: "👋",
-  white_check_mark: "✅",
-};
+const glyph = (name: string) => emojiGlyph(name) ?? `:${name}:`;
 export type ReactionControls = {
   reactions: Reaction[];
   names: string[];
@@ -40,12 +31,11 @@ export function ReactionChips(props: ReactionControls) {
                 className="reaction-chip"
                 aria-label={`:${reaction.name}: ${reaction.count}`}
                 aria-pressed={owned}
+                title={`:${reaction.name}:`}
                 disabled={props.disabled || props.pending || props.recover}
                 onClick={() => props.onToggle(reaction.name, owned)}
               >
-                <span aria-hidden="true">
-                  {glyphs[reaction.name] ?? `:${reaction.name}:`}
-                </span>{" "}
+                <span aria-hidden="true">{glyph(reaction.name)}</span>{" "}
                 {reaction.count}
               </button>
             );
@@ -70,9 +60,12 @@ export function ReactionChips(props: ReactionControls) {
 }
 
 export function ReactionPicker(props: ReactionControls) {
-  const searchId = useId();
   const [open, setOpen] = useState(false);
-  const [query, setQuery] = useState("");
+  const allowed = useMemo(() => new Set(props.names), [props.names]);
+  const custom = useMemo(
+    () => props.names.filter((name) => !emojiGlyph(name)),
+    [props.names],
+  );
   const [position, setPosition] = useState({ left: 8, top: 8 });
   const button = useRef<HTMLButtonElement>(null);
   const popup = useRef<HTMLDivElement>(null);
@@ -119,7 +112,6 @@ export function ReactionPicker(props: ReactionControls) {
         Math.min(rect.top - height, window.innerHeight - height - 8),
       ),
     });
-    setQuery("");
     setOpen(true);
   }
   return (
@@ -143,37 +135,20 @@ export function ReactionPicker(props: ReactionControls) {
               aria-label="Choose a reaction"
               style={position}
             >
-              <label htmlFor={searchId}>Search emoji</label>
-              <input
-                ref={input}
-                id={searchId}
-                placeholder="Search emoji"
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
+              <EmojiPicker
+                searchRef={input}
+                allowed={allowed}
+                custom={custom}
+                onPick={({ name }) => {
+                  const owned = props.reactions.some(
+                    (reaction) =>
+                      reaction.name === name &&
+                      reaction.users.includes(props.userId),
+                  );
+                  close(true);
+                  props.onToggle(name, owned);
+                }}
               />
-              <p>Workspace emoji</p>
-              <div className="reaction-picker-grid">
-                {props.names
-                  .filter((name) => name.includes(query.toLowerCase()))
-                  .map((name) => (
-                    <button
-                      key={name}
-                      aria-label={`:${name}:`}
-                      title={`:${name}:`}
-                      onClick={() => {
-                        const owned = props.reactions.some(
-                          (reaction) =>
-                            reaction.name === name &&
-                            reaction.users.includes(props.userId),
-                        );
-                        close(true);
-                        props.onToggle(name, owned);
-                      }}
-                    >
-                      {glyphs[name] ?? `:${name}:`}
-                    </button>
-                  ))}
-              </div>
             </div>,
             document.body,
           )

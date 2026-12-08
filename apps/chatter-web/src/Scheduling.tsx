@@ -6,13 +6,13 @@ import {
   isInvalidScheduleTime,
   loadScheduled,
   rescheduleScheduled,
-  sendScheduled,
   type ScheduleClock,
   type ScheduleDate as When,
   type ScheduledItem,
   type Workspace,
 } from "./api";
 import "./scheduling.css";
+import { formatClock } from "./identity-display";
 
 function localParts(epoch: number, zone: string) {
   const parts = new Intl.DateTimeFormat("en-CA", {
@@ -66,7 +66,7 @@ export function scheduledTime(postAt: number, clock: ScheduleClock) {
               ? {}
               : { year: "numeric" }),
           }).format(new Date(postAt * 1000));
-  return `${day} at ${displayTime(target.time)}`;
+  return `${day} at ${formatClock(new Date(postAt * 1000), clock.timezone.name)}`;
 }
 function timeValue(minutes: number) {
   return `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
@@ -146,10 +146,14 @@ export function ScheduleButton({
   clock,
   disabled,
   onSchedule,
+  withinDialog = false,
+  label = "Schedule for later",
 }: {
   clock?: ScheduleClock;
   disabled: boolean;
   onSchedule(when: When): Promise<void>;
+  withinDialog?: boolean;
+  label?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [modal, setModal] = useState(false);
@@ -171,16 +175,26 @@ export function ScheduleButton({
   }, [open]);
   if (!clock)
     return (
-      <button type="button" disabled aria-label="Schedule message">
+      <button type="button" disabled aria-label={label}>
         <Icon name="chevron" />
       </button>
     );
-  const today = localParts(clock.world_time, clock.timezone.name).date;
+  const now = localParts(clock.world_time, clock.timezone.name);
+  const today = now.date;
   const weekday = new Date(`${today}T00:00:00Z`).getUTCDay();
   const monday = addDays(today, (8 - weekday) % 7 || 7);
   const choices = [
     { label: "Monday at 9:00 AM", when: { date: monday, time: "09:00" } },
   ];
+  // Slack offers "Later today at 9:00 AM" before 9 AM local time and, later
+  // in the day, the round hour at least two hours ahead (10:40 AM → 1:00 PM).
+  const laterHour = Math.ceil((Number(now.time.slice(0, 2)) * 60 + Number(now.time.slice(3, 5)) + 120) / 60);
+  const laterToday = now.time < "09:00" ? "09:00" : laterHour <= 23 ? `${String(laterHour).padStart(2, "0")}:00` : null;
+  if (laterToday)
+    choices.push({
+      label: `Later today at ${displayTime(laterToday)}`,
+      when: { date: today, time: laterToday },
+    });
   const tomorrow = addDays(today, 1);
   if (tomorrow !== monday)
     choices.push({
@@ -219,7 +233,7 @@ export function ScheduleButton({
         ref={button}
         type="button"
         className="schedule-chevron"
-        aria-label="Schedule message"
+        aria-label={label}
         aria-haspopup="menu"
         aria-expanded={open}
         disabled={disabled}
@@ -303,7 +317,7 @@ export function ScheduleButton({
                 Custom time
               </button>
             </div>,
-            document.body,
+            withinDialog ? button.current?.closest("dialog") ?? document.body : document.body,
           )
         : null}
       {modal ? (
@@ -447,6 +461,7 @@ export function ScheduleModal({
       }}
       onCancel={(event) => {
         event.preventDefault();
+        event.stopPropagation();
         if (calendar) {
           setCalendar(false);
           dateButton.current?.focus();
@@ -737,12 +752,14 @@ export function ScheduledList({
   scheduled,
   workspace,
   onEdit,
+  onSend,
   onCancelDraft,
   onRefresh,
 }: {
   scheduled: ReturnType<typeof useScheduled>;
   workspace: Workspace;
   onEdit(item: ScheduledItem): Promise<void>;
+  onSend(item: ScheduledItem): Promise<void>;
   onCancelDraft(item: ScheduledItem): Promise<void>;
   onRefresh(): Promise<void>;
 }) {
@@ -769,6 +786,7 @@ export function ScheduledList({
     }
   }, [dialog]);
   function name(item: ScheduledItem) {
+    if (item.destination_available === false) return "No destination";
     const channel = workspace.channels.find((c) => c.id === item.channel_id);
     if (!channel) return item.channel_id;
     if (!channel.is_im && !channel.is_mpim) return `#${channel.name}`;
@@ -809,7 +827,9 @@ export function ScheduledList({
       setMenu(undefined);
       setBlocked(true);
       setError(
-        "Action not confirmed. Your message is kept; refresh Scheduled to check the authoritative state before trying again.",
+        completed
+          ? "Action completed, but Scheduled could not be refreshed. Refresh Scheduled before making another change."
+          : "Action not confirmed. Your message is kept; refresh Scheduled to check the authoritative state before trying again.",
       );
       return false;
     } finally {
@@ -874,7 +894,7 @@ export function ScheduledList({
               <div className="scheduled-content">
                 <div className="scheduled-row-header">
                   <strong>
-                    {item.thread_ts
+                    {item.thread_ts && item.destination_available !== false
                       ? `Thread in ${name(item).replace(/^#/, "")}`
                       : name(item)}
                   </strong>
@@ -883,7 +903,7 @@ export function ScheduledList({
                   </span>
                 </div>
                 {item.thread_ts ? <small>Just you</small> : null}
-                <p>{item.author_text || item.text}</p>
+                <p>{item.message_link ? (item.author_text || item.text).replaceAll(item.message_link.permalink, item.message_link.label) : item.author_text || item.text}</p>
               </div>
               <div className="scheduled-actions">
                 <button
@@ -894,22 +914,26 @@ export function ScheduledList({
                 >
                   <Icon name="compose" />
                 </button>
-                <button
-                  disabled={busy || blocked}
-                  aria-label="Reschedule message"
-                  title="Reschedule message"
-                  onClick={() => setDialog({ kind: "reschedule", item })}
-                >
-                  <Icon name="clock" />
-                </button>
-                <button
-                  disabled={busy || blocked}
-                  aria-label="Send message"
-                  title="Send message"
-                  onClick={() => setDialog({ kind: "send", item })}
-                >
-                  <Icon name="send" />
-                </button>
+                {item.destination_available !== false ? (
+                  <>
+                    <button
+                      disabled={busy || blocked}
+                      aria-label="Reschedule message"
+                      title="Reschedule message"
+                      onClick={() => setDialog({ kind: "reschedule", item })}
+                    >
+                      <Icon name="clock" />
+                    </button>
+                    <button
+                      disabled={busy || blocked}
+                      aria-label="Send message"
+                      title="Send message"
+                      onClick={() => setDialog({ kind: "send", item })}
+                    >
+                      <Icon name="send" />
+                    </button>
+                  </>
+                ) : null}
                 <button
                   disabled={busy || blocked}
                   aria-label="More actions"
@@ -1048,7 +1072,7 @@ export function ScheduledList({
               onClick={() =>
                 void act(() =>
                   dialog.kind === "send"
-                    ? sendScheduled(dialog.item.id, dialog.item.revision)
+                    ? onSend(dialog.item)
                     : deleteScheduled(dialog.item.id, dialog.item.revision),
                 )
               }

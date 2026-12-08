@@ -50,13 +50,29 @@ def user_object(user: User, team_id: str, with_locale: bool = False) -> dict[str
             "email": user.email,
             "status_text": user.status_text,
             "status_emoji": user.status_emoji,
+            "status_expiration": user.status_expiration,
+            "pronouns": user.pronouns,
+            "name_pronunciation": user.name_pronunciation,
+            "about_me": user.about_me,
+            "start_date": user.start_date,
         },
     }
     if user.is_invited_user:
         result["is_invited_user"] = True
+        result["invited_by"] = user.invited_by
+        result["invited_at"] = user.invited_at
     if with_locale:
         result["locale"] = user.locale
     return result
+
+
+def private_email(session: AsyncSession, item: dict[str, Any]) -> dict[str, Any]:
+    """Emails are disclosed only to tokens holding users:read.email."""
+    from chatter.apps import can_see_email
+
+    if not can_see_email(session):
+        item["profile"].pop("email", None)
+    return item
 
 
 async def users_info(
@@ -71,7 +87,7 @@ async def users_info(
         raise ApiError("user_not_found")
     team = await session.get(WorldMeta, "team_id")
     assert team is not None
-    return {"user": user_object(target, team.value, include_locale(args))}
+    return {"user": private_email(session, user_object(target, team.value, include_locale(args)))}
 
 
 async def users_list(
@@ -104,6 +120,9 @@ async def users_list(
     team = await session.get(WorldMeta, "team_id")
     assert team is not None
     return {
-        "members": [user_object(row, team.value, with_locale) for row in rows[:limit]],
+        "members": [
+            private_email(session, user_object(row, team.value, with_locale))
+            for row in rows[:limit]
+        ],
         "response_metadata": {"next_cursor": next_cursor},
     }

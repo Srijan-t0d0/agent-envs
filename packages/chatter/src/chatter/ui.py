@@ -10,8 +10,9 @@ from sqlalchemy import func
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from chatter import compose_drafts
+from chatter import channel_prefs, compose_drafts, identity
 from chatter.api import create_app
+from chatter.arguments import validate_text
 from chatter.conversations import (
     add_metadata_event,
     channel_name,
@@ -24,6 +25,14 @@ from chatter.conversations import (
     management_channel,
 )
 from chatter.drafts import get_draft, list_drafts, save_draft, send_draft
+from chatter.forwarding import (
+    append_link,
+    build_message_link,
+    build_source,
+    lock_channels,
+    project_private_payload,
+    resolve_delivery_link,
+)
 from chatter.models import Channel, Emoji, Member, Message, Token, User, WorldMeta
 from chatter.wire import ApiError
 
@@ -99,19 +108,52 @@ class PublicUser(BaseModel):
     display_name: str
     is_bot: bool
     deleted: bool
+    # V7 public identity; email/phone stay out of this projection.
+    title: str = ""
+    pronouns: str = ""
+    status_text: str = ""
+    status_emoji: str = ""
+    status_expiration: int = 0
+    presence: str = "auto"
+    dnd_snooze_until: int = 0
 
 
 class Bootstrap(BaseModel):
     world_time: int
     current_user_id: str
+    preferences: dict[str, str | bool | list[str]]
     users: list[PublicUser]
     emoji_names: list[str]
     recent_channels: list[str]
+    # Batch 4: per-user conversation stars and notification prefs (sidebar).
+    starred_channels: list[str] = []
+    muted_channels: list[str] = []
+    channel_notifications: dict[str, str] = {}
 
 
 def create_ui_app(url: str) -> FastAPI:
     app = create_app(url)
+    from chatter.saved import register_ui_routes
 
+    register_ui_routes(app)
+    identity.register_ui_routes(app)
+    channel_prefs.register_ui_routes(app)
+    # B1 (CH2, CH3): delete channel / change to private.
+    from chatter.conversations import register_channel_admin_routes
+
+    register_channel_admin_routes(app)
+    from chatter import sidebar
+
+    sidebar.register_ui_routes(app)
+    from chatter import threads
+
+    threads.register_ui_routes(app)
+    # Batch 6: Activity per-row / mark-all read state.
+    from chatter import unreads as activity_unreads
+
+    activity_unreads.register_ui_routes(app)
+
+    @app.get("/ui/sent")
     @app.get("/ui/scheduled")
     @app.post("/ui/draft-schedule")
     @app.post("/ui/compose-draft-schedule")
@@ -135,15 +177,34 @@ def create_ui_app(url: str) -> FastAPI:
                 raise HTTPException(status_code=401, detail="Unauthorized")
             try:
                 if request.method == "GET":
-                    return {
+                    if request.url.path == "/ui/sent":
+                        from chatter.arguments import page_cursor
+                        from chatter.scheduling import integer
+                        from chatter.sent_ui import list_sent
+
+                        args = dict(request.query_params)
+                        result = await list_sent(
+                            session, user.id, cursor=page_cursor(args),
+                            limit=integer(args.get("limit", 100), "invalid_limit"),
+                        )
+                        clock = await session.get(WorldMeta, "clock_us")
+                        assert clock is not None
+                        return await project_private_payload(session, user, {
+                            "ok": True, **result,
+                            "world_time": int(clock.value) // 1_000_000,
+                            "timezone": {"name": user.tz, "label": user.tz_label, "offset": user.tz_offset},
+                        })
+                    return await project_private_payload(session, user, {
                         "ok": True,
                         **await scheduled_ui.list_scheduled(session, user),
-                    }
+                    })
                 try:
                     body = await request.json()
                 except ValueError:
                     raise ApiError("invalid_arguments") from None
-                if not isinstance(body, dict):
+                if not isinstance(body, dict) or any(
+                    key in body for key in ("message_link", "forward_snapshot", "remove_link_preview")
+                ):
                     raise ApiError("invalid_arguments")
                 if request.url.path == "/ui/draft-schedule":
                     result = await scheduled_ui.draft_schedule(session, user, body)
@@ -152,10 +213,13 @@ def create_ui_app(url: str) -> FastAPI:
                 else:
                     action = request.url.path.removeprefix("/ui/scheduled-")
                     result = await scheduled_ui.action(session, user, action, body)
-                return {"ok": True, **result}
+                return await project_private_payload(session, user, {"ok": True, **result})
             except ApiError as exc:
+                result = await project_private_payload(
+                    session, user, {"ok": False, "error": exc.code, **exc.fields}
+                )
                 await session.rollback()
-                return {"ok": False, "error": exc.code, **exc.fields}
+                return result
 
     @app.api_route("/ui/compose-draft", methods=["GET", "POST"])
     @app.post("/ui/compose-send")
@@ -172,17 +236,17 @@ def create_ui_app(url: str) -> FastAPI:
                 raise HTTPException(status_code=401, detail="Unauthorized")
             try:
                 if request.url.path == "/ui/compose-drafts":
-                    return {
+                    return await project_private_payload(session, user, {
                         "ok": True,
                         "drafts": await compose_drafts.list_drafts(session, user),
-                    }
+                    })
                 if request.method == "GET":
-                    return {
+                    return await project_private_payload(session, user, {
                         "ok": True,
                         "draft": await compose_drafts.get_draft(
                             session, user, request.query_params.get("id")
                         ),
-                    }
+                    })
                 try:
                     body = await request.json()
                 except ValueError:
@@ -190,10 +254,12 @@ def create_ui_app(url: str) -> FastAPI:
                 if not isinstance(body, dict):
                     raise ApiError("invalid_arguments")
                 if request.url.path != "/ui/compose-send":
-                    return {
+                    return await project_private_payload(session, user, {
                         "ok": True,
                         "draft": await compose_drafts.save_draft(session, user, body),
-                    }
+                    })
+                if "remove_link_preview" in body:
+                    raise ApiError("invalid_arguments")
                 data = compose_drafts.validate(body, user)
                 draft = await compose_drafts.locked(session, user, data["id"])
                 current = compose_drafts.projection(data["id"], draft)
@@ -206,6 +272,15 @@ def create_ui_app(url: str) -> FastAPI:
                 if not draft.channel and not draft.users:
                     raise ApiError("invalid_arguments")
                 await compose_drafts.validate_target(session, user, data)
+                if draft.message_link is not None:
+                    if draft.users or not draft.channel or draft.name.strip():
+                        raise ApiError("invalid_arguments")
+                    target = await session.get(Channel, draft.channel)
+                    member = await session.get(Member, (draft.channel, user.id))
+                    if target is None or member is None:
+                        raise ApiError("channel_not_found")
+                    if target.kind not in ("channel", "im"):
+                        raise ApiError("invalid_channel_type")
                 channel_id = draft.channel
                 if draft.users:
                     opened = await conversations_open(
@@ -231,25 +306,34 @@ def create_ui_app(url: str) -> FastAPI:
                         message_args["blocks"] = draft.blocks
                 if draft.thread_ts and draft.channel == channel_id:
                     message_args["thread_ts"] = draft.thread_ts
+                link, snapshot = (None, None)
+                if draft.message_link is not None:
+                    await lock_channels(session, {channel_id, draft.message_link["source_channel"]})
+                    link, snapshot = await resolve_delivery_link(session, user, draft.message_link)
                 result = await chat_post_message(
-                    session, user, message_args, commit=False
+                    session, user, message_args, commit=False, trusted_snapshot=snapshot,
+                    trusted_message_link=link, display=True,
                 )
                 if group_name is not None:
                     await update_group_name(session, user, *group_name)
                 draft.text = ""
                 draft.blocks = None
+                draft.message_link = None
                 draft.deleted = True
                 draft.revision += 1
                 session.add(draft)
                 await session.commit()
-                return {
+                return await project_private_payload(session, user, {
                     "ok": True,
                     **result,
                     "draft": compose_drafts.projection(draft.id, draft),
-                }
+                })
             except ApiError as exc:
+                result = await project_private_payload(
+                    session, user, {"ok": False, "error": exc.code, **exc.fields}
+                )
                 await session.rollback()
-                return {"ok": False, "error": exc.code, **exc.fields}
+                return result
 
     @app.api_route("/ui/draft", methods=["GET", "POST"])
     @app.post("/ui/draft-send")
@@ -308,6 +392,7 @@ def create_ui_app(url: str) -> FastAPI:
             return Bootstrap(
                 world_time=int(clock.value) // 1_000_000,
                 current_user_id=user.id,
+                preferences=identity.preferences_of(user),
                 recent_channels=list(
                     (
                         await session.exec(
@@ -322,14 +407,133 @@ def create_ui_app(url: str) -> FastAPI:
                         )
                     ).all()
                 ),
-                emoji_names=list(
-                    (await session.exec(select(Emoji.name).order_by(Emoji.name))).all()
-                ),
+                # Code-point order: database collation would interleave "+1::…".
+                emoji_names=sorted((await session.exec(select(Emoji.name))).all()),
                 users=[
                     PublicUser.model_validate(item, from_attributes=True)
                     for item in users
                 ],
+                **await channel_prefs.sidebar_prefs(session, user),
             )
+
+    @app.post("/ui/forward")
+    async def forward(request: Request) -> dict[str, object]:
+        header = request.headers.get("authorization", "")
+        token = header.removeprefix("Bearer ") if header.startswith("Bearer ") else ""
+        if not token or "\0" in token:
+            raise HTTPException(status_code=401, detail="Unauthorized")
+        async with app.state.sessions() as session:
+            credential = await session.get(Token, token)
+            user = await session.get(User, credential.user_id) if credential else None
+            if user is None or user.deleted:
+                raise HTTPException(status_code=401, detail="Unauthorized")
+            try:
+                try:
+                    body = await request.json()
+                except ValueError:
+                    raise ApiError("invalid_arguments") from None
+                if not isinstance(body, dict) or set(body) - {
+                    "source_channel",
+                    "source_ts",
+                    "channel",
+                    "text",
+                    "blocks",
+                    "id",
+                    "date",
+                    "time",
+                    "remember_time",
+                }:
+                    raise ApiError("invalid_arguments")
+                schedule_keys = {"id", "date", "time"} & body.keys()
+                if (schedule_keys and schedule_keys != {"id", "date", "time"}) or (
+                    not schedule_keys and "remember_time" in body
+                ):
+                    raise ApiError("invalid_arguments")
+                if schedule_keys:
+                    from chatter.models import ScheduledMessage
+                    from chatter.scheduled_ui import local_time, remember_custom_time
+                    from chatter.scheduling import lock_clock
+
+                    ident = body["id"]
+                    if not isinstance(ident, str):
+                        raise ApiError("invalid_arguments")
+                    try:
+                        if str(uuid.UUID(ident)) != ident:
+                            raise ValueError
+                    except ValueError:
+                        raise ApiError("invalid_arguments") from None
+                    when = local_time(user, body)
+                    await lock_clock(session)
+                    if await compose_drafts.locked(session, user, ident) is not None:
+                        raise ApiError("invalid_arguments")
+                    if await session.get(ScheduledMessage, ident, with_for_update=True) is not None:
+                        raise ApiError("invalid_arguments")
+                source_id, dest_id = body.get("source_channel"), body.get("channel")
+                if any(
+                    not isinstance(value, str) or not value or "\0" in value
+                    for value in (source_id, dest_id)
+                ):
+                    raise ApiError("invalid_arguments")
+                validate_text(source_id, "invalid_arguments")
+                validate_text(dest_id, "invalid_arguments")
+                channels = {}
+                for channel_id in sorted({source_id, dest_id}):
+                    channel = (
+                        await session.exec(
+                            select(Channel)
+                            .where(Channel.id == channel_id)
+                            .with_for_update()
+                            .execution_options(populate_existing=True)
+                        )
+                    ).first()
+                    member = await session.get(
+                        Member, (channel_id, user.id), populate_existing=True
+                    )
+                    if channel is None or member is None:
+                        raise ApiError("channel_not_found")
+                    channels[channel_id] = channel
+                source, dest = channels[source_id], channels[dest_id]
+                if dest.kind not in ("channel", "im"):
+                    raise ApiError("invalid_channel_type")
+                if dest.is_archived:
+                    raise ApiError("is_archived")
+                if schedule_keys:
+                    from chatter.rich_text import validate_blocks
+                    from chatter.scheduling import enqueue, pending_projection
+
+                    comment = body.get("text", "")
+                    if not isinstance(comment, str):
+                        raise ApiError("invalid_arguments")
+                    validate_text(comment, "invalid_arguments")
+                    blocks = validate_blocks(body.get("blocks"))
+                    link = await build_message_link(session, user, source.id, body.get("source_ts"))
+                    text, blocks = append_link(comment, blocks, link)
+                    row = await enqueue(
+                        session, user,
+                        {"channel": dest.id, "text": text, "blocks": blocks, "post_at": when},
+                        origin="ui", private_id=ident, author_text=text,
+                        trusted_message_link=link, require_new_id=True,
+                    )
+                    await remember_custom_time(session, user, body, when)
+                    await session.commit()
+                    return await project_private_payload(
+                        session, user, {"ok": True, "scheduled": pending_projection(row)}
+                    )
+                _, snapshot = await build_source(
+                    session, user, source.id, body.get("source_ts"), immediate=True
+                )
+                args = {
+                    key: body[key]
+                    for key in ("channel", "text", "blocks")
+                    if key in body
+                }
+                result = await chat_post_message(
+                    session, user, args, trusted_snapshot=snapshot, display=True
+                )
+                return {"ok": True, **result}
+            except ApiError as exc:
+                await session.rollback()
+                return {"ok": False, "error": exc.code, **exc.fields}
 
     @app.get("/ui/history")
     @app.get("/ui/replies")
@@ -356,6 +560,51 @@ def create_ui_app(url: str) -> FastAPI:
                     ),
                 }
             except ApiError as exc:
+                return {"ok": False, "error": exc.code, **exc.fields}
+
+    @app.get("/ui/updates")
+    @app.get("/ui/activity")
+    @app.post("/ui/thread-mark")
+    async def unread_views(request: Request) -> dict[str, object]:
+        from chatter import unreads
+
+        header = request.headers.get("authorization", "")
+        token = header.removeprefix("Bearer ") if header.startswith("Bearer ") else ""
+        if not token or "\0" in token:
+            raise HTTPException(status_code=401, detail="Unauthorized")
+        async with app.state.sessions() as session:
+            credential = await session.get(Token, token)
+            user = await session.get(User, credential.user_id) if credential else None
+            if user is None or user.deleted:
+                raise HTTPException(status_code=401, detail="Unauthorized")
+            try:
+                if request.url.path == "/ui/activity":
+                    return {
+                        "ok": True,
+                        **await unreads.activity(
+                            session, user, request.query_params.get("filter", "all"),
+                            # B4 (AT3): Filters › "Cleared items".
+                            include_cleared=request.query_params.get("cleared") == "1",
+                        ),
+                    }
+                if request.url.path == "/ui/thread-mark":
+                    try:
+                        body = await request.json()
+                    except ValueError:
+                        raise ApiError("invalid_arguments") from None
+                    if not isinstance(body, dict):
+                        raise ApiError("invalid_arguments")
+                    return {"ok": True, **await unreads.mark_thread(session, user, body)}
+                # Polled by every open client: cheap per-conversation state.
+                return {
+                    "ok": True,
+                    "channels": await unreads.read_states(session, user),
+                    "activity_unread": (await unreads.activity(session, user))[
+                        "unread_count"
+                    ],
+                }
+            except ApiError as exc:
+                await session.rollback()
                 return {"ok": False, "error": exc.code, **exc.fields}
 
     @app.post("/ui/group-name")

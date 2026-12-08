@@ -8,6 +8,8 @@ from sqlalchemy import func
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from chatter.drafts import stamp
+from chatter.forwarding import cached_link_projection, sync_existing_link_body
 from chatter.models import Channel, ComposeDraft, Member, ScheduledMessage, User
 from chatter.rich_text import validate_blocks
 from chatter.wire import ApiError, make_ts
@@ -36,6 +38,8 @@ def projection(id: str, draft: ComposeDraft | None) -> dict[str, Any]:
         "scheduled_id": draft.scheduled_id if draft else None,
         "scheduled_revision": draft.scheduled_revision if draft else None,
         "thread_ts": draft.thread_ts if draft else "",
+        "message_link": cached_link_projection(draft.message_link) if draft else None,
+        "updated_us": draft.updated_us if draft else 0,
     }
 
 
@@ -50,18 +54,24 @@ def finish_after_delivery(draft: ComposeDraft, row: ScheduledMessage) -> None:
         and draft.thread_ts == thread
         and draft.text == (row.author_text if row.author_text is not None else row.text)
         and draft.blocks == row.blocks
+        and draft.message_link == row.message_link
     )
     if draft.deleted or unchanged:
         draft.text = ""
         draft.blocks = None
         draft.deleted = True
         draft.thread_ts = ""
+        draft.message_link = None
     draft.scheduled_id = None
     draft.scheduled_revision = None
     draft.revision += 1
 
 
 def validate(args: dict[str, Any], user: User) -> dict[str, Any]:
+    if args.get("message_link") is not None or "forward_snapshot" in args:
+        raise ApiError("invalid_arguments")
+    if "remove_link_preview" in args and type(args["remove_link_preview"]) is not bool:
+        raise ApiError("invalid_arguments")
     id = draft_id(args.get("id"))
     users = args.get("users")
     channel, name, expected = (
@@ -165,7 +175,7 @@ async def list_drafts(session: AsyncSession, user: User) -> list[dict[str, Any]]
                 ~col(ComposeDraft.deleted),
                 col(ComposeDraft.scheduled_id).is_(None),
             )
-            .order_by(ComposeDraft.id)
+            .order_by(col(ComposeDraft.updated_us).desc(), ComposeDraft.id)
         )
     ).all()
     return [projection(row.id, row) for row in rows if row.text or bool(row.blocks)]
@@ -195,7 +205,12 @@ async def save_draft(
         "deleted",
     ):
         setattr(draft, key, data[key])
+    draft.message_link = sync_existing_link_body(
+        draft.message_link, draft.text, draft.blocks,
+        remove_link_preview=args.get("remove_link_preview") is True,
+    )
     draft.revision += 1
+    draft.updated_us = await stamp(session, user)
     session.add(draft)
     await session.commit()
     return projection(draft.id, draft)

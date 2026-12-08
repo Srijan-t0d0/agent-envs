@@ -1,0 +1,121 @@
+/* DMs rail view and the Agents & tools placeholder. */
+.dms-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.dms-header button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 14px;
+  padding: 5px 12px;
+  border: 1px solid var(--border, #555);
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+.dms-header .icon {
+  width: 16px;
+  height: 16px;
+}
+.dms-search {
+  padding: 12px 18px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.dms-search input[type="search"] {
+  box-sizing: border-box;
+  flex: 1;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid #ffffff40;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+}
+.dms-empty {
+  padding: 8px 18px;
+  opacity: 0.8;
+}
+.dms-list {
+  list-style: none;
+  margin: 0;
+  padding: 0 8px;
+}
+.dms-row {
+  display: grid;
+  grid-template-columns: 36px 1fr auto;
+  grid-template-rows: auto auto;
+  gap: 2px 10px;
+  align-items: center;
+  width: 100%;
+  padding: 10px;
+  border: 0;
+  border-bottom: 1px solid #ffffff14;
+  background: none;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.dms-row:hover {
+  background: #ffffff0c;
+}
+.dms-avatar {
+  grid-row: 1 / span 2;
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  background: #4a8f73;
+  color: #fff;
+  font-weight: 700;
+}
+.dms-name {
+  font-weight: 700;
+}
+.dms-row time {
+  font-size: 12px;
+  opacity: 0.7;
+}
+.dms-preview {
+  grid-column: 2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  opacity: 0.8;
+}
+.dms-row .unread-badge {
+  grid-column: 3;
+  grid-row: 2;
+  justify-self: end;
+}
+.dms-row.is-unread .dms-preview {
+  opacity: 1;
+  font-weight: 700;
+}
+.agents-placeholder {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 48px 24px;
+  text-align: center;
+  opacity: 0.85;
+}
+.agents-placeholder .icon {
+  width: 40px;
+  height: 40px;
+}
+/* Batch 6 (H1): Unreads toggle. */
+.dms-unreads {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  white-space: nowrap;
+  cursor: pointer;
+}

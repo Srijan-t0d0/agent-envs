@@ -9,8 +9,11 @@ from typing import Any
 from fastapi import FastAPI, Request
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlmodel.ext.asyncio.session import AsyncSession
+from sqlmodel import select
 from starlette.exceptions import HTTPException
 
+from chatter.apps import METHODS as APP_METHODS
+from chatter.apps import check_scope, granted_scopes
 from chatter.arguments import require, validate_text
 from chatter.conversations import (
     chat_delete,
@@ -34,7 +37,13 @@ from chatter.conversations import (
     reactions_add,
     reactions_remove,
 )
-from chatter.models import Token, User, WorldMeta
+from chatter.files import METHODS as FILE_METHODS
+from chatter.identity import METHODS as IDENTITY_METHODS
+from chatter.files import UploadedPart, register_routes
+from chatter.models import Bot, Token, User, WorldMeta
+from chatter.unreads import conversations_mark
+from chatter.saved import METHODS as SAVED_METHODS
+from chatter.search import METHODS as SEARCH_METHODS
 from chatter.scheduling import delete_scheduled, list_scheduled, schedule_message
 from chatter.users import users_info, users_list
 from chatter.wire import ApiError
@@ -59,12 +68,17 @@ async def auth_test(
         key: await session.get(WorldMeta, key) for key in ("team", "team_id", "url")
     }
     assert all(value is not None for value in metadata.values())
-    return {
+    result: dict[str, Any] = {
         key: value.value for key, value in metadata.items() if value is not None
     } | {
         "user": user.name,
         "user_id": user.id,
     }
+    if user.is_bot:
+        bot = (await session.exec(select(Bot).where(Bot.user_id == user.id))).first()
+        if bot is not None:
+            result.update(bot_id=bot.id, app_id=bot.app_id, is_enterprise_install=False)
+    return result
 
 
 METHODS: dict[str, Handler] = {
@@ -85,6 +99,7 @@ METHODS: dict[str, Handler] = {
     "conversations.members": conversations_members,
     "conversations.open": conversations_open,
     "conversations.history": conversations_history,
+    "conversations.mark": conversations_mark,
     "chat.postMessage": chat_post_message,
     "chat.scheduleMessage": schedule_message,
     "chat.scheduledMessages.list": list_scheduled,
@@ -94,6 +109,11 @@ METHODS: dict[str, Handler] = {
     "conversations.replies": conversations_replies,
     "reactions.add": reactions_add,
     "reactions.remove": reactions_remove,
+    **FILE_METHODS,
+    **SEARCH_METHODS,
+    **SAVED_METHODS,
+    **IDENTITY_METHODS,
+    **APP_METHODS,
 }
 
 
@@ -119,8 +139,18 @@ async def read_call(
     elif content_type in ("application/x-www-form-urlencoded", "multipart/form-data"):
         try:
             form = await request.form()
-            # Multipart fields can be UploadFiles; handlers only receive text.
-            body = {key: value for key, value in form.items() if isinstance(value, str)}
+            # Multipart fields can be UploadFiles; handlers only receive text,
+            # except one "file" part as UploadedPart (JSON cannot forge it).
+            body: dict[str, Any] = {
+                key: value for key, value in form.items() if isinstance(value, str)
+            }
+            part = form.get("file")
+            if part is not None and not isinstance(part, str):
+                body["file"] = UploadedPart(
+                    filename=part.filename or "",
+                    content_type=part.content_type or "",
+                    data=await part.read(),
+                )
             token = body.pop("token", token)
             args.update(body)
         except HTTPException:
@@ -166,6 +196,10 @@ def create_app(url: str) -> FastAPI:
                     raise ApiError("invalid_auth")
                 if user.deleted:
                     raise ApiError("account_inactive")
+                scopes = granted_scopes(credential.scopes if credential else None)
+                check_scope(method, scopes)
+                session.info["scopes"] = scopes
+                session.info["base_url"] = str(request.base_url).rstrip("/")
                 session.info["scheduling_token_fingerprint"] = hashlib.sha256(
                     token.encode("utf-8")
                 ).hexdigest()
@@ -176,4 +210,5 @@ def create_app(url: str) -> FastAPI:
         except ApiError as error:
             return {"ok": False, "error": error.code, **error.fields}
 
+    register_routes(app)
     return app

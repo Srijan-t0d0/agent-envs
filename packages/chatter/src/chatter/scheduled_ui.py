@@ -1,5 +1,6 @@
 """Private, transactional scheduling and persisted editing workflows."""
 
+import copy
 import re
 from datetime import UTC, datetime
 from typing import Any
@@ -14,7 +15,16 @@ from chatter.conversations import (
     conversations_open,
     validate_post_message,
 )
-from chatter.models import ComposeDraft, Draft, ScheduledMessage, User, WorldMeta
+from chatter.forwarding import lock_channels, resolve_delivery_link
+from chatter.models import (
+    Channel,
+    ComposeDraft,
+    Draft,
+    Member,
+    ScheduledMessage,
+    User,
+    WorldMeta,
+)
 from chatter.scheduling import (
     enqueue,
     lock_clock,
@@ -79,7 +89,7 @@ async def queue_row(
                 ScheduledMessage.id == ident,
                 ScheduledMessage.user_id == user.id,
                 ScheduledMessage.origin == "ui",
-                ScheduledMessage.status == "pending",
+                col(ScheduledMessage.status).in_(("pending", "failed")),
             )
             .with_for_update()
             .execution_options(populate_existing=True)
@@ -119,6 +129,7 @@ def clear_working(draft: ComposeDraft) -> None:
     draft.scheduled_id = None
     draft.scheduled_revision = None
     draft.thread_ts = ""
+    draft.message_link = None
     draft.revision += 1
 
 
@@ -135,6 +146,15 @@ async def resolve_compose(
 
     data = compose_drafts.projection(draft.id, draft)
     await compose_drafts.validate_target(session, user, data)
+    if draft.message_link is not None:
+        if draft.users or not draft.channel or draft.name.strip():
+            raise ApiError("invalid_arguments")
+        target = await session.get(Channel, draft.channel)
+        member = await session.get(Member, (draft.channel, user.id))
+        if target is None or member is None:
+            raise ApiError("channel_not_found")
+        if target.kind not in ("channel", "im"):
+            raise ApiError("invalid_channel_type")
     if not draft.channel and not draft.users:
         raise ApiError("invalid_arguments")
     channel = draft.channel
@@ -174,6 +194,18 @@ async def remember_custom_time(
         recent.value = str(post_at)
 
 
+async def available_destinations(session: AsyncSession, user: User) -> set[str]:
+    return set(
+        (
+            await session.exec(
+                select(Channel.id)
+                .join(Member, Member.channel_id == Channel.id)
+                .where(Member.user_id == user.id, ~col(Channel.is_archived))
+            )
+        ).all()
+    )
+
+
 async def list_scheduled(session: AsyncSession, user: User) -> dict[str, Any]:
     rows = (
         await session.exec(
@@ -181,7 +213,7 @@ async def list_scheduled(session: AsyncSession, user: User) -> dict[str, Any]:
             .where(
                 ScheduledMessage.user_id == user.id,
                 ScheduledMessage.origin == "ui",
-                ScheduledMessage.status == "pending",
+                col(ScheduledMessage.status).in_(("pending", "failed")),
             )
             .order_by(col(ScheduledMessage.post_at), ScheduledMessage.id)
         )
@@ -191,8 +223,32 @@ async def list_scheduled(session: AsyncSession, user: User) -> dict[str, Any]:
     recent = await session.get(
         WorldMeta, f"recent_custom_time:{user.id}", populate_existing=True
     )
+    available = await available_destinations(session, user)
+    working = {
+        draft.scheduled_id: draft
+        for draft in (
+            await session.exec(
+                select(ComposeDraft).where(
+                    ComposeDraft.user_id == user.id,
+                    ~col(ComposeDraft.deleted),
+                    col(ComposeDraft.scheduled_id).in_([row.id for row in rows]),
+                )
+            )
+        ).all()
+    }
+    messages = []
+    for row in rows:
+        item = pending_projection(row)
+        draft = working.get(row.id)
+        if row.channel_id not in available and draft is not None:
+            item.update(
+                text=draft.text, author_text=draft.text, blocks=draft.blocks,
+                message_link=compose_drafts.projection(draft.id, draft)["message_link"],
+            )
+        item["destination_available"] = row.channel_id in available
+        messages.append(item)
     return {
-        "messages": [pending_projection(row) for row in rows],
+        "messages": messages,
         "recent_custom_time": int(recent.value) if recent else None,
         "world_time": int(clock.value) // 1_000_000,
         "timezone": {"name": user.tz, "label": user.tz_label, "offset": user.tz_offset},
@@ -254,6 +310,7 @@ async def compose_schedule(
         origin="ui",
         private_id=ident,
         author_text=draft.text,
+        trusted_message_link=copy.deepcopy(draft.message_link),
     )
     await remember_custom_time(session, user, args, when)
     await apply_group(session, user, group)
@@ -271,31 +328,44 @@ async def edit(
     session: AsyncSession, user: User, row: ScheduledMessage
 ) -> dict[str, Any]:
     draft = await compose_drafts.locked(session, user, row.id)
-    if draft is not None and draft.scheduled_id != row.id:
-        raise ApiError("draft_conflict", draft=compose_drafts.projection(row.id, draft))
-    if draft is not None and not draft.deleted:
-        return {
-            "scheduled": pending_projection(row),
-            "draft": compose_drafts.projection(row.id, draft),
-        }
+    before = compose_drafts.projection(row.id, draft)
+    if (
+        draft is not None
+        and draft.scheduled_id != row.id
+        and not (row.status == "failed" and draft.scheduled_id is None)
+    ):
+        raise ApiError("draft_conflict", draft=before)
+    restore = draft is None or draft.deleted
     if draft is None:
         draft = ComposeDraft(user_id=user.id, id=row.id)
-    draft.users, draft.channel, draft.name, draft.expected_name = (
-        [],
-        row.channel_id,
-        "",
-        "",
-    )
-    draft.text, draft.blocks = (
-        row.author_text if row.author_text is not None else row.text,
-        row.blocks,
-    )
-    draft.thread_ts = make_ts(row.thread_ts, None) if row.thread_ts is not None else ""
+    if restore:
+        draft.users, draft.channel, draft.name, draft.expected_name = (
+            [],
+            row.channel_id,
+            "",
+            "",
+        )
+        draft.text, draft.blocks = (
+            row.author_text if row.author_text is not None else row.text,
+            row.blocks,
+        )
+        draft.thread_ts = (
+            make_ts(row.thread_ts, None) if row.thread_ts is not None else ""
+        )
+    if draft.channel and draft.channel not in await available_destinations(
+        session, user
+    ):
+        draft.users, draft.channel, draft.thread_ts = [], "", ""
+        draft.name, draft.expected_name = "", ""
+    if restore:
+        draft.message_link = copy.deepcopy(row.message_link)
     draft.deleted = False
-    draft.scheduled_id, draft.scheduled_revision = row.id, row.revision
-    draft.revision += 1
-    session.add(draft)
-    await session.commit()
+    draft.scheduled_id = row.id
+    draft.scheduled_revision = row.revision
+    if compose_drafts.projection(row.id, draft) != before:
+        draft.revision += 1
+        session.add(draft)
+        await session.commit()
     return {
         "scheduled": pending_projection(row),
         "draft": compose_drafts.projection(row.id, draft),
@@ -320,9 +390,10 @@ async def update(
     target, text, blocks, thread = await validate_post_message(session, user, message)
     clock = await session.get(WorldMeta, "clock_us")
     assert clock is not None
-    await validate_schedule_time(
-        session, target.id, row.post_at, int(clock.value), exclude_id=row.id
-    )
+    if row.status != "failed":
+        await validate_schedule_time(
+            session, target.id, row.post_at, int(clock.value), exclude_id=row.id
+        )
     row.channel_id, row.text, row.blocks, row.thread_ts = (
         target.id,
         text,
@@ -330,6 +401,7 @@ async def update(
         thread,
     )
     row.author_text = draft.text
+    row.message_link = copy.deepcopy(draft.message_link)
     row.revision += 1
     await apply_group(session, user, group)
     clear_working(draft)
@@ -345,6 +417,16 @@ async def reschedule(
     session: AsyncSession, user: User, row: ScheduledMessage, args: dict[str, Any]
 ) -> dict[str, Any]:
     when = local_time(user, args)
+    await validate_post_message(
+        session,
+        user,
+        body_args(
+            row.channel_id,
+            row.text,
+            row.blocks,
+            make_ts(row.thread_ts, None) if row.thread_ts is not None else "",
+        ),
+    )
     clock = await session.get(WorldMeta, "clock_us")
     assert clock is not None
     await validate_schedule_time(
@@ -352,6 +434,7 @@ async def reschedule(
     )
     await remember_custom_time(session, user, args, when)
     row.post_at = when
+    row.status, row.error = "pending", None
     row.revision += 1
     await session.commit()
     return {"scheduled": pending_projection(row)}
@@ -378,7 +461,15 @@ async def send(
             row.blocks,
             make_ts(row.thread_ts, None) if row.thread_ts is not None else "",
         )
-    result = await chat_post_message(session, user, message, commit=False)
+    source_link = draft.message_link if "draft_revision" in args and draft is not None else row.message_link
+    link, snapshot = (None, None)
+    if source_link is not None:
+        await lock_channels(session, {message["channel"], source_link["source_channel"]})
+        link, snapshot = await resolve_delivery_link(session, user, source_link)
+    result = await chat_post_message(
+        session, user, message, commit=False, trusted_snapshot=snapshot,
+        trusted_message_link=link, display=True,
+    )
     await apply_group(session, user, group)
     extra = {}
     if draft is not None and draft.scheduled_id == row.id:
@@ -389,6 +480,7 @@ async def send(
         extra["draft"] = compose_drafts.projection(row.id, draft)
     row.status, row.posted_ts = "sent", int(result["ts"].replace(".", ""))
     row.text, row.blocks, row.author_text = "", None, None
+    row.message_link = None
     row.revision += 1
     await session.commit()
     return {**result, **extra}
@@ -398,15 +490,24 @@ async def cancel(
     session: AsyncSession, user: User, row: ScheduledMessage, args: dict[str, Any]
 ) -> dict[str, Any]:
     draft = await compose_drafts.locked(session, user, row.id)
-    if draft is not None and draft.scheduled_id != row.id:
+    detached_failure = (
+        row.status == "failed" and draft is not None and draft.scheduled_id is None
+    )
+    if draft is not None and draft.scheduled_id != row.id and not detached_failure:
         raise ApiError("draft_conflict", draft=compose_drafts.projection(row.id, draft))
     if "draft_revision" in args:
-        check_working(
-            row, draft, revision(args, "draft_revision"), check_schedule=False
-        )
+        expected = revision(args, "draft_revision")
+        if detached_failure:
+            if draft is None or draft.revision != expected:
+                raise ApiError(
+                    "draft_conflict", draft=compose_drafts.projection(row.id, draft)
+                )
+        else:
+            check_working(row, draft, expected, check_schedule=False)
+    restore = draft is None or draft.deleted
     if draft is None:
         draft = ComposeDraft(user_id=user.id, id=row.id)
-    if draft.deleted or draft.scheduled_id != row.id:
+    if restore:
         draft.users, draft.channel, draft.name, draft.expected_name = (
             [],
             row.channel_id,
@@ -420,10 +521,19 @@ async def cancel(
         draft.thread_ts = (
             make_ts(row.thread_ts, None) if row.thread_ts is not None else ""
         )
+    if draft.channel and draft.channel not in await available_destinations(
+        session, user
+    ):
+        draft.users, draft.channel, draft.thread_ts = [], "", ""
+        draft.name, draft.expected_name = "", ""
+    if restore:
+        draft.message_link = copy.deepcopy(row.message_link)
     draft.deleted = False
     detach_working(draft)
+    draft.updated_us = await drafts.stamp(session, user)
     session.add(draft)
     row.status, row.text, row.blocks, row.author_text = "cancelled", "", None, None
+    row.message_link = None
     row.revision += 1
     await session.commit()
     return {"draft": compose_drafts.projection(row.id, draft)}
@@ -436,6 +546,7 @@ async def delete(
     if draft is not None and draft.scheduled_id == row.id:
         clear_working(draft)
     row.status, row.text, row.blocks, row.author_text = "cancelled", "", None, None
+    row.message_link = None
     row.revision += 1
     await session.commit()
     return {}

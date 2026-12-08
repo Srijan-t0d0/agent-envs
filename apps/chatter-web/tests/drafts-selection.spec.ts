@@ -98,14 +98,14 @@ test("narrow edit and done keyboard cycle retains drafts", async ({
   await page.getByRole("button", { name: "Done" }).focus();
   await page.keyboard.press("Enter");
   await expect(
-    page.getByRole("navigation", { name: "Outgoing messages" }),
+    page.getByRole("tablist", { name: "Outgoing messages" }),
   ).toContainText("Drafts (3)");
   await expect(
     page
       .getByRole("list", { name: "Drafts", exact: true })
       .getByRole("listitem"),
   ).toHaveCount(3);
-  const count = page.getByRole("navigation", { name: "Outgoing messages" });
+  const count = page.getByRole("tablist", { name: "Outgoing messages" });
   const bounds = await count.boundingBox();
   expect(bounds && bounds.x + bounds.width).toBeLessThanOrEqual(390);
   await page.getByRole("button", { name: "Edit", exact: true }).focus();

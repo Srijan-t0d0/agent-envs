@@ -11,7 +11,7 @@ from chatter.world import drop_world, fresh_world
 
 @pytest.fixture
 def world_url() -> Iterator[str]:
-    url = fresh_world()
+    url = fresh_world(prune_templates=False)
     try:
         yield url
     finally:

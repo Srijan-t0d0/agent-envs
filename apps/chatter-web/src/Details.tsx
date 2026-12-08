@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { formatDateTime } from "./identity-display";
 import {
   loadDetails,
   loadProfile,
+  openDm,
   type BootstrapUser,
   type Channel,
   type User,
@@ -9,6 +11,8 @@ import {
 import { InvitePeople } from "./InvitePeople";
 import { Profile, type ExistingDm } from "./Profile";
 import { Icon, Unavailable } from "./icons";
+import { NotificationsMenu, StarToggle, copyText, useChannelPrefs } from "./ChannelPrefs";
+import type { ChannelNotificationLevel } from "./api";
 
 type Props = {
   channel: Channel;
@@ -22,6 +26,9 @@ type Props = {
   onManage(method: string, args: Record<string, unknown>): Promise<boolean>;
   managementError: string;
   managementUnknown: boolean;
+  /** Batch 4: open on this tab (overrides initialMembers). */
+  initialTab?: "about" | "members" | "settings" | "tabs";
+  notificationDefault?: ChannelNotificationLevel;
 };
 export function Details({
   channel,
@@ -35,7 +42,11 @@ export function Details({
   onManage,
   managementError,
   managementUnknown,
+  initialTab,
+  notificationDefault = "mentions",
 }: Props) {
+  const prefs = useChannelPrefs(channel.id);
+  const [copied, setCopied] = useState("");
   const dialog = useRef<HTMLDialogElement>(null);
   const confirmation = useRef<HTMLDialogElement>(null);
   const archiveButton = useRef<HTMLButtonElement>(null);
@@ -47,8 +58,11 @@ export function Details({
     archiveButton.current?.focus();
   }
   const [confirmArchive, setConfirmArchive] = useState(false);
-  const [tab, setTab] = useState<"about" | "members" | "apps" | "settings">(
-    initialMembers ? "members" : "about",
+  // B1 (CH2, CH3): "Delete channel?" / "Change to a private channel?" dialogs.
+  const [danger, setDanger] = useState<"delete" | "private">();
+  const [deleteChecked, setDeleteChecked] = useState(false);
+  const [tab, setTab] = useState<"about" | "members" | "apps" | "tabs" | "settings">(
+    initialTab ?? (initialMembers ? "members" : "about"),
   );
   const [details, setDetails] = useState<{
     created: number;
@@ -78,17 +92,27 @@ export function Details({
   const inviteButton = useRef<HTMLButtonElement>(null);
   const [busy, setBusy] = useState(false);
   const isChannel = !channel.is_im && !channel.is_mpim;
-  const tabs = isChannel
-    ? (["about", "members", "settings"] as const)
-    : channel.is_mpim
-      ? (["about", "members", "apps"] as const)
-      : (["about", "members"] as const);
+  const tabs = isChannel || channel.is_mpim
+    ? (["about", "members", "apps", "tabs", "settings"] as const)
+    : (["about", "tabs"] as const);
+  // B1 (CH6/CH7): 1:1 DM About shows the other person; "Add people to this
+  // conversation" opens a new group DM.
+  const imOther = channel.is_im ? ((channel.members ?? []).find((id) => id !== currentUserId) ?? currentUserId) : undefined;
+  const [imUser, setImUser] = useState<User>();
+  const [addingToDm, setAddingToDm] = useState(false);
+  useEffect(() => {
+    if (!imOther) return;
+    const controller = new AbortController();
+    loadProfile(imOther, controller.signal).then(setImUser, () => {});
+    return () => controller.abort();
+  }, [imOther]);
+  const splitsApps = (tabs as readonly string[]).includes("apps");
   const usersById = new Map(users.map((user) => [user.id, user]));
   const matchingMembers =
     details?.members.filter((id) => {
       const user = usersById.get(id);
       if (
-        channel.is_mpim &&
+        splitsApps &&
         (tab === "members" || tab === "apps") &&
         Boolean(user?.is_bot) !== (tab === "apps")
       )
@@ -107,6 +131,7 @@ export function Details({
         setInviting(false);
         setAttempt((n) => n + 1);
       }
+      return ok;
     } finally {
       setBusy(false);
     }
@@ -177,19 +202,13 @@ export function Details({
           ×
         </button>
       </header>
-      {channel.is_mpim ? (
-        <div className="details-group-actions">
-          <Unavailable name="Star conversation">
-            <Icon name="star" />
-          </Unavailable>
-          <Unavailable name="Conversation notifications">
-            <Icon name="bell" /> All new posts
-          </Unavailable>
-          <Unavailable name="Huddle">
-            <Icon name="headphones" /> Huddle
-          </Unavailable>
-        </div>
-      ) : null}
+      <div className="details-group-actions">
+        <StarToggle channel={channel} control={prefs} />
+        <NotificationsMenu channel={channel} control={prefs} fallback={notificationDefault} variant="dropdown" />
+        <Unavailable name="Huddle">
+          <Icon name="headphones" /> Huddle
+        </Unavailable>
+      </div>
       <div
         className="details-tabs"
         role="tablist"
@@ -228,18 +247,15 @@ export function Details({
             {item === "about"
               ? "About"
               : item === "members"
-                ? `Members ${details ? details.members.filter((id) => !channel.is_mpim || !usersById.get(id)?.is_bot).length : ""}`
+                ? `Members ${details ? details.members.filter((id) => !splitsApps || !usersById.get(id)?.is_bot).length : ""}`
                 : item === "apps"
                   ? `Agents & apps ${details ? details.members.filter((id) => usersById.get(id)?.is_bot).length : ""}`
-                  : "Settings"}
+                  : item === "tabs"
+                    ? "Tabs"
+                    : "Settings"}
           </button>
         ))}
-        {channel.is_mpim ? (
-          <>
-            <Unavailable name="Tabs">Tabs</Unavailable>
-            <Unavailable name="Settings">Settings</Unavailable>
-          </>
-        ) : null}
+        {splitsApps ? <Unavailable name="Automations">Automations</Unavailable> : null}
       </div>
       <div
         role="tabpanel"
@@ -282,7 +298,7 @@ export function Details({
               }}
             >
               <button autoFocus onClick={closeProfile}>
-                ← {tab === "apps" ? "Agents & apps" : "Members"}
+                ← {tab === "apps" ? "Agents & apps" : tab === "about" ? "About" : "Members"}
               </button>
               <Profile
                 user={profile}
@@ -293,6 +309,20 @@ export function Details({
               />
             </div>
           )
+        ) : tab === "tabs" ? (
+          <div className="details-content">
+            <p>Tabs appear at the top of the {isChannel ? "channel" : "conversation"}, for everyone in it.</p>
+            <ul className="details-tab-list" aria-label="Tabs">
+              <li>
+                <Icon name="chat" /> Messages
+                <Unavailable name="Hide Messages tab">Hide</Unavailable>
+                <Unavailable name="Move Messages tab">Move</Unavailable>
+              </li>
+            </ul>
+            <Unavailable name="Add a tab">
+              <Icon name="plus" /> Add a tab
+            </Unavailable>
+          </div>
         ) : tab === "about" || tab === "settings" ? (
           <div className="details-content">
             {isChannel ? (
@@ -308,7 +338,9 @@ export function Details({
                   .map(([key, label, current]) => (
                     <div className="detail-section" key={key}>
                       <strong>{label}</strong>
-                      {channel.is_member && !channel.is_archived ? (
+                      {key === "name" && channel.name === "general" && channel.is_member && details?.creator !== currentUserId && !users.some((u) => u.id === currentUserId && (u.is_admin || u.is_owner)) ? (
+                        <span className="detail-edit-note">Only workspace admins can rename #general</span>
+                      ) : channel.is_member && !channel.is_archived ? (
                         <button
                           className="detail-edit"
                           aria-label={`Edit ${label}`}
@@ -326,6 +358,39 @@ export function Details({
                   ))}
               </div>
             ) : (
+              channel.is_im ? (
+                tab === "about" ? (
+                <div className="details-group">
+                  <div className="detail-section">
+                    <strong>Topic</strong>
+                    <p>{channel.topic?.value || "No topic"}</p>
+                  </div>
+                  {imUser ? (
+                    <div className="detail-section">
+                      <p>
+                        {formatDateTime(new Date((worldTime + (imUser.tz_offset ?? 0)) * 1000), { hour: "numeric", minute: "2-digit" }, "UTC")}{" "}
+                        local time
+                      </p>
+                      {imUser.profile?.email ? (
+                        <p>
+                          <a href={`mailto:${imUser.profile.email}`}>{imUser.profile.email}</a>
+                        </p>
+                      ) : null}
+                      <button type="button" onClick={() => setProfileId(imUser.id)}>
+                        View full profile
+                      </button>
+                    </div>
+                  ) : null}
+                  {channel.is_member ? (
+                    <div className="detail-section">
+                      <button type="button" onClick={() => setAddingToDm(true)}>
+                        <Icon name="people" /> Add people to this conversation
+                      </button>
+                    </div>
+                  ) : null}
+                </div>
+                ) : null
+              ) : (
               <>
                 <div className="detail-section">
                   <strong>Conversation name</strong>
@@ -367,7 +432,19 @@ export function Details({
                   </div>
                 ) : null}
               </>
+              )
             )}
+            {tab === "settings" ? (
+              <div className="detail-section details-settings-extra">
+                <strong>Huddles</strong>
+                <Unavailable name="Allow huddles">Allow huddles in this {isChannel ? "channel" : "conversation"}</Unavailable>
+                {isChannel && !channel.is_private && channel.is_member && !channel.is_archived ? (
+                  <button type="button" disabled={busy || managementUnknown} onClick={() => setDanger("private")}>
+                    Change to a private channel
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
             {isChannel && tab === "settings" ? (
               <div className="detail-section">
                 {channel.is_archived ? (
@@ -392,11 +469,21 @@ export function Details({
                     Join channel
                   </button>
                 )}
+                {channel.name !== "general" ? (
+                  <button
+                    type="button"
+                    className="details-delete-channel"
+                    disabled={busy || managementUnknown}
+                    onClick={() => setDanger("delete")}
+                  >
+                    Delete this channel
+                  </button>
+                ) : null}
               </div>
             ) : null}
             {tab === "about" ? (
               <>
-                {!channel.is_mpim ? (
+                {isChannel ? (
                   <div
                     className={`detail-section${isChannel ? " detail-created" : ""}${isChannel && channel.is_member && !channel.is_archived ? " has-leave" : ""}`}
                   >
@@ -404,7 +491,7 @@ export function Details({
                     <p>
                       {usersById.get(details.creator)?.real_name ??
                         details.creator}{" "}
-                      · {new Date(details.created * 1000).toLocaleDateString()}
+                      · {formatDateTime(new Date(details.created * 1000), { month: "long", day: "numeric", year: "numeric" })}
                     </p>
                   </div>
                 ) : null}
@@ -418,9 +505,21 @@ export function Details({
                     </button>
                   </div>
                 ) : null}
-                <p>
-                  {channel.is_mpim ? "Channel ID" : "Conversation ID"}:{" "}
-                  {channel.id}
+                <p className="details-channel-id">
+                  Channel ID:{" "}
+                  {channel.id}{" "}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void copyText(channel.id).then((ok) =>
+                        setCopied(ok ? "Copied to clipboard" : "Could not copy"),
+                      )
+                    }
+                  >
+                    <Icon name="copy" />{" "}
+                    Copy channel ID
+                  </button>
+                  {copied ? <span role="status"> {copied}</span> : null}
                 </p>
               </>
             ) : null}
@@ -428,20 +527,20 @@ export function Details({
         ) : (
           <div className="details-content">
             <label>
-              <span className="sr-only">Find people</span>
+              <span className="sr-only">{tab === "apps" ? "Find agents and apps" : "Find people"}</span>
               <input
                 type="search"
-                placeholder="Find people"
+                placeholder={tab === "apps" ? "Find agents and apps" : "Find people"}
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
               />
             </label>
-            {isChannel && channel.is_member && !channel.is_archived ? (
+            {(isChannel || channel.is_mpim) && channel.is_member && !channel.is_archived && tab !== "apps" ? (
               <button
                 className="members-add"
                 ref={inviteButton}
                 disabled={busy}
-                onClick={() => setInviting(true)}
+                onClick={() => (channel.is_mpim ? setAddingToDm(true) : setInviting(true))}
               >
                 Add people
               </button>
@@ -474,7 +573,11 @@ export function Details({
             </ul>
             {!matchingMembers.length ? (
               <p role="status">
-                {details.members.length ? "No people found." : "No members."}
+                {tab === "apps"
+                  ? search.trim()
+                    ? "No agents or apps found."
+                    : "No agents or apps have been added to this conversation yet."
+                  : details.members.length ? "No people found." : "No members."}
               </p>
             ) : null}
           </div>
@@ -512,6 +615,13 @@ export function Details({
           onReplace={(ids) => void manage("replacePrivate", { users: ids })}
         />
       ) : null}
+      {addingToDm && details ? (
+        <AddToConversation
+          users={users.filter((user) => !user.deleted && !details.members.includes(user.id))}
+          existing={details.members.filter((id) => id !== currentUserId)}
+          onClose={() => setAddingToDm(false)}
+        />
+      ) : null}
       {editing ? (
         <dialog
           ref={editDialog}
@@ -545,14 +655,14 @@ export function Details({
           >
             <header>
               <h2 id="channel-edit-title">
-                Edit{" "}
+                {editing === "name" && isChannel ? "Rename this channel" : <>Edit{" "}
                 {editing === "purpose"
                   ? "description"
                   : editing === "name"
                     ? channel.is_mpim
                       ? "conversation name"
                       : "channel name"
-                    : "topic"}
+                    : "topic"}</>}
               </h2>
               <button
                 type="button"
@@ -576,7 +686,13 @@ export function Details({
               <input
                 autoFocus
                 value={value}
-                onChange={(event) => setValue(event.target.value)}
+                onChange={(event) =>
+                  setValue(
+                    editing === "name" && isChannel
+                      ? event.target.value.toLowerCase().replace(/\s/g, "-")
+                      : event.target.value,
+                  )
+                }
                 maxLength={editing === "name" ? 80 : 250}
                 placeholder={
                   editing === "name"
@@ -596,7 +712,7 @@ export function Details({
                   ? "Let people know what this channel is for."
                   : channel.is_mpim
                     ? "This will be visible to all participants."
-                    : "Channel names must be lowercase, without spaces or periods."}
+                    : "Names must be lowercase, without spaces or periods, and can't be longer than 80 characters."}
             </p>
             {managementError ? (
               <p role="alert">
@@ -618,13 +734,78 @@ export function Details({
               <button
                 type="submit"
                 className="channel-edit-save"
-                disabled={busy || managementUnknown}
+                disabled={
+                  busy ||
+                  managementUnknown ||
+                  (editing === "name" && isChannel && (!value.trim() || value === channel.name))
+                }
               >
-                Save
+                {editing === "name" && isChannel ? "Save Changes" : "Save"}
               </button>
             </div>
           </form>
         </dialog>
+      ) : null}
+      {danger ? (
+        <ConfirmDialog
+          title={danger === "delete" ? "Delete channel?" : "Change to a private channel?"}
+          busy={busy}
+          onCancel={() => {
+            setDanger(undefined);
+            setDeleteChecked(false);
+          }}
+          confirmLabel={danger === "delete" ? "Delete Channel" : "Change to Private"}
+          confirmDisabled={busy || managementUnknown || (danger === "delete" && !deleteChecked)}
+          onConfirm={() =>
+            void manage(danger === "delete" ? "delete" : "convertToPrivate").then((ok) => ok && setDanger(undefined))
+          }
+        >
+          {danger === "delete" ? (
+            <>
+              <p>
+                When you delete a channel, all messages from this channel will be removed
+                immediately. This can't be undone. Keep in mind that:
+              </p>
+              <ul>
+                <li>Any files uploaded to this channel won't be removed</li>
+                <li>
+                  You can{" "}
+                  <button
+                    type="button"
+                    className="link-button"
+                    onClick={() => {
+                      setDanger(undefined);
+                      setConfirmArchive(true);
+                    }}
+                  >
+                    archive a channel instead
+                  </button>{" "}
+                  without removing its messages
+                </li>
+              </ul>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={deleteChecked}
+                  onChange={(event) => setDeleteChecked(event.target.checked)}
+                />{" "}
+                Yes, permanently delete the channel
+              </label>
+            </>
+          ) : (
+            <>
+              <p>Keep in mind that when you make #{channel.name} a private channel:</p>
+              <ul>
+                <li>No changes will be made to the channel's history or members</li>
+                <li>
+                  All files shared in this channel up until this point will be publicly
+                  accessible to everyone in the workspace
+                </li>
+              </ul>
+            </>
+          )}
+          {managementError ? <p role="alert">{managementError}</p> : null}
+        </ConfirmDialog>
       ) : null}
       {confirmArchive ? (
         <dialog
@@ -664,6 +845,185 @@ export function Details({
           </div>
         </dialog>
       ) : null}
+    </dialog>
+  );
+}
+
+/** B1: a small modal confirm used by Delete channel / Change to private. */
+function ConfirmDialog({
+  title,
+  children,
+  busy,
+  confirmLabel,
+  confirmDisabled,
+  onCancel,
+  onConfirm,
+}: {
+  title: string;
+  children: ReactNode;
+  busy: boolean;
+  confirmLabel: string;
+  confirmDisabled: boolean;
+  onCancel(): void;
+  onConfirm(): void;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    ref.current?.showModal();
+  }, []);
+  return (
+    <dialog
+      ref={ref}
+      className="archive-confirmation"
+      aria-labelledby="danger-title"
+      onCancel={(event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        if (!busy) onCancel();
+      }}
+    >
+      <header className="danger-header">
+        <h2 id="danger-title">{title}</h2>
+        <button type="button" aria-label="Close" disabled={busy} onClick={onCancel}>
+          ×
+        </button>
+      </header>
+      <div>{children}</div>
+      <div className="archive-actions">
+        <button type="button" autoFocus disabled={busy} onClick={onCancel}>
+          Cancel
+        </button>
+        <button type="button" className="archive-confirm" disabled={confirmDisabled} onClick={onConfirm}>
+          {confirmLabel}
+        </button>
+      </div>
+    </dialog>
+  );
+}
+
+/** B1 (CH7): "Add people to this conversation" — picks people and opens a new
+ * group DM with everyone (the original DM stays). */
+function AddToConversation({
+  users,
+  existing,
+  onClose,
+}: {
+  users: BootstrapUser[];
+  existing: string[];
+  onClose(): void;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const [query, setQuery] = useState("");
+  const [picked, setPicked] = useState<BootstrapUser[]>([]);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    ref.current?.showModal();
+  }, []);
+  const room = 8 - existing.length - picked.length;
+  const q = query.trim().replace(/^@/, "").toLowerCase();
+  const matches = q
+    ? users.filter(
+        (user) =>
+          !picked.some((item) => item.id === user.id) &&
+          `${user.real_name} ${user.name}`.toLowerCase().includes(q),
+      )
+    : [];
+  async function next() {
+    setBusy(true);
+    setError("");
+    try {
+      const id = await openDm([...existing, ...picked.map((user) => user.id)]);
+      onClose();
+      window.dispatchEvent(new CustomEvent("chatter:open-conversation", { detail: id }));
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Could not open the conversation.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <dialog
+      ref={ref}
+      className="invite-dialog"
+      aria-labelledby="add-dm-title"
+      onCancel={(event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        if (!busy) onClose();
+      }}
+    >
+      <header>
+        <h2 id="add-dm-title">Add people to this conversation</h2>
+        <button type="button" aria-label="Close" disabled={busy} onClick={onClose}>
+          ×
+        </button>
+      </header>
+      <div className="invite-body">
+        <div className="invite-input">
+          {picked.map((user) => (
+            <span className="invite-chip" key={user.id}>
+              {user.real_name}
+              <button
+                type="button"
+                aria-label={`Remove ${user.real_name}`}
+                onClick={() => setPicked(picked.filter((item) => item.id !== user.id))}
+              >
+                ×
+              </button>
+            </span>
+          ))}
+          <input
+            autoFocus
+            role="combobox"
+            aria-label="Add people"
+            aria-expanded={matches.length > 0}
+            aria-controls="add-dm-options"
+            placeholder="ex. Matt or @mbrewer"
+            value={query}
+            disabled={busy || room <= 0}
+            onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && matches[0]) {
+                event.preventDefault();
+                setPicked([...picked, matches[0]]);
+                setQuery("");
+              }
+            }}
+          />
+        </div>
+        {matches.length ? (
+          <div id="add-dm-options" role="listbox" aria-label="People" className="invite-suggestions">
+            {matches.map((user) => (
+              <div
+                key={user.id}
+                role="option"
+                aria-selected={false}
+                className="invite-option"
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => {
+                  setPicked([...picked, user]);
+                  setQuery("");
+                }}
+              >
+                {user.real_name}
+              </div>
+            ))}
+          </div>
+        ) : null}
+        <p className="invite-note">DMs can have up to 9 people (including you).</p>
+        {error ? <p role="alert">{error}</p> : null}
+        <footer>
+          <button
+            type="button"
+            className="invite-add"
+            disabled={busy || !picked.length}
+            onClick={() => void next()}
+          >
+            Next
+          </button>
+        </footer>
+      </div>
     </dialog>
   );
 }

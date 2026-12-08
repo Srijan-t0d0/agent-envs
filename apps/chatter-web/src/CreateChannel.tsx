@@ -11,6 +11,8 @@ type Props = {
   error: string;
   onClose(): void;
   onCreate(): void;
+  /** B1 (CH8): names already used, for the inline "already taken" error. */
+  taken?: string[];
 };
 
 export function CreateChannel({
@@ -24,7 +26,9 @@ export function CreateChannel({
   error,
   onClose,
   onCreate,
+  taken = [],
 }: Props) {
+  const isTaken = taken.includes(name.trim());
   const dialog = useRef<HTMLDialogElement>(null);
   const [step, setStep] = useState(1);
   useEffect(() => {
@@ -48,7 +52,9 @@ export function CreateChannel({
       <form
         onSubmit={(event) => {
           event.preventDefault();
-          if (step === 1) setStep(2);
+          if (step === 1) {
+            if (name.trim() && !isTaken) setStep(2);
+          }
           else if (!pending && !unknown) onCreate();
         }}
       >
@@ -66,14 +72,23 @@ export function CreateChannel({
               <input
                 id="create-channel-name"
                 aria-label="Channel name"
+                aria-invalid={isTaken}
+                aria-describedby={isTaken ? "create-channel-taken" : undefined}
                 autoFocus
                 placeholder="e.g. plan-budget"
                 maxLength={80}
                 value={name}
-                onChange={(event) => onName(event.target.value)}
+                // Slack normalises as you type: lowercase, spaces → "-".
+                onChange={(event) => onName(event.target.value.toLowerCase().replace(/\s/g, "-"))}
               />
               <span>{80 - name.length}</span>
             </div>
+            {isTaken ? (
+              <p id="create-channel-taken" className="create-error" role="alert">
+                That name is already taken by a channel, username, or user group
+                in {team}.
+              </p>
+            ) : null}
             <p className="create-help">
               Channels are where conversations happen around a topic. Use a name
               that is easy to find and understand.
@@ -136,7 +151,7 @@ export function CreateChannel({
             <button
               className="create-primary"
               type="submit"
-              disabled={step === 1 ? !name.trim() : pending || unknown}
+              disabled={step === 1 ? !name.trim() || isTaken : pending || unknown}
             >
               {step === 1 ? "Next" : pending ? "Creating…" : "Create"}
             </button>

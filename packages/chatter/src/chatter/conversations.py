@@ -2,6 +2,7 @@
 
 import base64
 import binascii
+import copy
 import re
 import uuid
 from typing import Any
@@ -20,7 +21,22 @@ from chatter.arguments import (
     require,
     validate_text,
 )
-from chatter.models import Channel, Emoji, Member, Message, Reaction, User, WorldMeta
+from chatter.forwarding import (
+    message_link_projection,
+    snapshot_projection,
+    sync_existing_link_body,
+)
+from chatter.models import (
+    Bot,
+    Channel,
+    Emoji,
+    Ephemeral,
+    Member,
+    Message,
+    Reaction,
+    User,
+    WorldMeta,
+)
 from chatter.rich_text import fallback, validate_blocks
 from chatter.wire import ApiError, decode_cursor, encode_cursor, make_ts, ts_key
 
@@ -55,7 +71,11 @@ def read_channel_cursor(cursor: str) -> str:
 
 
 async def conversations_list(
-    session: AsyncSession, user: User, args: dict[str, Any]
+    session: AsyncSession,
+    user: User,
+    args: dict[str, Any],
+    *,
+    member_of: str | None = None,
 ) -> dict[str, Any]:
     limit = page_limit(args)
     types = args.get("types", "public_channel")
@@ -73,6 +93,12 @@ async def conversations_list(
     query = select(Channel).where(
         (~col(Channel.is_private)) | col(Channel.id).in_(membership)
     )
+    if member_of is not None:
+        query = query.where(
+            col(Channel.id).in_(
+                select(Member.channel_id).where(Member.user_id == member_of)
+            )
+        )
     kinds = types.split(",")
     filters: list[ColumnElement[bool]] = []
     if "public_channel" in kinds:
@@ -213,6 +239,13 @@ async def conversations_info(
         result["members"] = ids
         if channel.kind == "im":
             result["user"] = next((uid for uid in ids if uid != user.id), user.id)
+    if member is not None:
+        from chatter.unreads import read_states
+
+        state = (await read_states(session, user, channel.id))[channel.id]
+        result["last_read"] = state["last_read"]
+        result["unread_count"] = state["unread_count"]
+        result["unread_count_display"] = state["unread_count"]
     return {"channel": result}
 
 
@@ -425,6 +458,7 @@ async def conversations_join(
     joined = await session.get(Member, (channel.id, user.id))
     if joined is None:
         session.add(Member(channel_id=channel.id, user_id=user.id))
+        await add_channel_event(session, channel, user.id, "channel_join")
         await session.commit()
     result = await conversations_info(session, user, {"channel": channel.id})
     if joined is not None:
@@ -447,6 +481,7 @@ async def conversations_leave(
     if member is None:
         return {"not_in_channel": True}
     await session.delete(member)
+    await add_channel_event(session, channel, user.id, "channel_leave")
     await session.commit()
     return {}
 
@@ -492,6 +527,7 @@ async def conversations_invite(
         raise ApiError(str(errors[0]["error"]), errors=errors)
     for uid in valid:
         session.add(Member(channel_id=channel.id, user_id=uid))
+        await add_channel_event(session, channel, uid, "channel_join", user.id)
     await session.commit()
     return await conversations_info(session, user, {"channel": channel.id})
 
@@ -504,7 +540,10 @@ async def conversations_rename(
     channel = await management_channel(session, user, args)
     if channel.is_archived:
         raise ApiError("is_archived")
-    if channel.creator != user.id:
+    # Any member may rename (Slack default); #general stays with admins/creator.
+    if channel.id == "C0000GEN" and not (
+        user.is_admin or user.is_owner or channel.creator == user.id
+    ):
         raise ApiError("not_authorized")
     await ensure_name_available(session, name, channel.id)
     if channel.name != name:
@@ -579,6 +618,7 @@ async def conversations_archive(
         raise ApiError("cant_archive_general")
     channel.is_archived = True
     session.add(channel)
+    await add_channel_event(session, channel, user.id, "channel_archive")
     await session.commit()
     return {}
 
@@ -595,6 +635,7 @@ async def conversations_unarchive(
     session.add(channel)
     if await session.get(Member, (channel.id, user.id)) is None:
         session.add(Member(channel_id=channel.id, user_id=user.id))
+    await add_channel_event(session, channel, user.id, "channel_unarchive")
     await session.commit()
     return {}
 
@@ -602,7 +643,9 @@ async def conversations_unarchive(
 async def conversations_history(
     session: AsyncSession, user: User, args: dict[str, Any], *, display: bool = False
 ) -> dict[str, Any]:
-    channel = await require_channel(session, user, args, "not_in_channel")
+    channel = await require_channel(
+        session, user, args, "not_in_channel", public_ok=True
+    )
     channel_id = channel.id
     limit = page_limit(args)
     visible = ~col(Message.deleted)
@@ -615,7 +658,7 @@ async def conversations_history(
         visible = visible | col(Message.ts).in_(live_roots)
     query = select(Message).where(
         Message.channel_id == channel_id,
-        col(Message.thread_ts).is_(None),
+        col(Message.thread_ts).is_(None) | col(Message.broadcast),
         visible,
     )
     cursor = page_cursor(args)
@@ -634,30 +677,129 @@ async def conversations_history(
     )
     has_more = len(rows) > limit
     next_cursor = encode_cursor(make_ts(rows[limit].ts, None)) if has_more else ""
+    messages = await message_objects(
+        session, channel_id, rows[:limit], display=display, viewer=user
+    )
+    if display:
+        messages += await ephemeral_objects(
+            session,
+            user,
+            channel_id,
+            None,
+            rows[limit - 1].ts if has_more else 0,
+            timestamp if cursor else None,
+        )
+        messages.sort(key=lambda item: ts_key(item["ts"]), reverse=True)
     return {
-        "messages": await message_objects(session, channel_id, rows[:limit]),
+        "messages": messages,
         "has_more": has_more,
         "response_metadata": {"next_cursor": next_cursor},
     }
 
 
+def bot_object(bot: Bot, team_id: str) -> dict[str, Any]:
+    return {
+        "id": bot.id,
+        "deleted": bot.deleted,
+        "name": bot.name,
+        "updated": bot.updated,
+        "app_id": bot.app_id,
+        "user_id": bot.user_id,
+        "icons": {
+            size: f"https://chatter.test/bot-icons/{bot.id}_{size[6:]}.png"
+            for size in ("image_36", "image_48", "image_72")
+        },
+        "team_id": team_id,
+    }
+
+
+async def bot_profiles(
+    session: AsyncSession, user_ids: set[str]
+) -> dict[str, dict[str, Any]]:
+    """Message attribution fields for authors that are app bots."""
+    rows = (
+        await session.exec(select(Bot).where(col(Bot.user_id).in_(user_ids)))
+    ).all()
+    if not rows:
+        return {}
+    team = await session.get(WorldMeta, "team_id")
+    team_id = team.value if team else ""
+    return {
+        bot.user_id: {
+            "bot_id": bot.id,
+            "app_id": bot.app_id,
+            "bot_profile": {
+                key: value
+                for key, value in bot_object(bot, team_id).items()
+                if key != "user_id"
+            },
+        }
+        for bot in rows
+    }
+
+
+async def ephemeral_objects(
+    session: AsyncSession,
+    viewer: User,
+    channel_id: str,
+    thread_ts: int | None,
+    lower: int,
+    upper: int | None,
+) -> list[dict[str, Any]]:
+    """UI-only projection of the viewer's ephemeral messages in a ts window."""
+    query = select(Ephemeral).where(
+        Ephemeral.channel_id == channel_id,
+        Ephemeral.user_id == viewer.id,
+        Ephemeral.ts >= lower,
+        col(Ephemeral.thread_ts).is_(None)
+        if thread_ts is None
+        else Ephemeral.thread_ts == thread_ts,
+    )
+    if upper is not None:
+        query = query.where(Ephemeral.ts <= upper)
+    rows = (await session.exec(query)).all()
+    bots = await bot_profiles(session, {row.author_id for row in rows})
+    result = []
+    for row in rows:
+        item: dict[str, Any] = {
+            "type": "message",
+            "user": row.author_id,
+            "text": row.text,
+            "ts": make_ts(row.ts, None),
+            "is_ephemeral": True,
+        }
+        item.update(bots.get(row.author_id, {}))
+        if row.blocks is not None:
+            item["blocks"] = row.blocks
+        if row.thread_ts is not None:
+            item["thread_ts"] = make_ts(row.thread_ts, None)
+        result.append(item)
+    return result
+
+
 async def message_objects(
-    session: AsyncSession, channel_id: str, rows: list[Message]
+    session: AsyncSession,
+    channel_id: str,
+    rows: list[Message],
+    *,
+    display: bool = False,
+    viewer: User | None = None,
 ) -> list[dict[str, Any]]:
     page_ts = [row.ts for row in rows]
-    reply_counts = dict(
-        (
-            await session.exec(
-                select(Message.thread_ts, func.count())
-                .where(
-                    Message.channel_id == channel_id,
-                    col(Message.thread_ts).in_(page_ts),
-                    ~col(Message.deleted),
-                )
-                .group_by(col(Message.thread_ts))
+    reply_stats = (
+        await session.exec(
+            select(Message.thread_ts, func.count(), func.max(Message.ts))
+            .where(
+                Message.channel_id == channel_id,
+                col(Message.thread_ts).in_(page_ts),
+                ~col(Message.deleted),
             )
-        ).all()
-    )
+            .group_by(col(Message.thread_ts))
+        )
+    ).all()
+    reply_counts = {root: count for root, count, _ in reply_stats}
+    # B3 TH6: latest_reply on thread parents for the UI ("Last reply today at …").
+    latest_replies = {root: latest for root, _, latest in reply_stats}
     reactions = (
         await session.exec(
             select(Reaction)
@@ -672,6 +814,28 @@ async def message_objects(
         grouped.setdefault(reaction.message_ts, {}).setdefault(
             reaction.name, []
         ).append(reaction.user_id)
+    from chatter.files import message_files
+
+    files = await message_files(session, channel_id, page_ts)
+    pinned: dict[int, str] = {}
+    starred: set[int] = set()
+    if display and viewer is not None:
+        from chatter.saved import display_marks
+
+        pinned, starred = await display_marks(session, viewer, channel_id, page_ts)
+    bots = await bot_profiles(session, {row.user_id for row in rows})
+    subscribed: set[int] = set()
+    if display and viewer is not None:
+        from chatter.threads import subscribed_roots
+
+        subscribed = await subscribed_roots(
+            session, viewer, channel_id,
+            [
+                row.ts
+                for row in rows
+                if row.thread_ts is None and (reply_counts.get(row.ts) or row.user_id == viewer.id)
+            ],
+        )
     messages = []
     for row in rows:
         if row.deleted:
@@ -691,8 +855,42 @@ async def message_objects(
             "text": row.text,
             "ts": make_ts(row.ts, None),
         }
+        if row.user_id in bots:
+            message.update(bots[row.user_id])
         if row.blocks is not None:
             message["blocks"] = row.blocks
+        if row.ts in files:
+            message.update(files=files[row.ts], upload=True, display_as_bot=False)
+        if row.forward_snapshot is not None:
+            snapshot = copy.deepcopy(row.forward_snapshot)
+            attachment = {
+                "author_name": snapshot["author_name"],
+                "text": snapshot["text"],
+                "fallback": snapshot["text"],
+                "title": "Private channel"
+                if snapshot["is_private"] and snapshot["kind"] == "channel"
+                else snapshot["label"],
+                "title_link": snapshot["permalink"],
+                "ts": snapshot["ts"],
+            }
+            if snapshot["blocks"] is not None:
+                attachment["blocks"] = snapshot["blocks"]
+            message["attachments"] = [attachment]
+            if display:
+                assert viewer is not None
+                message["forward_snapshot"] = await snapshot_projection(
+                    session, viewer, snapshot
+                )
+        if display:
+            assert viewer is not None
+            message["message_link"] = (
+                await message_link_projection(session, viewer, row.message_link)
+                if row.message_link is not None else None
+            )
+        if row.ts in pinned:
+            message.update(pinned_to=[channel_id], pinned_by=pinned[row.ts])
+        if row.ts in starred:
+            message["is_starred"] = True
         if row.subtype in ("group_name", "channel_name"):
             message.update(
                 subtype=row.subtype, old_name=row.old_value, name=row.new_value
@@ -701,6 +899,10 @@ async def message_objects(
             message.update(subtype=row.subtype, topic=row.new_value)
         elif row.subtype == "channel_purpose":
             message.update(subtype=row.subtype, purpose=row.new_value)
+        elif row.subtype in MEMBERSHIP_EVENTS:
+            message["subtype"] = row.subtype
+            if row.old_value:
+                message["inviter"] = row.old_value
         if row.edited_ts is not None:
             message["edited"] = {
                 "user": row.user_id,
@@ -709,8 +911,17 @@ async def message_objects(
         replies = reply_counts.get(row.ts, 0)
         if row.thread_ts is not None:
             message["thread_ts"] = make_ts(row.thread_ts, None)
+            if row.broadcast:
+                message["subtype"] = "thread_broadcast"
         elif replies:
             message.update(thread_ts=message["ts"], reply_count=replies)
+            if display:
+                message["latest_reply"] = make_ts(latest_replies[row.ts], None)
+            if display and viewer is not None:
+                message["subscribed"] = row.ts in subscribed
+        elif display and viewer is not None and row.user_id == viewer.id:
+            # B3 MS3: own messages offer "Turn off notifications for replies" too.
+            message["subscribed"] = row.ts in subscribed
         if row.ts in grouped:
             message["reactions"] = [
                 {"name": name, "users": users, "count": len(users)}
@@ -727,6 +938,7 @@ async def require_channel(
     membership_error: str,
     *,
     lock: bool = False,
+    public_ok: bool = False,
 ) -> Channel:
     channel_id = require(args, "channel")
     if not isinstance(channel_id, str):
@@ -743,7 +955,10 @@ async def require_channel(
     member = await session.get(Member, (channel_id, user.id), populate_existing=True)
     if channel is None or (channel.is_private and member is None):
         raise ApiError("channel_not_found")
-    if member is None:
+    # Slack lets workspace users (not bots) read a public channel's history.
+    if member is None and not (
+        public_ok and channel.kind == "channel" and not user.is_bot
+    ):
         raise ApiError(membership_error)
     return channel
 
@@ -773,7 +988,43 @@ async def next_message_ts(session: AsyncSession, channel_id: str) -> str:
             .limit(1)
         )
     ).first()
+    # Ephemeral messages share the timeline, so their ts are never reused.
+    ephemeral = (
+        await session.exec(
+            select(func.max(Ephemeral.ts)).where(Ephemeral.channel_id == channel_id)
+        )
+    ).first()
+    if ephemeral is not None and (last is None or ephemeral > last):
+        last = ephemeral
     return make_ts(int(clock.value), make_ts(last, None) if last is not None else None)
+
+
+MEMBERSHIP_EVENTS = {
+    "channel_join": "has joined the channel",
+    "channel_leave": "has left the channel",
+    "channel_archive": "archived the channel",
+    "channel_unarchive": "un-archived the channel",
+}
+
+
+async def add_channel_event(
+    session: AsyncSession, channel: Channel, user_id: str, subtype: str,
+    inviter: str | None = None,
+) -> None:
+    """Slack-style system message for join/leave/archive (no metadata values)."""
+    if channel.kind != "channel":
+        return
+    ts = await next_message_ts(session, channel.id)
+    session.add(
+        Message(
+            channel_id=channel.id,
+            ts=timestamp_value(ts, "invalid_arguments"),
+            user_id=user_id,
+            text=f"<@{user_id}> {MEMBERSHIP_EVENTS[subtype]}",
+            subtype=subtype,
+            old_value=inviter,
+        )
+    )
 
 
 async def add_metadata_event(
@@ -804,7 +1055,13 @@ async def add_metadata_event(
 
 
 async def validate_post_message(
-    session: AsyncSession, user: User, args: dict[str, Any]
+    session: AsyncSession,
+    user: User,
+    args: dict[str, Any],
+    *,
+    trusted_snapshot: dict[str, Any] | None = None,
+    has_files: bool = False,
+    allow_broadcast: bool = False,
 ) -> tuple[Channel, str, list[dict[str, Any]] | None, int | None]:
     channel = await require_channel(session, user, args, "not_in_channel", lock=True)
     if channel.is_archived:
@@ -813,19 +1070,23 @@ async def validate_post_message(
         key in args
         for key in (
             "attachments",
+            "forward_snapshot",
+            "message_link",
+            "allow_empty",
             "markdown_text",
-            "reply_broadcast",
             "file_ids",
             "metadata",
         )
-    ):
+    ) or ("reply_broadcast" in args and not allow_broadcast):
         raise ApiError("invalid_arguments")
     blocks = validate_blocks(args.get("blocks"))
     body = args.get("text")
     if body is None and blocks is not None and blocks:
         body = fallback(blocks)
     if (body is None or body == "") and not bool(blocks):
-        raise ApiError("no_text")
+        if trusted_snapshot is None and not has_files:
+            raise ApiError("no_text")
+        body = ""
     if not isinstance(body, str):
         raise ApiError("invalid_arguments")
     validate_text(body, "invalid_arguments")
@@ -847,9 +1108,26 @@ async def validate_post_message(
 
 
 async def chat_post_message(
-    session: AsyncSession, user: User, args: dict[str, Any], *, commit: bool = True
+    session: AsyncSession,
+    user: User,
+    args: dict[str, Any],
+    *,
+    commit: bool = True,
+    trusted_snapshot: dict[str, Any] | None = None,
+    trusted_message_link: dict[str, Any] | None = None,
+    trusted_files: list[Any] | None = None,
+    display: bool = False,
 ) -> dict[str, Any]:
-    channel, body, blocks, parent_ts = await validate_post_message(session, user, args)
+    channel, body, blocks, parent_ts = await validate_post_message(
+        session, user, args, trusted_snapshot=trusted_snapshot,
+        has_files=bool(trusted_files), allow_broadcast=True,
+    )
+    # Parity batch 3 (F5): Slack accepts booleans and "true"/"1" strings.
+    broadcast = args.get("reply_broadcast", False)
+    if isinstance(broadcast, str) and broadcast.lower() in ("true", "1", "false", "0", ""):
+        broadcast = broadcast.lower() in ("true", "1")
+    if not isinstance(broadcast, bool):
+        raise ApiError("invalid_arguments")
     ts = await next_message_ts(session, channel.id)
     message = Message(
         channel_id=channel.id,
@@ -858,16 +1136,38 @@ async def chat_post_message(
         text=body,
         blocks=blocks,
         thread_ts=parent_ts,
+        forward_snapshot=copy.deepcopy(trusted_snapshot),
+        message_link=copy.deepcopy(trusted_message_link),
+        broadcast=bool(broadcast and parent_ts is not None),
     )
     session.add(message)
+    await session.flush()
+    if parent_ts is not None:
+        from chatter.threads import auto_follow
+
+        await auto_follow(session, channel.id, parent_ts, user.id, body)
+    if trusted_files:
+        from chatter.files import share
+
+        share(trusted_files, channel.id, message.ts, parent_ts)
+        for row in trusted_files:
+            session.add(row)
+        await session.flush()
+    from chatter.unreads import set_marker
+
+    # Posting reads everything up to the new message, as in Slack.
+    await set_marker(
+        session, user.id, channel.id, message.ts,
+        thread_ts=parent_ts or 0, forward_only=True,
+    )
     if commit:
         await session.commit()
-    else:
-        await session.flush()
     return {
         "channel": channel.id,
         "ts": ts,
-        "message": (await message_objects(session, channel.id, [message]))[0],
+        "message": (await message_objects(
+            session, channel.id, [message], display=display, viewer=user
+        ))[0],
     }
 
 
@@ -890,6 +1190,24 @@ async def chat_update(
     session: AsyncSession, user: User, args: dict[str, Any]
 ) -> dict[str, Any]:
     channel, message = await mutation_target(session, user, args, "update")
+    removing = "attachments" in args
+    if removing and (args["attachments"] != [] or (
+        message.forward_snapshot is None and message.message_link is None
+    )):
+        raise ApiError("invalid_arguments")
+    if any(
+        key in args
+        for key in (
+            "forward_snapshot",
+            "message_link",
+            "allow_empty",
+            "markdown_text",
+            "reply_broadcast",
+            "file_ids",
+            "metadata",
+        )
+    ):
+        raise ApiError("invalid_arguments")
     blocks = validate_blocks(args["blocks"]) if "blocks" in args else None
     body = args.get("text")
     if "blocks" in args and blocks is not None and blocks and body is None:
@@ -900,6 +1218,9 @@ async def chat_update(
         body == ""
         and not bool(blocks)
         and not ("blocks" in args and blocks == [] and args.get("text") is None)
+        and not (
+            message.forward_snapshot is not None and not removing and "text" in args
+        )
     ):
         raise ApiError("no_text")
     if not isinstance(body, str):
@@ -907,17 +1228,18 @@ async def chat_update(
     validate_text(body, "invalid_arguments")
     if len(body) > 4000:
         raise ApiError("msg_too_long")
-    if any(
-        key in args
-        for key in (
-            "attachments",
-            "markdown_text",
-            "reply_broadcast",
-            "file_ids",
-            "metadata",
+    if removing and not body and not blocks:
+        raise ApiError("no_text")
+    if message.message_link is not None:
+        message.message_link = sync_existing_link_body(
+            message.message_link, body, blocks, remove_link_preview=removing
         )
-    ):
-        raise ApiError("invalid_arguments")
+        if message.message_link is None or removing:
+            message.forward_snapshot = None
+    elif removing:
+        message.forward_snapshot = None
+    if not body and not blocks and message.forward_snapshot is None:
+        raise ApiError("no_text")
     clock = await session.get(WorldMeta, "clock_us")
     assert clock is not None
     previous = max(message.ts, message.edited_ts or 0)
@@ -928,11 +1250,14 @@ async def chat_update(
     message.blocks = blocks
     session.add(message)
     await session.commit()
+    result_message = (await message_objects(session, channel.id, [message]))[0]
+    if removing:
+        result_message["attachments"] = []
     return {
         "channel": channel.id,
         "ts": make_ts(message.ts, None),
         "text": body,
-        "message": (await message_objects(session, channel.id, [message]))[0],
+        "message": result_message,
     }
 
 
@@ -943,8 +1268,17 @@ async def chat_delete(
     message.deleted = True
     message.text = ""
     message.blocks = None
+    message.forward_snapshot = None
+    message.message_link = None
     message.edited_ts = None
     session.add(message)
+    from chatter.files import delete_rows
+    from chatter.models import File
+
+    # Deleting the sharing message also deletes its files.
+    await delete_rows(session, list((await session.exec(
+        select(File).where(File.channel_id == channel.id, File.message_ts == message.ts)
+    )).all()))
     await session.execute(  # ty: ignore[deprecated]
         delete(Reaction).where(
             col(Reaction.channel_id) == channel.id,
@@ -958,7 +1292,9 @@ async def chat_delete(
 async def conversations_replies(
     session: AsyncSession, user: User, args: dict[str, Any], *, display: bool = False
 ) -> dict[str, Any]:
-    channel = await require_channel(session, user, args, "no_permission")
+    channel = await require_channel(
+        session, user, args, "no_permission", public_ok=True
+    )
     timestamp = timestamp_value(require(args, "ts"), "thread_not_found")
     target = await session.get(Message, (channel.id, timestamp))
     if (
@@ -997,7 +1333,9 @@ async def conversations_replies(
         ).all()
     )
     has_more = len(rows) > limit
-    messages = await message_objects(session, channel.id, rows[:limit])
+    messages = await message_objects(
+        session, channel.id, rows[:limit], display=display, viewer=user
+    )
     for message in messages:
         message["thread_ts"] = make_ts(parent_ts, None)
     return {
@@ -1079,3 +1417,85 @@ async def reactions_add(
             raise ApiError("already_reacted") from exc
         raise
     return {}
+
+
+# --- B1 (CH2, CH3): Details › Settings "Delete this channel" and "Change to a
+# private channel". Slack only offers these as admin.conversations.* APIs, so
+# Chatter serves them on private /ui routes (register_channel_admin_routes).
+
+
+async def delete_channel(
+    session: AsyncSession, user: User, args: dict[str, Any]
+) -> dict[str, Any]:
+    from sqlalchemy import update
+    from sqlmodel import SQLModel
+
+    channel = await management_channel(session, user, args, member=False)
+    if channel.id == "C0000GEN":
+        raise ApiError("cant_delete_general")
+    if not (user.is_admin or user.is_owner or channel.creator == user.id):
+        raise ApiError("not_authorized")
+    # Messages and conversation state go; uploaded files stay (Slack's note).
+    for table in reversed(SQLModel.metadata.sorted_tables):
+        if table.name == "channel" or "channel_id" not in table.c:
+            continue
+        if table.name == "file":
+            await session.exec(
+                update(table).where(table.c.channel_id == channel.id).values(channel_id=None)  # type: ignore[call-overload]
+            )
+        else:
+            await session.exec(delete(table).where(table.c.channel_id == channel.id))  # type: ignore[call-overload]
+    await session.delete(channel)
+    await session.commit()
+    return {}
+
+
+async def convert_to_private(
+    session: AsyncSession, user: User, args: dict[str, Any]
+) -> dict[str, Any]:
+    channel = await management_channel(session, user, args)
+    if channel.is_archived:
+        raise ApiError("is_archived")
+    if channel.is_private:
+        raise ApiError("already_private")
+    if channel.id == "C0000GEN":
+        raise ApiError("cant_convert_general")
+    channel.is_private = True
+    session.add(channel)
+    await session.commit()
+    return await conversations_info(session, user, {"channel": channel.id})
+
+
+def register_channel_admin_routes(app: Any) -> None:
+    from fastapi import HTTPException, Request
+
+    from chatter.models import Token
+
+    @app.post("/ui/channel-delete")
+    @app.post("/ui/channel-convert-private")
+    async def channel_admin(request: Request) -> dict[str, object]:
+        header = request.headers.get("authorization", "")
+        token = header.removeprefix("Bearer ") if header.startswith("Bearer ") else ""
+        if not token or "\0" in token:
+            raise HTTPException(status_code=401, detail="Unauthorized")
+        async with app.state.sessions() as session:
+            credential = await session.get(Token, token)
+            user = await session.get(User, credential.user_id) if credential else None
+            if user is None or user.deleted:
+                raise HTTPException(status_code=401, detail="Unauthorized")
+            try:
+                try:
+                    body = await request.json()
+                except ValueError:
+                    raise ApiError("invalid_arguments") from None
+                if not isinstance(body, dict):
+                    raise ApiError("invalid_arguments")
+                action = (
+                    delete_channel
+                    if request.url.path == "/ui/channel-delete"
+                    else convert_to_private
+                )
+                return {"ok": True, **await action(session, user, body)}
+            except ApiError as exc:
+                await session.rollback()
+                return {"ok": False, "error": exc.code}

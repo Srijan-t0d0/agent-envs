@@ -115,7 +115,7 @@ test("compose drafts reload, coexist, and delete only the selected row", async (
     .click();
   const list = page.getByRole("list", { name: "Drafts", exact: true });
   await expect(
-    page.getByRole("navigation", { name: "Outgoing messages" }),
+    page.getByRole("tablist", { name: "Outgoing messages" }),
   ).toContainText("Drafts (3)");
   await expect(list.getByRole("listitem")).toHaveCount(3);
   await expect(list).toContainText("ordinary distinct");
@@ -179,7 +179,7 @@ test("same channel compose send clears only its own draft", async ({
     .click();
   const list = page.getByRole("list", { name: "Drafts", exact: true });
   await expect(
-    page.getByRole("navigation", { name: "Outgoing messages" }),
+    page.getByRole("tablist", { name: "Outgoing messages" }),
   ).toContainText("Drafts (2)");
   await expect(list.getByRole("listitem")).toHaveCount(2);
   await expect(list).toContainText("normal same target");

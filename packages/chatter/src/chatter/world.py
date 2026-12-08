@@ -14,6 +14,7 @@ from sqlmodel import Session, SQLModel
 
 from chatter import seed
 from chatter.models import (
+    Bot,
     Channel,
     Emoji,
     Member,
@@ -75,9 +76,20 @@ def _seed_database(url: URL) -> None:
                         real_name=real_name,
                         display_name=name,
                         is_bot=is_bot,
+                        email=seed.EMAILS.get(user_id, ""),
                     )
                 )
             session.flush()
+            for bot_id, app_id, bot_user, bot_name, updated in seed.BOTS:
+                session.add(
+                    Bot(
+                        id=bot_id,
+                        app_id=app_id,
+                        user_id=bot_user,
+                        name=bot_name,
+                        updated=updated,
+                    )
+                )
             for channel_id, name, private, archived, created, creator in seed.CHANNELS:
                 session.add(
                     Channel(
@@ -89,8 +101,27 @@ def _seed_database(url: URL) -> None:
                         creator=creator,
                     )
                 )
+            for channel_id, kind, created, creator in seed.DMS:
+                session.add(
+                    Channel(
+                        id=channel_id,
+                        name="",
+                        is_private=True,
+                        created=created,
+                        creator=creator,
+                        kind=kind,
+                        dm_key=",".join(sorted(seed.MEMBERS[channel_id])),
+                    )
+                )
             for token, user_id in seed.TOKENS.items():
-                session.add(Token(token=token, user_id=user_id))
+                scopes = seed.TOKEN_SCOPES.get(token)
+                session.add(
+                    Token(
+                        token=token,
+                        user_id=user_id,
+                        scopes=None if scopes is None else ",".join(scopes),
+                    )
+                )
             session.flush()
             for channel_id, users in seed.MEMBERS.items():
                 for user_id in users:
@@ -142,8 +173,12 @@ def _template_fingerprint() -> str:
         name: getattr(seed, name)
         for name in (
             "USERS",
+            "EMAILS",
+            "BOTS",
+            "TOKEN_SCOPES",
             "TOKENS",
             "CHANNELS",
+            "DMS",
             "MEMBERS",
             "MESSAGES",
             "REACTIONS",

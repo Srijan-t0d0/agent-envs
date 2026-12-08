@@ -1,0 +1,208 @@
+/* Parity batch 3: thread pane header, hover toolbar and the Threads view. */
+.thread-message:hover .message-actions,
+.thread-message:focus-within .message-actions {
+  display: flex;
+}
+.thread-message .message-actions {
+  top: -12px;
+  right: 0;
+}
+.thread-header {
+  position: relative;
+}
+.thread-title {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+.thread-header .thread-conversation {
+  font-size: 13px;
+  color: var(--muted);
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.thread-header .thread-conversation:hover {
+  text-decoration: underline;
+}
+.thread-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.thread-header .thread-kebab {
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  font-size: 14px;
+}
+.thread-header .thread-kebab .icon {
+  width: 18px;
+  height: 18px;
+}
+.thread-header-menu {
+  position: absolute;
+  z-index: 10;
+  top: 48px;
+  right: 16px;
+  min-width: 260px;
+  padding: 6px 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: 0 6px 18px #0008;
+}
+.thread-header .thread-header-menu button {
+  display: block;
+  width: 100%;
+  padding: 6px 16px;
+  font-size: 14px;
+  text-align: left;
+  background: none;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+}
+.thread-header .thread-header-menu button:hover:not(:disabled),
+.thread-header .thread-header-menu button:focus-visible {
+  background: #1164a3;
+  color: white;
+}
+.thread-header .thread-header-menu button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.thread-header-menu hr {
+  margin: 6px 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+.thread-notice {
+  margin: 0 16px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.thread-broadcast input:not(:disabled) {
+  cursor: pointer;
+}
+.broadcast-context {
+  font-size: 12px;
+  color: var(--muted);
+  margin-bottom: 2px;
+}
+.broadcast-context button {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: #1d9bd1;
+  cursor: pointer;
+}
+
+/* Threads view (F1) */
+.threads-view {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  padding: 0 0 24px;
+}
+.threads-view > header {
+  height: 56px;
+  display: flex;
+  align-items: center;
+  padding: 0 20px;
+  border-bottom: 1px solid var(--border);
+}
+.threads-view > header h1 {
+  font-size: 18px;
+  margin: 0;
+}
+.threads-list {
+  list-style: none;
+  margin: 0;
+  padding: 12px 20px;
+  display: grid;
+  gap: 16px;
+}
+.threads-card {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px 16px;
+}
+.threads-card.is-unread {
+  border-color: #1d9bd1;
+}
+.threads-card > header {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+.threads-card > header strong {
+  color: var(--bright);
+}
+.threads-card > header .threads-unread {
+  font-size: 12px;
+  font-weight: 700;
+  color: #1d9bd1;
+}
+.threads-card > header button {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: #1d9bd1;
+  cursor: pointer;
+  font-size: 13px;
+}
+.threads-message {
+  display: flex;
+  gap: 8px;
+  padding: 4px 0;
+}
+.threads-message .thread-avatar {
+  width: 28px;
+  height: 28px;
+  flex-basis: 28px;
+  font-size: 11px;
+}
+.threads-message time {
+  font-size: 12px;
+  color: var(--muted);
+  margin-left: 6px;
+}
+.threads-more {
+  background: none;
+  border: 0;
+  padding: 2px 0 2px 36px;
+  color: #1d9bd1;
+  cursor: pointer;
+  font-size: 13px;
+}
+.threads-card .composer.thread-composer {
+  margin-top: 8px;
+}
+
+/* B6 (TH2): a reply also sent to the channel. */
+.thread-broadcast-label {
+  display: block;
+  margin-top: 2px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted, #9a9b9e);
+  font-size: 12px;
+  cursor: pointer;
+}
+.thread-broadcast-label:hover { text-decoration: underline; }
+/* B6 (TH1): "Remove from channel" confirmation. */
+.remove-from-channel-preview {
+  margin: 0;
+  padding: 8px 12px;
+  border-left: 3px solid var(--border, #555);
+}
+.remove-from-channel .danger { background: #e01e5a; color: #fff; border: 0; border-radius: 4px; padding: 6px 12px; }

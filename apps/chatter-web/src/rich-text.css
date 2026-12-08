@@ -20,7 +20,8 @@
   border-radius: 5px 5px 0 0;
 }
 .rich-toolbar button,
-.rich-actions > button {
+.rich-actions > button,
+.rich-actions > .attach-control > .attach-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -34,7 +35,8 @@
   cursor: pointer;
 }
 .rich-toolbar button:hover,
-.rich-actions > button:not(:disabled):hover {
+.rich-actions > button:not(:disabled):hover,
+.rich-actions > .attach-control > .attach-button:not(:disabled):hover {
   background: rgba(128, 128, 128, 0.22);
 }
 .rich-toolbar button:focus-visible,
@@ -78,6 +80,34 @@
 .rich-editable p {
   margin: 0;
 }
+.rich-editable [data-message] {
+  border-radius: 3px;
+  padding: 1px 3px;
+  background: rgba(29, 155, 209, 0.16);
+  color: #79b8ff;
+  overflow-wrap: anywhere;
+}
+.message-link-preview {
+  position: relative;
+  margin: 0 12px 10px;
+  padding: 8px 30px 8px 12px;
+  border-left: 3px solid var(--border);
+  overflow-wrap: anywhere;
+}
+.message-link-preview > span { font-size: 12px; }
+.message-link-preview-remove {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  min-width: 28px;
+  min-height: 28px;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.message-link-preview-remove:focus-visible { outline: 2px solid #2ba5ce; }
 .rich-editable h1 {
   font-size: 18px;
   line-height: 24px;
@@ -242,6 +272,14 @@
 }
 button.rich-mention {
   cursor: pointer;
+}
+/* @here / @channel / @everyone: Slack's highlighted broadcast mention. */
+.rich-broadcast,
+.rich-editable [data-broadcast] {
+  color: #ecb22e;
+  background: #332e22;
+  padding: 1px 2px;
+  border-radius: 3px;
 }
 .rich-menu,
 .rich-picker {
@@ -414,3 +452,191 @@ button.rich-mention {
   outline-offset: 1px;
   box-shadow: 0 0 0 4px #12647f;
 }
+.rich-typeahead {
+  gap: 2px;
+}
+.rich-typeahead [aria-selected="true"] {
+  background: var(--accent, #1164a3);
+  color: #fff;
+}
+/* Batch 5: slash command list, command feedback, mention annotations. */
+.rich-typeahead-description {
+  display: block;
+  font-size: 12px;
+  opacity: 0.75;
+}
+.rich-typeahead-note {
+  font-size: 12px;
+  font-style: italic;
+  opacity: 0.75;
+}
+.slash-notice {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  margin: 6px 8px 0;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: var(--surface-muted, #ffffff12);
+  font-size: 13px;
+}
+.slash-notice.is-error {
+  border-left: 3px solid #e01e5a;
+}
+.slash-notice-label {
+  flex: none;
+  font-size: 11px;
+  opacity: 0.7;
+}
+.slash-notice-text {
+  flex: 1;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.slash-notice button {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+/* /collapse and /expand toggle inline image previews. */
+:root[data-media-collapsed="true"] .file-card.is-image .file-preview {
+  display: none;
+}
+/* "+" (Attach) menu and Text snippet dialog. */
+.attach-control {
+  position: relative;
+  display: inline-flex;
+}
+.attach-menu {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 0;
+  z-index: 20;
+  display: grid;
+  min-width: 220px;
+  padding: 6px 0;
+  background: var(--surface, #222529);
+  color: inherit;
+  border: 1px solid var(--border, #555);
+  border-radius: 6px;
+  box-shadow: 0 4px 12px #0006;
+}
+.attach-menu button {
+  padding: 6px 14px;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.attach-menu button:not(:disabled):hover,
+.attach-menu button:focus-visible {
+  background: var(--accent, #1164a3);
+  color: #fff;
+}
+.attach-menu button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.attach-menu .attach-submenu {
+  left: calc(100% + 2px);
+  bottom: auto;
+  top: 0;
+}
+.snippet-dialog {
+  width: min(560px, calc(100vw - 32px));
+  background: var(--surface, #222529);
+  color: inherit;
+  border: 1px solid var(--border, #555);
+  border-radius: 8px;
+}
+.snippet-dialog-form {
+  display: grid;
+  gap: 10px;
+}
+.snippet-dialog input,
+.snippet-dialog textarea {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 8px;
+  color: inherit;
+  background: transparent;
+  border: 1px solid #777;
+  border-radius: 4px;
+  font: inherit;
+}
+.snippet-dialog textarea {
+  min-height: 160px;
+  font-family: monospace;
+}
+.snippet-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* B6 (CO4): composer "Manage drafts" menu, opening upward. */
+.manage-drafts {
+  position: relative;
+  display: inline-flex;
+}
+.rich-menu.manage-drafts-menu {
+  position: absolute;
+  bottom: calc(100% + 4px);
+  right: 0;
+  width: 240px;
+}
+.manage-drafts-menu [role="menuitemradio"] {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* B6 (CO3/CO5): Create snippet and Attach a file dialogs. */
+.snippet-dialog .snippet-check input,
+.snippet-dialog .attach-files-owner input {
+  width: auto;
+}
+.snippet-dialog select {
+  display: block;
+  width: 100%;
+  padding: 7px;
+  color: inherit;
+  background: transparent;
+  border: 1px solid #777;
+  border-radius: 4px;
+}
+.snippet-dialog-head,
+.snippet-row {
+  display: flex;
+  gap: 12px;
+  align-items: end;
+  justify-content: space-between;
+}
+.snippet-row > label { flex: 1; }
+.snippet-dialog-head h2 { margin: 0; font-size: 18px; }
+.snippet-dialog textarea.snippet-content { white-space: pre; }
+.snippet-dialog textarea.snippet-content[wrap="soft"] { white-space: pre-wrap; }
+.snippet-dialog .rich-editor { border: 1px solid #777; border-radius: 4px; }
+.attach-files-dialog { width: min(760px, calc(100vw - 32px)); }
+.attach-files-body { display: flex; gap: 16px; min-height: 320px; }
+.attach-files-categories { display: grid; align-content: start; gap: 2px; min-width: 150px; }
+.attach-files-categories button,
+.attach-files-list [role="option"] {
+  text-align: left;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.attach-files-categories [aria-selected="true"],
+.attach-files-list [aria-selected="true"] { background: var(--accent, #1164a3); color: #fff; }
+.attach-files-main { flex: 1; display: grid; align-content: start; gap: 8px; }
+.attach-files-owner { display: flex; gap: 12px; }
+.attach-files-list { display: grid; max-height: 260px; overflow-y: auto; }
+.attach-files-upload { margin-right: auto; }
+.attach-badge,
+.attach-hint { margin-left: 6px; font-size: 11px; opacity: 0.7; }

@@ -73,6 +73,12 @@ def test_compose_lifecycle_send_and_rollback(
                 "text": "",
                 "revision": 0,
                 "deleted": False,
+                "blocks": None,
+                "scheduled_id": None,
+                "scheduled_revision": None,
+                "thread_ts": "",
+                "message_link": None,
+                "updated_us": 0,
             }
             assert (
                 await client.get("/ui/compose-draft", params={"id": payload["id"]})
@@ -138,10 +144,9 @@ def test_compose_lifecycle_send_and_rollback(
                 session: AsyncSession,
                 user: User,
                 args: dict[str, Any],
-                *,
-                commit: bool = True,
+                **kwargs: Any,
             ) -> dict[str, Any]:
-                await original(session, user, args, commit=commit)
+                await original(session, user, args, **kwargs)
                 raise RuntimeError("after flush")
 
             monkeypatch.setattr(ui, "chat_post_message", fail)

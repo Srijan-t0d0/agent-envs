@@ -2,11 +2,20 @@
 
 from typing import Any
 
+from sqlalchemy import func
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from chatter.conversations import chat_post_message, require_channel, timestamp_value
-from chatter.models import Channel, Draft, Member, Message, User
+from chatter.models import (
+    Channel,
+    ComposeDraft,
+    Draft,
+    Member,
+    Message,
+    User,
+    WorldMeta,
+)
 from chatter.rich_text import validate_blocks
 from chatter.wire import ApiError, make_ts
 
@@ -18,7 +27,27 @@ def projection(channel: str, thread_ts: str, draft: Draft | None) -> dict[str, A
         "text": draft.text if draft else "",
         "blocks": draft.blocks if draft else None,
         "revision": draft.revision if draft else 0,
+        "updated_us": draft.updated_us if draft else 0,
     }
+
+
+async def stamp(session: AsyncSession, user: User) -> int:
+    """Return a world-clock edit time newer than every other draft of this user.
+
+    The world clock can stay frozen, so ties advance by one microsecond to keep
+    Drafts ordered by the most recent content save.
+    """
+    clock = await session.get(WorldMeta, "clock_us")
+    assert clock is not None
+    latest = 0
+    for model in (Draft, ComposeDraft):
+        value = (
+            await session.exec(
+                select(func.max(model.updated_us)).where(model.user_id == user.id)
+            )
+        ).one()
+        latest = max(latest, value or 0)
+    return max(int(clock.value), latest + 1)
 
 
 async def target(
@@ -83,7 +112,9 @@ async def list_drafts(session: AsyncSession, user: User) -> list[dict[str, Any]]
                 & (col(Member.user_id) == col(Draft.user_id)),
             )
             .where(Draft.user_id == user.id, ~col(Channel.is_archived))
-            .order_by(Draft.channel_id, Draft.thread_ts)
+            .order_by(
+                col(Draft.updated_us).desc(), Draft.channel_id, Draft.thread_ts
+            )
         )
     ).all()
     return [
@@ -124,6 +155,7 @@ async def save_draft(
     draft.text = text
     draft.blocks = blocks
     draft.revision += 1
+    draft.updated_us = await stamp(session, user)
     session.add(draft)
     await session.commit()
     return projection(channel, thread, draft)
@@ -133,7 +165,8 @@ async def send_draft(
     session: AsyncSession, user: User, args: dict[str, Any]
 ) -> dict[str, Any]:
     text, revision, blocks = validate_draft(args)
-    if not text and not bool(blocks):
+    file_ids = args.get("file_ids")
+    if not text and not bool(blocks) and not file_ids:
         raise ApiError("no_text")
     channel, thread = await target(session, user, args, lock=True)
     draft = await session.get(Draft, (user.id, channel, thread))
@@ -144,6 +177,13 @@ async def send_draft(
         or blocks != current["blocks"]
     ):
         raise ApiError("draft_conflict", draft=current)
+    files = None
+    if file_ids:
+        from chatter.files import pending_files
+
+        files = await pending_files(session, user, file_ids)
+        if draft is None:
+            draft = Draft(user_id=user.id, channel_id=channel, thread_ts=thread)
     assert draft is not None
     message_args: dict[str, Any] = {"channel": channel}
     if bool(blocks):
@@ -154,7 +194,10 @@ async def send_draft(
             message_args["blocks"] = blocks
     if thread:
         message_args["thread_ts"] = thread
-    message = await chat_post_message(session, user, message_args, commit=False)
+    message = await chat_post_message(
+        session, user, message_args, commit=False, display=True,
+        trusted_files=files,
+    )
     draft.text = ""
     draft.blocks = None
     draft.revision += 1

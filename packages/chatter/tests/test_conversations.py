@@ -75,9 +75,10 @@ def test_visibility_table(
         history = call(client, "history", token, channel=channel_id)
         if channel_id not in visible:
             assert history == {"ok": False, "error": "channel_not_found"}
-        elif channel_id not in member:
+        elif channel_id not in member and token.startswith("xoxb-"):
             assert history == {"ok": False, "error": "not_in_channel"}
         else:
+            # Users may read public channels they have not joined (Slack preview).
             assert history["ok"] is True
 
 

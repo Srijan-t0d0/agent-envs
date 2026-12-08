@@ -11,6 +11,11 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from chatter.arguments import page_cursor, page_limit, require, validate_text
 from chatter.conversations import chat_post_message, validate_post_message
+from chatter.forwarding import (
+    cached_link_projection,
+    lock_channels,
+    resolve_delivery_link,
+)
 from chatter.models import Channel, Member, ScheduledMessage, User, WorldMeta
 from chatter.wire import ApiError, make_ts
 
@@ -59,6 +64,7 @@ def pending_projection(row: ScheduledMessage) -> dict[str, Any]:
         "date_created": row.date_created,
         "revision": row.revision,
         "status": row.status,
+        "message_link": cached_link_projection(row.message_link),
     }
 
 
@@ -99,6 +105,8 @@ async def enqueue(
     origin: str,
     private_id: str | None = None,
     author_text: str | None = None,
+    trusted_message_link: dict[str, Any] | None = None,
+    require_new_id: bool = False,
     commit: bool = False,
 ) -> ScheduledMessage:
     """Lock clock first; caller owns transaction unless commit=True.
@@ -138,6 +146,8 @@ async def enqueue(
             )
         ).first()
         if row is not None:
+            if require_new_id:
+                raise ApiError("invalid_arguments")
             if origin != "ui" or row.origin != "ui" or row.user_id != user.id:
                 raise ApiError("invalid_arguments")
             if row.status == "pending":
@@ -169,6 +179,7 @@ async def enqueue(
             None,
         )
     row.thread_ts, row.blocks, row.author_text = thread_ts, blocks, author_text
+    row.message_link = trusted_message_link
     session.add(row)
     if commit:
         await session.commit()
@@ -317,6 +328,7 @@ async def delete_scheduled(
     row.text = ""
     row.blocks = None
     row.author_text = None
+    row.message_link = None
     row.revision += 1
     await session.commit()
     return {}
@@ -355,6 +367,11 @@ async def advance_clock(
         owner = await session.get(User, row.user_id, populate_existing=True)
         if owner is not None:
             await compose_drafts.locked(session, owner, row.id)
+    channel_ids = {row.channel_id for row in rows}
+    channel_ids.update(
+        row.message_link["source_channel"] for row in rows if row.message_link is not None
+    )
+    await lock_channels(session, channel_ids)
     for row in rows:
         user = await session.get(User, row.user_id, populate_existing=True)
         draft = (
@@ -371,12 +388,19 @@ async def advance_clock(
                     args["blocks"] = row.blocks
                 if row.thread_ts is not None:
                     args["thread_ts"] = make_ts(row.thread_ts, None)
-                result = await chat_post_message(session, user, args, commit=False)
+                link, snapshot = (None, None)
+                if row.message_link is not None:
+                    link, snapshot = await resolve_delivery_link(session, user, row.message_link)
+                result = await chat_post_message(
+                    session, user, args, commit=False,
+                    trusted_snapshot=snapshot, trusted_message_link=link,
+                )
                 if draft is not None and draft.scheduled_id == row.id:
                     compose_drafts.finish_after_delivery(draft, row)
                 row.posted_ts = int(result["ts"].replace(".", ""))
                 row.status = "sent"
                 row.text, row.blocks, row.author_text = "", None, None
+                row.message_link = None
                 row.revision += 1
                 await session.flush()
         except ApiError as error:
@@ -384,13 +408,11 @@ async def advance_clock(
             row.error = error.code
             row.revision += 1
             await session.flush()
-        if (
-            row.status == "failed"
-            and draft is not None
-            and draft.scheduled_id == row.id
-        ):
-            draft.scheduled_id = None
-            draft.scheduled_revision = None
-            draft.revision += 1
+    from chatter.saved import deliver_reminders
+
+    await deliver_reminders(session, new_clock)
+    from chatter.identity import expire_identity
+
+    await expire_identity(session, new_clock)
     if commit:
         await session.commit()

@@ -78,8 +78,8 @@ test("directory uses persisted profile fields, title filter and restores focus",
     page.getByRole("button", { name: "Back to people" }),
   ).toBeFocused();
   await expect(
-    page.getByRole("button", { name: "VIP (not available)" }),
-  ).toBeDisabled();
+    page.getByRole("button", { name: "VIP" }),
+  ).toHaveAttribute("aria-pressed", "false");
   await expect(page.getByText(/Focused/)).toBeVisible();
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.getByRole("button", { name: "Copy email address" }).click();

@@ -1,0 +1,108 @@
+/* Shared Slack-style emoji picker (composer and reactions). */
+.emoji-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
+  min-width: 0;
+  flex: 1;
+}
+.emoji-picker-top {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.emoji-picker .emoji-picker-top input {
+  flex: 1 1 0;
+  width: auto;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 8px;
+  color: inherit;
+  background: transparent;
+  border: 1px solid #777;
+  border-radius: 5px;
+}
+.emoji-tone-button {
+  flex-shrink: 0;
+}
+.emoji-tone-button,
+.emoji-tones button {
+  font-size: 18px;
+  line-height: 1;
+  padding: 6px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+.emoji-tones {
+  display: flex;
+  gap: 2px;
+}
+.emoji-tones button[aria-checked="true"] {
+  border-color: #2ba5ce;
+}
+.emoji-categories {
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  flex-shrink: 0;
+}
+.emoji-categories button {
+  white-space: nowrap;
+  color: inherit;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  cursor: pointer;
+  padding: 4px 6px;
+  font-size: 12px;
+}
+.emoji-categories button[aria-selected="true"] {
+  border-bottom-color: #2ba5ce;
+}
+.emoji-section-title {
+  font-size: 12px;
+  opacity: 0.75;
+  margin: 2px 0;
+}
+.emoji-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(36px, 1fr));
+  gap: 2px;
+  overflow-y: auto;
+  min-height: 0;
+  max-height: min(260px, 40vh);
+}
+.emoji-grid button {
+  min-height: 36px;
+  font-size: 22px;
+  line-height: 1;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+.emoji-grid button:hover,
+.emoji-grid button:focus-visible {
+  background: #80808040;
+}
+.emoji-grid .emoji-custom {
+  font-size: 12px;
+  grid-column: span 3;
+  overflow-wrap: anywhere;
+}
+.emoji-empty {
+  grid-column: 1 / -1;
+  font-size: 13px;
+  opacity: 0.75;
+}
+.reaction-picker .emoji-grid {
+  max-height: none;
+  flex: 1;
+}
+
+.emoji-grid button.emoji-highlighted { background: rgba(29, 155, 209, 0.25); border-radius: 6px; }

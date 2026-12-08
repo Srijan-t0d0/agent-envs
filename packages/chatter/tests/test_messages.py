@@ -228,7 +228,8 @@ def test_post_error_precedence_and_no_insert(
         ("xoxp-ana", {"cursor": "bad"}, "missing_argument"),
         ("xoxp-ana", {"channel": "CABSENT", "cursor": "bad"}, "channel_not_found"),
         ("xoxp-ben", {"channel": "C0000LDS", "cursor": "bad"}, "channel_not_found"),
-        ("xoxp-ana", {"channel": "C0000RND", "cursor": "bad"}, "no_permission"),
+        # Public channels are readable without joining (Slack preview).
+        ("xoxp-ana", {"channel": "C0000RND", "cursor": "bad"}, "missing_argument"),
         ("xoxp-ana", {"channel": CHANNEL, "cursor": "bad"}, "missing_argument"),
         *[
             (
@@ -305,6 +306,19 @@ def test_reactions_persist_group_and_preserve_user_order(
             assert len(session.exec(select(Reaction)).all()) == len(seed.REACTIONS) + 4
     finally:
         engine.dispose()
+
+
+def test_reactions_accept_full_standard_emoji_set(client: TestClient) -> None:
+    for name in ("pizza", "man-raising-hand", "flag-in", "+1", "wave::skin-tone-4"):
+        assert call(
+            client, "reactions.add", channel=CHANNEL, timestamp=WELCOME, name=name
+        ) == {"ok": True}
+        assert call(
+            client, "reactions.remove", channel=CHANNEL, timestamp=WELCOME, name=name
+        ) == {"ok": True}
+    assert call(
+        client, "reactions.add", channel=CHANNEL, timestamp=WELCOME, name="pizza::skin-tone-2"
+    ) == {"ok": False, "error": "invalid_name"}
 
 
 def test_reactions_uses_world_emoji_registry(

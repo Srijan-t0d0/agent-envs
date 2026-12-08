@@ -1,3 +1,5 @@
+import { ChannelHeader } from "./ChannelHeader";
+import { formatClock, formatDateTime, personName, preferences, statusOf } from "./identity-display";
 import {
   useEffect,
   useLayoutEffect,
@@ -19,15 +21,24 @@ import {
   type ReactionControls,
 } from "./Reactions";
 import { Icon, Unavailable } from "./icons";
-import { ThreadView } from "./ThreadView";
+import { RemoveFromChannelDialog, ThreadView, editLastMessage } from "./ThreadView";
+import { setReplyChannelCopy, setThreadFollowing, type LiveMessage } from "./api";
+import { canForwardMessage } from "./Forwarding";
 import { MessageEditor, type MessageMutation } from "./MessageEditor";
 import { RichEditor } from "./RichEditor";
+import { AttachButton, PendingChips, type PendingFile } from "./Attachments";
 import { hasRichContent, type RichBlocks } from "./rich-text";
 
 type Props = {
+  /** Batch 7: the self-DM intro's "Edit Profile" opens the profile editor. */
+  onEditProfile?(): void;
   initialThread?: string;
+  messageTarget: string | null;
+  onMessageUnavailable(): void;
   embedded?: boolean;
   prospective?: boolean;
+  /** Opened from Drafts: focus the composer with the caret at the end. */
+  focusComposer?: boolean;
   channel: Channel;
   users: User[];
   channels: Channel[];
@@ -39,13 +50,27 @@ type Props = {
     message: Message,
     text?: string,
     blocks?: RichBlocks | null,
+    removeForward?: boolean,
   ): Promise<boolean>;
-  onMessageChannel(id: string): void;
+  onForward(message: import("./api").LiveMessage, opener: HTMLButtonElement | null, rootHasLiveReplies?: boolean): void;
+  onForwardSource(snapshot: import("./api").MessageTarget, opener: HTMLButtonElement): void;
+  onThreadContextChange(root?: string): void;
+  navigationEpoch: number;
+  messageNavigationPending: boolean;
+  forwardRows: Message[];
+  onForwardRowsApplied(rows: Message[]): void;
+  onMessageChannel(id: string, ts?: string): void;
+  /** V6: jump to a message (optionally in its thread) in this channel. */
+  onOpenMessage?(thread: string | undefined, ts: string): void;
   messageEpoch: number;
   metadataEpoch: number;
   onMessagePerson(id: string): void;
   existingDm: ExistingDm;
   onDetails(members: boolean): void;
+  /** Batch 4: open Details on a given tab, run header channel actions. */
+  onDetailsTab?(tab: import("./ChannelHeader").DetailsTab): void;
+  onManage?(method: string, args: Record<string, unknown>): Promise<boolean>;
+  notificationDefault?: import("./api").ChannelNotificationLevel;
   reactionControls(message: Message): ReactionControls;
   reactionReadEpoch(): number;
   onReactionRead(messages: Message[], epoch: number): void;
@@ -56,7 +81,12 @@ type Props = {
     error: string;
     confirmed: Message[];
     draftStatus?: ReactNode;
+    messageLink?: import("./api").MessageLink | null;
+    onRemoveLinkPreview?(): void;
     sendDisabled?: boolean;
+    files?: PendingFile[];
+    onAttach?(files: File[]): void;
+    onRemoveFile?(localId: string): void;
   };
   onDraft(text: string, blocks: RichBlocks | null): void;
   onSend(): void;
@@ -68,27 +98,58 @@ type Props = {
   threadComposer(ts: string): Props["composer"];
   onThreadDraft(ts: string, text: string, blocks: RichBlocks | null): void;
   onThreadSend(ts: string): void;
+  /** Read boundary captured when the conversation was opened; null hides the divider. */
+  unreadBoundary?: string | null;
+  onMarkUnread?(message: Message): void;
+  onMarkRead?(): void;
 };
-const timeFormat = new Intl.DateTimeFormat("en-US", {
-  hour: "numeric",
-  minute: "2-digit",
-});
-const dayFormat = new Intl.DateTimeFormat("en-US", {
-  month: "long",
-  day: "numeric",
-  year: "numeric",
-});
+const dayFormat = {
+  format: (date: Date) => formatDateTime(date, { month: "long", day: "numeric", year: "numeric" }),
+};
 function dateOf(ts: string): Date {
   return new Date(Number(ts.split(".")[0]) * 1000);
+}
+// B3 TH6: "Last reply today at 3:45 PM" (yesterday / on <date> otherwise).
+function lastReplyLabel(ts: string, worldTime: number): string {
+  const date = dateOf(ts);
+  const day = dayFormat.format(date);
+  const today = new Date(worldTime * 1000);
+  const relative = day === dayFormat.format(today) ? "today" : day === dayFormat.format(new Date(today.getTime() - 86_400_000)) ? "yesterday" : `on ${formatDateTime(date, { month: "long", day: "numeric" })}`;
+  return `Last reply ${relative} at ${formatClock(date)}`;
+}
+// B3 MS2: ↑/↓ move focus between messages; ⇧⌘\ reacts to the last message.
+function messageRows(list: Element): HTMLElement[] {
+  return [...list.querySelectorAll<HTMLElement>("article[data-message-ts][tabindex]")];
+}
+function moveMessageFocus(event: import("react").KeyboardEvent<HTMLOListElement>) {
+  const row = event.target as HTMLElement;
+  if ((event.key !== "ArrowUp" && event.key !== "ArrowDown") || event.altKey || event.metaKey || event.ctrlKey || event.shiftKey || !row.matches("article[data-message-ts]")) return;
+  const rows = messageRows(event.currentTarget);
+  const next = rows[rows.indexOf(row) + (event.key === "ArrowUp" ? -1 : 1)];
+  if (!next) return;
+  event.preventDefault();
+  next.focus();
+  next.scrollIntoView({ block: "nearest" });
 }
 function microseconds(ts: string): bigint {
   return BigInt(ts.replace(".", ""));
 }
 
+/** Briefly mark the navigated-to message (search results, links, Activity). */
+function highlightTarget(element: HTMLElement) {
+  element.classList.add("is-search-highlight");
+  element.setAttribute("data-highlighted", "true");
+  setTimeout(() => { element.classList.remove("is-search-highlight"); element.removeAttribute("data-highlighted"); }, 6000);
+}
+
 export function ChannelView({
+  onEditProfile,
   initialThread,
+  messageTarget,
+  onMessageUnavailable,
   embedded = false,
   prospective = false,
+  focusComposer = false,
   channel,
   users,
   channels,
@@ -97,12 +158,23 @@ export function ChannelView({
   resolveMessage,
   messageMutation,
   onChangeMessage,
+  onForward,
+  onForwardSource,
+  onThreadContextChange,
+  navigationEpoch,
+  messageNavigationPending,
+  forwardRows,
+  onForwardRowsApplied,
   onMessageChannel,
+  onOpenMessage,
   messageEpoch,
   metadataEpoch,
   onMessagePerson,
   existingDm,
   onDetails,
+  onDetailsTab,
+  onManage,
+  notificationDefault,
   reactionControls,
   reactionReadEpoch,
   onReactionRead,
@@ -117,6 +189,9 @@ export function ChannelView({
   threadComposer,
   onThreadDraft,
   onThreadSend,
+  unreadBoundary = null,
+  onMarkUnread,
+  onMarkRead,
 }: Props) {
   const reactionRead = useRef({ reactionReadEpoch, onReactionRead });
   reactionRead.current = { reactionReadEpoch, onReactionRead };
@@ -124,6 +199,8 @@ export function ChannelView({
   const [profile, setProfile] = useState<User>();
   const [profileError, setProfileError] = useState("");
   const profileOpener = useRef<HTMLButtonElement>(null);
+  // Parity batch 3 (D7): "Turn off notifications for replies" on thread roots.
+  const [followOverrides, setFollowOverrides] = useState<Record<string, boolean>>({});
   useEffect(() => {
     if (!profileId) return;
     const abort = new AbortController();
@@ -139,13 +216,28 @@ export function ChannelView({
       });
     return () => abort.abort();
   }, [profileId]);
-  const [thread, setThread] = useState<string | undefined>(initialThread);
+  const seek = useRef<{ target: string; done: boolean; phase: "waiting" | "loading" | "ready" } | null>(null);
+  const skipSeekScroll = useRef(false);
+  const [thread, setThread] = useState<string | undefined>(messageNavigationPending ? undefined : initialThread);
+  const threadNavigationEpoch = useRef(navigationEpoch);
+  const threadIntent = useRef({ epoch: navigationEpoch, enabled: true });
+  if (!messageNavigationPending) {
+    threadNavigationEpoch.current = navigationEpoch;
+    if (threadIntent.current.epoch !== navigationEpoch) threadIntent.current = { epoch: navigationEpoch, enabled: true };
+  }
+  useEffect(() => { if (!messageNavigationPending) setThread(initialThread); }, [initialThread, navigationEpoch, messageNavigationPending]);
   const threadOpener = useRef<HTMLElement>(null);
   function openThread(ts: string, opener: HTMLElement) {
+    seek.current = null;
+    threadIntent.current.enabled = false;
+    onThreadContextChange(ts);
     threadOpener.current = opener;
     setThread(ts);
   }
   function closeThread() {
+    seek.current = null;
+    threadIntent.current.enabled = false;
+    onThreadContextChange();
     setThread(undefined);
     threadOpener.current?.focus({ preventScroll: true });
   }
@@ -154,6 +246,7 @@ export function ChannelView({
     hasMore: boolean;
     nextCursor: string;
   }>();
+  const [readyScope, setReadyScope] = useState<string>();
   const [olderLoading, setOlderLoading] = useState(false);
   const [olderError, setOlderError] = useState("");
   const controller = useRef<AbortController>(null);
@@ -163,19 +256,55 @@ export function ChannelView({
   const previousScroll = useRef(0);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
+  const historyScope = JSON.stringify([channel.id, channel.is_member, prospective, embedded, attempt]);
   const timeline = useRef<HTMLElement>(null);
   const editor = useRef<HTMLDivElement>(null);
+  // B6 (TH1): a reply's channel copy, added from the thread or removed here.
+  const [removingCopy, setRemovingCopy] = useState<LiveMessage | null>(null);
+  const [copyEpoch, setCopyEpoch] = useState(0);
+  const applyChannelCopy = (updated: LiveMessage, reloadThread = false) => {
+    if (reloadThread) setCopyEpoch((n) => n + 1);
+    setHistory((current) =>
+      current && {
+        ...current,
+        messages: updated.broadcast
+          ? [...current.messages.filter((item) => item.ts !== updated.ts), updated]
+          : current.messages.filter((item) => item.ts !== updated.ts),
+      },
+    );
+  };
+  // B3 MS2: ⇧⌘\ opens the reaction picker on the latest message.
+  useEffect(() => {
+    if (embedded) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey) || !event.shiftKey || event.altKey || (event.key !== "\\" && event.code !== "Backslash")) return;
+      const rows = timeline.current ? messageRows(timeline.current) : [];
+      const button = rows.at(-1)?.querySelector<HTMLButtonElement>('button[aria-label^="Add reaction"]:not(:disabled)');
+      if (!button) return;
+      event.preventDefault();
+      button.click();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [embedded]);
   useEffect(() => {
     let active = true;
     const abort = new AbortController();
     controller.current = abort;
+    if (seek.current && !seek.current.done) seek.current.phase = "waiting";
+    loadingOlder.current = false;
+    setOlderLoading(false);
+    setOlderError("");
+    anchor.current = null;
     seenCursors.current = new Set();
+    setReadyScope(undefined);
     setHistory(undefined);
     setError("");
     if (embedded && !channel.is_member) {
       setError(
         "This channel is unavailable until you join it from the channel directory.",
       );
+      setReadyScope(historyScope);
       return () => {
         active = false;
         abort.abort();
@@ -183,6 +312,7 @@ export function ChannelView({
     }
     if (prospective) {
       setHistory({ messages: [], hasMore: false, nextCursor: "" });
+      setReadyScope(historyScope);
       return () => {
         active = false;
         abort.abort();
@@ -195,6 +325,7 @@ export function ChannelView({
           if (result.nextCursor) seenCursors.current.add(result.nextCursor);
           reactionRead.current.onReactionRead(result.messages, reactionEpoch);
           setHistory(result);
+          setReadyScope(historyScope);
         }
       })
       .catch((reason: unknown) => {
@@ -202,6 +333,7 @@ export function ChannelView({
           setError(
             reason instanceof Error ? reason.message : "History unavailable.",
           );
+        if (active) setReadyScope(historyScope);
       });
     // A late response must not update a different channel or an unmounted view.
     return () => {
@@ -234,9 +366,20 @@ export function ChannelView({
       .catch(() => {});
     return () => abort.abort();
   }, [channel.id, metadataEpoch, prospective]);
-  async function loadOlder() {
-    if (!history?.nextCursor || loadingOlder.current) return;
-    const signal = controller.current?.signal;
+  useEffect(() => {
+    if (!history || !forwardRows.length) return;
+    setHistory((current) => {
+      if (!current) return current;
+      const existing = new Set(current.messages.map((item) => item.ts));
+      const added = forwardRows.filter((item) => !existing.has(item.ts));
+      return added.length ? { ...current, messages: [...current.messages, ...added] } : current;
+    });
+    onForwardRowsApplied(forwardRows);
+  }, [forwardRows, Boolean(history)]);
+  async function loadOlder(seeking?: { target: string; done: boolean; phase: "waiting" | "loading" | "ready" }) {
+    if (!history?.nextCursor || loadingOlder.current || readyScope !== historyScope) return;
+    const owner = controller.current;
+    const signal = owner?.signal;
     const seen = new Set(seenCursors.current);
     const existing = new Set(history.messages.map((message) => message.ts));
     const reactionEpoch = reactionRead.current.reactionReadEpoch();
@@ -248,7 +391,7 @@ export function ChannelView({
       let result;
       do {
         result = await loadHistory(channel.id, cursor, signal);
-        if (signal?.aborted) return;
+        if (signal?.aborted || (seeking && seek.current !== seeking)) return;
         if (result.nextCursor && seen.has(result.nextCursor))
           throw new Error("The server repeated a history page.");
         if (result.nextCursor) seen.add(result.nextCursor);
@@ -272,20 +415,18 @@ export function ChannelView({
           ts: visible.dataset.messageTs!,
           top: visible.getBoundingClientRect().top,
         };
-      setHistory(
-        (current) =>
-          current && {
-            ...result,
-            messages: [...current.messages, ...result.messages],
-          },
-      );
+      setHistory((current) => {
+        if (!current) return current;
+        const present = new Set(current.messages.map((item) => item.ts));
+        return { ...result, messages: [...current.messages, ...result.messages.filter((item) => !present.has(item.ts))] };
+      });
     } catch (reason: unknown) {
-      if (!signal?.aborted)
+      if (!signal?.aborted && (!seeking || seek.current === seeking))
         setOlderError(
           reason instanceof Error ? reason.message : "History unavailable.",
         );
     } finally {
-      if (!signal?.aborted) {
+      if (owner === controller.current && !signal?.aborted) {
         loadingOlder.current = false;
         setOlderLoading(false);
       }
@@ -301,6 +442,54 @@ export function ChannelView({
         row.getBoundingClientRect().top - anchor.current.top;
     anchor.current = null;
   }, [history]);
+  useLayoutEffect(() => {
+    seek.current = messageTarget && !initialThread ? { target: messageTarget, done: false, phase: "waiting" } : null;
+  }, [navigationEpoch, messageTarget, initialThread]);
+  useLayoutEffect(() => {
+    const pendingSeek = seek.current;
+    if (!pendingSeek || pendingSeek.done || readyScope !== historyScope) return;
+    if (error || olderError) {
+      pendingSeek.done = true;
+      if (error) setError("History unavailable.");
+      if (olderError) setOlderError("History unavailable.");
+      onMessageUnavailable();
+      return;
+    }
+    if (!history) return;
+    if (pendingSeek.phase === "waiting") {
+      if (loadingOlder.current) return;
+      pendingSeek.phase = "loading";
+      const owner = controller.current;
+      loadingOlder.current = true;
+      setOlderLoading(true);
+      const reactionEpoch = reactionRead.current.reactionReadEpoch();
+      void loadHistory(channel.id, "", owner?.signal).then((latest) => {
+        if (owner !== controller.current || owner?.signal.aborted || seek.current !== pendingSeek) return;
+        seenCursors.current = new Set(latest.nextCursor ? [latest.nextCursor] : []);
+        reactionRead.current.onReactionRead(latest.messages, reactionEpoch);
+        setHistory((current) => {
+          if (!current) return current;
+          const existing = new Set(current.messages.map((item) => item.ts));
+          return { ...latest, messages: [...current.messages, ...latest.messages.filter((item) => !existing.has(item.ts))] };
+        });
+        pendingSeek.phase = "ready";
+      }).catch(() => {
+        if (owner === controller.current && !owner?.signal.aborted && seek.current === pendingSeek) setOlderError("History unavailable.");
+      }).finally(() => {
+        if (owner === controller.current && !owner?.signal.aborted) { loadingOlder.current = false; setOlderLoading(false); }
+      });
+      return;
+    }
+    if (pendingSeek.phase !== "ready") return;
+    const stored = history.messages.find((item) => item.ts === pendingSeek.target);
+    if (stored) {
+      const row = resolveMessage(stored);
+      if (!row || (row.deleted && row.reply_count < 1) || (row.thread_ts && row.thread_ts !== row.ts)) { pendingSeek.done = true; onMessageUnavailable(); return; }
+      const element = [...(timeline.current?.querySelectorAll<HTMLElement>("[data-message-ts]") ?? [])].find((item) => item.dataset.messageTs === pendingSeek.target);
+      if (element) { pendingSeek.done = true; skipSeekScroll.current = true; element.scrollIntoView({ block: "center" }); highlightTarget(element); }
+    } else if (!history.nextCursor) { pendingSeek.done = true; onMessageUnavailable(); }
+    else if (!olderLoading) void loadOlder(pendingSeek);
+  }, [history, olderLoading, olderError, error, navigationEpoch, messageTarget, initialThread, readyScope, historyScope]);
   const byTimestamp = new Map((history?.messages ?? []).map((m) => [m.ts, m]));
   if (history)
     for (const posted of composer.confirmed)
@@ -308,16 +497,18 @@ export function ChannelView({
   for (const [ts, message] of byTimestamp) {
     const parent = threadParent(ts);
     if (parent?.deleted) byTimestamp.set(ts, parent);
-    else if (!message.deleted && parent && parent.reply_count !== undefined)
+    // A loaded thread parent is current; the API omits reply_count at zero.
+    else if (!message.deleted && parent)
       byTimestamp.set(ts, {
         ...message,
-        reply_count: parent.reply_count,
+        reply_count: parent.reply_count ?? 0,
         thread_ts: parent.thread_ts,
       });
   }
   const messages = [...byTimestamp.values()]
     .map(resolveMessage)
-    .filter((message): message is Message => message !== null)
+    // A deleted root stays in channel history only while live replies retain it.
+    .filter((message): message is Message => message !== null && !(message.deleted && message.reply_count < 1))
     .sort((a, b) =>
       microseconds(a.ts) < microseconds(b.ts)
         ? -1
@@ -326,10 +517,24 @@ export function ChannelView({
           : 0,
     );
   const lastTs = messages.at(-1)?.ts;
+  const firstUnread = unreadBoundary === null || embedded
+    ? -1
+    : messages.findIndex(
+        (item) =>
+          !item.deleted &&
+          !item.subtype &&
+          item.user !== currentUserId &&
+          microseconds(item.ts) > microseconds(unreadBoundary),
+      );
+  const newCount = firstUnread < 0
+    ? 0
+    : messages.slice(firstUnread).filter((item) => !item.deleted && !item.subtype && item.user !== currentUserId).length;
   useEffect(() => {
-    if (timeline.current)
-      timeline.current.scrollTop = timeline.current.scrollHeight;
+    if (skipSeekScroll.current) { skipSeekScroll.current = false; return; }
+    if (!seek.current || seek.current.done)
+      if (timeline.current) timeline.current.scrollTop = timeline.current.scrollHeight;
   }, [lastTs]);
+  useEffect(() => { skipSeekScroll.current = false; });
   useEffect(() => {
     const container = timeline.current;
     if (
@@ -354,8 +559,10 @@ export function ChannelView({
   const profileUser = channel.is_im
     ? users.find((user) => user.id === (otherIds[0] ?? currentUserId))
     : undefined;
+  // New message (embedded): keep the composer live while the picked
+  // conversation's history loads, so typed text is never dropped.
   const writable =
-    (prospective || Boolean(history)) &&
+    (prospective || embedded || Boolean(history)) &&
     channel.is_member &&
     !channel.is_archived;
   useLayoutEffect(() => {
@@ -371,62 +578,18 @@ export function ChannelView({
     <>
       {!embedded ? (
         <>
-          <header className="channel-header">
-            <Unavailable name="Star channel">
-              <Icon name="star" />
-            </Unavailable>
-            <h1>
-              <button
-                className="channel-title-button"
-                onClick={() => onDetails(false)}
-                aria-label={`Details for ${channel.name}`}
-              >
-                {!isDm ? (
-                  <Icon name={channel.is_private ? "lock" : "hash"} />
-                ) : null}
-                {channel.name}
-              </button>
-            </h1>
-            {channel.topic?.value ? (
-              <p className="channel-topic">{channel.topic.value}</p>
-            ) : null}
-            <div className="channel-header-tools">
-              <button
-                className="member-count"
-                aria-label={`${channel.num_members} members`}
-                onClick={() => onDetails(true)}
-              >
-                <Icon name="people" />
-                {channel.num_members}
-              </button>
-              <Unavailable name="Huddle">
-                <Icon name="headphones" />
-                <span>Huddle</span>
-              </Unavailable>
-              <Unavailable name="Channel notifications">
-                <Icon name="bell" />
-              </Unavailable>
-              <Unavailable name="Search channel">
-                <Icon name="search" />
-              </Unavailable>
-              <Unavailable name="Channel actions">
-                <Icon name="more" />
-              </Unavailable>
-            </div>
-          </header>
-          <div className="channel-tabs">
-            <span className="messages-tab">
-              <Icon name="chat" />
-              Messages
-            </span>
-            <Unavailable name="Add canvas">
-              <Icon name="files" />
-              Add canvas
-            </Unavailable>
-            <Unavailable name="Add channel tab">
-              <Icon name="plus" />
-            </Unavailable>
-          </div>
+          {/* Parity batch 4: header, notifications, search, actions, tabs. */}
+          <ChannelHeader
+            channel={channel}
+            users={users}
+            currentUserId={currentUserId}
+            notificationDefault={notificationDefault}
+            onDetails={onDetails}
+            onDetailsTab={onDetailsTab}
+            onOpenMessage={onOpenMessage}
+            onManage={onManage}
+            onViewProfile={setProfileId}
+          />
         </>
       ) : null}
       <div className="channel-body">
@@ -435,6 +598,11 @@ export function ChannelView({
             ref={timeline}
             className="timeline"
             aria-label={`Messages in ${isDm ? "" : "#"}${channel.name}`}
+            onKeyDown={(event) => {
+              // Esc marks the conversation read, as in Slack.
+              if (event.key === "Escape" && !event.defaultPrevented && onMarkRead && !(event.target as HTMLElement).closest("[role=menu],[contenteditable=true],input,textarea,[role=alertdialog]"))
+                onMarkRead();
+            }}
             aria-busy={(!history && !error) || olderLoading}
             onScroll={(event) => {
               const top = event.currentTarget.scrollTop;
@@ -477,15 +645,14 @@ export function ChannelView({
                     <p role="alert">
                       Could not load older messages: {olderError}
                     </p>
-                    <button onClick={loadOlder}>Retry older messages</button>
+                    <button onClick={() => void loadOlder()}>Retry older messages</button>
                   </>
                 ) : null}
               </div>
             ) : null}
             {history &&
             !history.nextCursor &&
-            !olderLoading &&
-            (isDm || !messages.length) ? (
+            !olderLoading ? (
               <div
                 className={`empty-channel${isDm ? " dm-intro" : ""}${channel.is_mpim ? " group-intro" : ""}`}
               >
@@ -558,13 +725,44 @@ export function ChannelView({
                           "This is the beginning of your direct message history."
                         )
                       ) : (
-                        "This channel has no messages yet. Write the first message below."
+                        // B1 (CH9): Slack's channel intro.
+                        <>
+                          {channel.creator === currentUserId
+                            ? "You"
+                            : users.find((user) => user.id === channel.creator)?.real_name ?? "Someone"}{" "}
+                          created this channel{" "}
+                          {channel.created &&
+                          formatDateTime(new Date(channel.created * 1000), { year: "numeric", month: "long", day: "numeric" }) !==
+                            formatDateTime(new Date(worldTime * 1000), { year: "numeric", month: "long", day: "numeric" })
+                            ? `on ${formatDateTime(new Date(channel.created * 1000), { year: "numeric", month: "long", day: "numeric" })}`
+                            : "today"}
+                          . This is the very beginning of the <strong>#{channel.name}</strong> channel.
+                        </>
                       )}
                     </p>
+                    {!isDm && channel.is_member && !channel.is_archived ? (
+                      <div className="channel-intro-cards">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            window.dispatchEvent(new CustomEvent("chatter:add-people", { detail: channel.id }))
+                          }
+                        >
+                          <Icon name="people" /> Add people to channel
+                        </button>
+                        <button type="button" onClick={() => (onDetailsTab ? onDetailsTab("about") : onDetails(false))}>
+                          <Icon name="plus" /> Add channel description
+                        </button>
+                      </div>
+                    ) : null}
                     {isSelf ? (
-                      <Unavailable name="Edit Profile">
-                        Edit Profile
-                      </Unavailable>
+                      onEditProfile ? (
+                        <button onClick={onEditProfile}>Edit Profile</button>
+                      ) : (
+                        <Unavailable name="Edit Profile">
+                          Edit Profile
+                        </Unavailable>
+                      )
                     ) : null}
                     {profileUser ? (
                       <button
@@ -578,15 +776,22 @@ export function ChannelView({
                 )}
               </div>
             ) : null}
+            {history && newCount > 0 && onMarkRead ? (
+              <div className="unread-banner" role="status">
+                <span>
+                  {newCount} new {newCount === 1 ? "message" : "messages"}
+                </span>
+                <button onClick={onMarkRead}>Mark as read</button>
+              </div>
+            ) : null}
             {history && messages.length ? (
-              <ol className="message-list">
+              <ol className="message-list" onKeyDown={moveMessageFocus}>
                 {messages.map((message, index) => {
                   const author = message.deleted
                     ? undefined
                     : users.find((u) => u.id === message.user);
                   const name =
-                    author?.real_name ||
-                    author?.name ||
+                    personName(author) ||
                     (!message.deleted ? message.user : "Unknown user");
                   const previous = messages[index - 1];
                   const date = dateOf(message.ts);
@@ -600,9 +805,15 @@ export function ChannelView({
                     !message.deleted &&
                     !message.subtype &&
                     !startsDay &&
+                    index !== firstUnread &&
                     previous.user === message.user &&
                     microseconds(message.ts) - microseconds(previous.ts) <
                       300_000_000n;
+                  const unreadDivider = index === firstUnread ? (
+                    <div className="new-messages-divider" role="separator" aria-label="New messages">
+                      <span>New messages</span>
+                    </div>
+                  ) : null;
                   if (!message.deleted && message.subtype)
                     return (
                       <li key={message.ts} className="message-item">
@@ -630,6 +841,16 @@ export function ChannelView({
                                   ? `renamed the conversation from “${message.old_name}” to “${message.name}”`
                                   : `named the conversation “${message.name}”`
                                 : `removed the conversation name “${message.old_name}”`
+                              : message.subtype === "channel_join"
+                                ? message.inviter
+                                  ? `was added to #${channel.name} by ${personName(users.find((u) => u.id === message.inviter)) || message.inviter}`
+                                  : `joined #${channel.name}`
+                              : message.subtype === "channel_leave"
+                                ? `left #${channel.name}`
+                              : message.subtype === "channel_archive"
+                                ? "archived the channel"
+                              : message.subtype === "channel_unarchive"
+                                ? "un-archived the channel"
                               : message.subtype === "channel_name"
                                 ? `renamed the channel to #${message.name}`
                                 : message.subtype === "channel_purpose"
@@ -642,9 +863,9 @@ export function ChannelView({
                             .{" "}
                             <time
                               dateTime={date.toISOString()}
-                              title={date.toLocaleString()}
+                              title={formatDateTime(date, { month: "long", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" })}
                             >
-                              {timeFormat.format(date)}
+                              {formatClock(date)}
                             </time>
                           </p>
                         </div>
@@ -689,34 +910,59 @@ export function ChannelView({
                           <span>{day}</span>
                         </div>
                       ) : null}
+                      {unreadDivider}
                       <article
                         className="message-row"
                         data-message-ts={message.ts}
                         tabIndex={0}
-                        aria-label={`Message from ${name}, ${timeFormat.format(date)}.`}
+                        aria-label={`Message from ${name}, ${formatClock(date)}.`}
                       >
                         {!grouped ? (
                           <>
-                            <div
-                              className={`avatar avatar-${users.findIndex((u) => u.id === message.user) % 5}`}
+                            <button
+                              type="button"
+                              className={`avatar avatar-${users.findIndex((u) => u.id === message.user) % 5} author-avatar`}
                               aria-hidden="true"
+                              tabIndex={-1}
+                              onClick={(event) => {
+                                if (!message.user) return;
+                                profileOpener.current = event.currentTarget;
+                                setProfileId(message.user);
+                              }}
                             >
                               {name
                                 .split(" ")
                                 .map((s) => s[0])
                                 .slice(0, 2)
                                 .join("")}
-                            </div>
+                            </button>
                             <div className="message-meta">
-                              <strong>{name}</strong>
+                              <strong>
+                                <button
+                                  type="button"
+                                  className="author-name"
+                                  onClick={(event) => {
+                                    if (!message.user) return;
+                                    profileOpener.current = event.currentTarget;
+                                    setProfileId(message.user);
+                                  }}
+                                >
+                                  {name}
+                                </button>
+                              </strong>
+                              {statusOf(author) ? (
+                                <span className="status-emoji" title={statusOf(author)!.text} aria-label={`Status: ${statusOf(author)!.text}`}>
+                                  {statusOf(author)!.emoji}
+                                </span>
+                              ) : null}
                               {author?.is_bot ? (
                                 <span className="bot-badge">APP</span>
                               ) : null}
                               <time
                                 dateTime={date.toISOString()}
-                                title={date.toLocaleString("en-US")}
+                                title={formatDateTime(date, { month: "long", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" })}
                               >
-                                {timeFormat.format(date)}
+                                {formatClock(date)}
                               </time>
                             </div>
                           </>
@@ -725,7 +971,7 @@ export function ChannelView({
                             className="grouped-time"
                             dateTime={date.toISOString()}
                           >
-                            {timeFormat.format(date)}
+                            {formatClock(date)}
                           </time>
                         )}
                         <MessageEditor
@@ -737,9 +983,29 @@ export function ChannelView({
                             message.user === currentUserId
                           }
                           state={messageMutation(message.ts)}
-                          onEdit={(text, blocks) =>
-                            onChangeMessage(message, text, blocks)
+                          onEdit={(text, blocks, removeForward) =>
+                            onChangeMessage(message, text, blocks, removeForward)
                           }
+                          onForward={!embedded && canForwardMessage(channel, message) ? (opener) => onForward(message, opener) : undefined}
+                          onMarkUnread={!embedded && onMarkUnread ? () => onMarkUnread(message) : undefined}
+                          channelId={!embedded ? channel.id : undefined}
+                          canPin={writable}
+                          replyNotifications={
+                            !embedded && message.subscribed !== undefined
+                              ? {
+                                  following: followOverrides[message.ts] ?? message.subscribed,
+                                  toggle: () => {
+                                    const next = !(followOverrides[message.ts] ?? message.subscribed);
+                                    setFollowOverrides((old) => ({ ...old, [message.ts]: next }));
+                                    void setThreadFollowing(channel.id, message.ts, next).catch(() =>
+                                      setFollowOverrides((old) => ({ ...old, [message.ts]: !next })),
+                                    );
+                                  },
+                                }
+                              : undefined
+                          }
+                          onForwardSource={onForwardSource}
+                          extraItems={!embedded && writable && message.broadcast && message.user === currentUserId ? [{ key: "unbroadcast", label: "Remove reply from channel…", run: () => setRemovingCopy(message) }] : undefined}
                           onDelete={() => onChangeMessage(message)}
                           users={users}
                           channels={channels}
@@ -752,6 +1018,23 @@ export function ChannelView({
                             setProfileId(id);
                           }}
                           onChannel={onMessageChannel}
+                          hoverActions={
+                            !embedded ? (
+                              <>
+                                <ReactionPicker {...reactionControls(message)} />
+                                <button
+                                  className="thread-action"
+                                  aria-label="Reply in thread"
+                                  title="Reply in thread"
+                                  onClick={(event) =>
+                                    openThread(message.broadcast && message.thread_ts ? message.thread_ts : message.ts, event.currentTarget)
+                                  }
+                                >
+                                  <Icon name="chat" />
+                                </button>
+                              </>
+                            ) : undefined
+                          }
                         />
                         <ReactionChips
                           {...reactionControls(message)}
@@ -759,6 +1042,20 @@ export function ChannelView({
                             embedded || reactionControls(message).disabled
                           }
                         />
+                        {message.broadcast && message.thread_ts ? (
+                          <div className="broadcast-context">
+                            Replied to a thread ·{" "}
+                            <button
+                              type="button"
+                              disabled={embedded}
+                              onClick={(event) =>
+                                openThread(message.thread_ts!, event.currentTarget)
+                              }
+                            >
+                              View thread
+                            </button>
+                          </div>
+                        ) : null}
                         {!embedded && message.reply_count ? (
                           <button
                             className="reply-count"
@@ -768,31 +1065,8 @@ export function ChannelView({
                           >
                             {message.reply_count}{" "}
                             {message.reply_count === 1 ? "reply" : "replies"}
+                            {message.latest_reply ? <span className="reply-last"> · {lastReplyLabel(message.latest_reply, worldTime)}</span> : null}
                           </button>
-                        ) : null}
-                        {!embedded ? (
-                          <div
-                            className="message-actions"
-                            role="group"
-                            aria-label="Message actions"
-                          >
-                            <ReactionPicker {...reactionControls(message)} />
-                            <button
-                              className="thread-action"
-                              aria-label="Reply in thread"
-                              onClick={(event) =>
-                                openThread(message.ts, event.currentTarget)
-                              }
-                            >
-                              <Icon name="chat" />
-                            </button>
-                            <Unavailable name="Forward message">
-                              <Icon name="forward" />
-                            </Unavailable>
-                            <Unavailable name="Add to-do">
-                              <Icon name="todo" />
-                            </Unavailable>
-                          </div>
                         ) : null}
                       </article>
                     </li>
@@ -801,6 +1075,26 @@ export function ChannelView({
               </ol>
             ) : null}
           </section>
+          {!embedded && !prospective && !isDm && (channel.is_archived || !channel.is_member) ? (
+            <div className="channel-preview-footer" role="region" aria-label="Channel preview">
+              <p>
+                You are viewing <strong>#{channel.name}</strong>
+                {channel.is_archived ? ", an archived channel" : ""}
+              </p>
+              <div className="channel-preview-actions">
+                <button type="button" onClick={() => onDetails(false)}>Details</button>
+                {onManage && (channel.is_archived || !channel.is_private) ? (
+                  <button
+                    type="button"
+                    className="primary"
+                    onClick={() => void onManage(channel.is_archived ? "unarchive" : "join", { channel: channel.id })}
+                  >
+                    {channel.is_archived ? "Unarchive channel" : "Join channel"}
+                  </button>
+                ) : null}
+              </div>
+            </div>
+          ) : (
           <div className="composer-area">
             {composer.draftStatus}
             {composer.error ? (
@@ -819,6 +1113,7 @@ export function ChannelView({
               <RichEditor
                 currentUserId={currentUserId}
                 editorRef={editor}
+                autoFocus={focusComposer}
                 label={
                   isSelf
                     ? "Jot something down"
@@ -831,6 +1126,8 @@ export function ChannelView({
                 }
                 text={composer.draft}
                 blocks={composer.blocks}
+                messageLink={composer.messageLink}
+                onRemoveLinkPreview={composer.onRemoveLinkPreview}
                 users={users}
                 channels={channels}
                 onChange={onDraft}
@@ -839,16 +1136,25 @@ export function ChannelView({
                 }}
                 disabled={!writable || composer.pending}
                 describedBy="composer-help"
+                conversation={channel}
+                manageDrafts={!prospective && !embedded}
+                onEditLast={() => {
+                  const own = [...messages].reverse().find((item) => !item.deleted && !item.subtype && item.user === currentUserId);
+                  return editLastMessage(timeline.current, "[data-message-ts]", own?.ts);
+                }}
+                attach={composer.onAttach ? <AttachButton disabled={!writable || composer.pending} onFiles={composer.onAttach} channels={channels} channelId={channel.id} currentUserId={currentUserId} /> : undefined}
                 actions={
                   editActions ?? (
                     <>
                       <button
                         className="send-button"
                         type="submit"
-                        aria-label="Send message"
+                        aria-label="Send now"
                         disabled={
                           !writable ||
-                          !hasRichContent(composer.draft, composer.blocks) ||
+                          (!hasRichContent(composer.draft, composer.blocks) &&
+                            !composer.files?.some((f) => f.status === "ready")) ||
+                          Boolean(composer.files?.some((f) => f.status === "uploading")) ||
                           composer.pending ||
                           composer.sendDisabled
                         }
@@ -859,7 +1165,9 @@ export function ChannelView({
                     </>
                   )
                 }
-              />
+              >
+                <PendingChips items={composer.files ?? []} onRemove={(id) => composer.onRemoveFile?.(id)} />
+              </RichEditor>
             </form>
             <p id="composer-help" className="composer-help">
               {composer.pending ? (
@@ -869,13 +1177,21 @@ export function ChannelView({
               ) : !channel.is_member ? (
                 "You are not a member. Open channel details to join."
               ) : (
-                <>
-                  <strong>Enter</strong> to send ·{" "}
-                  <strong>Shift + Enter</strong> for a new line
-                </>
+                preferences().enter_behavior === "newline" ? (
+                  <>
+                    <strong>⌘/Ctrl + Enter</strong> to send ·{" "}
+                    <strong>Enter</strong> for a new line
+                  </>
+                ) : (
+                  <>
+                    <strong>Enter</strong> to send ·{" "}
+                    <strong>Shift + Enter</strong> for a new line
+                  </>
+                )
               )}
             </p>
           </div>
+          )}
         </div>
         {profileId ? (
           <section
@@ -932,7 +1248,12 @@ export function ChannelView({
             resolveMessage={resolveMessage}
             messageMutation={messageMutation}
             onChangeMessage={onChangeMessage}
-            messageEpoch={messageEpoch}
+            onForward={embedded ? undefined : onForward}
+            messageTarget={threadIntent.current.enabled && thread === initialThread ? messageTarget : null}
+            navigationEpoch={threadNavigationEpoch.current}
+            onMessageUnavailable={onMessageUnavailable}
+            onForwardSource={onForwardSource}
+            messageEpoch={messageEpoch + metadataEpoch + copyEpoch}
             reactionControls={reactionControls}
             reactionReadEpoch={reactionReadEpoch}
             onReactionRead={onReactionRead}
@@ -943,6 +1264,21 @@ export function ChannelView({
             scheduleAction={threadScheduleAction?.(thread)}
             onClose={closeThread}
             onParent={onThreadParent}
+            onBroadcastChange={(updated) => applyChannelCopy(updated)}
+          />
+        ) : null}
+        {removingCopy ? (
+          <RemoveFromChannelDialog
+            message={removingCopy}
+            users={users}
+            channels={channels}
+            currentUserId={currentUserId}
+            onCancel={() => setRemovingCopy(null)}
+            onRemove={() => {
+              const target = removingCopy;
+              setRemovingCopy(null);
+              void setReplyChannelCopy(channel.id, target.ts, false).then((updated) => applyChannelCopy(updated, true), () => {});
+            }}
           />
         ) : null}
       </div>

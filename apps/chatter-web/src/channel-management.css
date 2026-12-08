@@ -430,3 +430,244 @@
   color: #999;
   cursor: default;
 }
+
+/* Parity batch 4: header star/bell/search/actions, tab menu, notification prefs. */
+.channel-header .star-toggle,
+.header-icon-button {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 6px;
+  color: inherit;
+}
+.header-icon-button:hover,
+.star-toggle:hover {
+  background: #ffffff14;
+}
+.star-toggle.is-starred {
+  color: #e8a723;
+}
+.star-toggle.is-starred .icon {
+  fill: currentColor;
+}
+.channel-muted-badge {
+  font-size: 12px;
+  color: #b9babd;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 0 4px;
+}
+.channel-header-status {
+  font-size: 12px;
+  color: #b9babd;
+}
+.channel-popup {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.channel-popup-menu {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 4px);
+  left: 0;
+  min-width: 240px;
+  padding: 6px 0;
+  background: var(--surface);
+  border: 1px solid #ffffff30;
+  border-radius: 8px;
+  box-shadow: 0 6px 18px #0008;
+  text-align: left;
+  font-size: 14px;
+  font-weight: 400;
+}
+.channel-popup-menu.is-right {
+  left: auto;
+  right: 0;
+}
+.channel-popup-menu.is-sub {
+  top: 0;
+  left: auto;
+  right: calc(100% + 4px);
+  min-width: 200px;
+}
+.channel-submenu {
+  position: relative;
+}
+.channel-popup-menu [role="menu"] {
+  display: flex;
+  flex-direction: column;
+}
+.channel-popup-menu button[role^="menuitem"] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 6px 20px;
+  text-align: left;
+  white-space: nowrap;
+  color: inherit;
+}
+.channel-popup-menu button[role="menuitemradio"] {
+  justify-content: flex-start;
+}
+.channel-popup-menu button[role^="menuitem"]:hover:not(:disabled),
+.channel-popup-menu button[role^="menuitem"]:focus-visible {
+  background: #1264a3;
+  color: #fff;
+  outline: none;
+}
+.channel-popup-menu button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.channel-popup-menu button.is-danger {
+  color: #e01e5a;
+}
+.channel-popup-menu hr {
+  border: 0;
+  height: 1px;
+  margin: 6px 0;
+  background: #ffffff20;
+}
+.channel-popup-heading {
+  margin: 4px 20px 6px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.details-notifications {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+.details-tab-list {
+  list-style: none;
+  padding: 0;
+}
+.details-tab-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 0;
+}
+.details-settings-extra {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+.details-channel-id button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* Fix A: read-only footer for non-joined public and archived channels. */
+.channel-preview-footer {
+  margin: 0 20px 20px;
+  padding: 16px 20px;
+  border: 1px solid #3a3c40;
+  border-radius: 8px;
+  background: #222529;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+.channel-preview-footer p {
+  margin: 0;
+}
+.channel-preview-actions {
+  display: flex;
+  gap: 8px;
+}
+.channel-preview-actions button {
+  padding: 6px 14px;
+  border-radius: 6px;
+  border: 1px solid #77797d;
+  background: transparent;
+  color: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.channel-preview-actions button.primary {
+  background: #007a5a;
+  border-color: #007a5a;
+  color: #fff;
+}
+.channel-browser-filters {
+  display: flex;
+  gap: 12px;
+  padding: 8px 24px 0;
+}
+.channel-browser-filters select {
+  margin-left: 4px;
+}
+.channel-browser-row {
+  position: relative;
+}
+.channel-browser-actions {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  gap: 6px;
+  opacity: 0;
+}
+.channel-browser-row:hover .channel-browser-actions,
+.channel-browser-actions:focus-within {
+  opacity: 1;
+}
+.channel-browser-actions button {
+  padding: 4px 12px;
+  border-radius: 6px;
+  border: 1px solid #77797d;
+  background: #1a1d21;
+  color: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.channel-browser-actions button.primary {
+  background: #007a5a;
+  border-color: #007a5a;
+  color: #fff;
+}
+.detail-edit-note {
+  float: right;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+/* --- B1: channel & conversation management (parity 2) --- */
+.channel-popup-hint { display: block; font-size: 12px; color: #616061; margin-left: 20px; }
+.create-error { color: #e01e5a; font-size: 13px; margin: 6px 0 0; }
+.invite-scope { display: grid; gap: 6px; margin-bottom: 10px; }
+.invite-note { font-size: 13px; color: #616061; }
+.details-delete-channel { color: #e01e5a; }
+.link-button { background: none; border: 0; padding: 0; color: #1264a3; cursor: pointer; font: inherit; }
+.danger-header { display: flex; justify-content: space-between; align-items: center; }
+.channel-intro-cards { display: flex; gap: 8px; margin-top: 12px; }
+.channel-intro-cards button { border: 1px solid #ddd; border-radius: 8px; background: #fff; padding: 10px 14px; display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
+.pins-tab { background: none; border: 0; cursor: pointer; }
+.pins-tab.is-active { font-weight: 700; }
+.pins-tab-panel { border-bottom: 1px solid #ddd; padding: 8px 20px; max-height: 40vh; overflow: auto; background: #fff; }
+.pins-tab-panel h2 { font-size: 15px; margin: 4px 0 8px; }
+.pins-tab-panel ul { list-style: none; margin: 0; padding: 0; }
+.pins-tab-panel li button { display: grid; gap: 2px; width: 100%; text-align: left; background: none; border: 0; border-radius: 6px; padding: 8px; cursor: pointer; }
+.pins-tab-panel li button:hover { background: #f8f8f8; }
+.pins-tab-panel small { color: #616061; }
+.channel-advanced-dialog { border: 0; border-radius: 10px; padding: 20px 24px; width: min(520px, 92vw); }
+.channel-advanced-dialog::backdrop { background: rgb(0 0 0 / 45%); }
+.channel-advanced-dialog header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 12px; }
+.channel-advanced-dialog h2 { margin: 0; font-size: 20px; }
+.channel-advanced-row { display: grid; gap: 4px; padding: 10px 0; border-top: 1px solid #eee; }
+.channel-advanced-row label { display: flex; justify-content: space-between; align-items: center; }
+.channel-advanced-row small { color: #616061; }
+.channel-advanced-dialog footer { display: flex; justify-content: flex-end; margin-top: 12px; }

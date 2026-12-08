@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 
-type IconName =
+export type IconName =
+  | "focus"
   | "back"
   | "forward"
   | "clock"
@@ -27,6 +28,12 @@ type IconName =
   | "todo"
   | "send";
 const paths: Record<IconName, ReactNode> = {
+  focus: (
+    <>
+      <circle cx="12" cy="12" r="8" />
+      <circle cx="12" cy="12" r="3" />
+    </>
+  ),
   back: <path d="m13 5-7 7 7 7M6 12h15" />,
   forward: <path d="m11 5 7 7-7 7M18 12H3" />,
   clock: (

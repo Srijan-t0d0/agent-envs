@@ -106,7 +106,10 @@ def test_group_name_contract(ui: httpx.Client, world_url: str) -> None:
         api("xoxp-dia", "conversations.info", channel=group)["error"]
         == "channel_not_found"
     )
-    assert api("xoxp-dia", "conversations.list", types="mpim")["channels"] == []
+    assert group not in {
+        item["id"]
+        for item in api("xoxp-dia", "conversations.list", types="mpim")["channels"]
+    }
     assert (
         api("xoxp-ben", "conversations.open", users="U0000CHO,U0000ANA")["channel"][
             "id"

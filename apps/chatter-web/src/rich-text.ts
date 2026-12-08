@@ -1,4 +1,4 @@
-import emojiData from "@emoji-mart/data/sets/15/native.json";
+import { emojiGlyph } from "./emoji";
 
 export type RichStyle = Partial<
   Record<"bold" | "italic" | "underline" | "strike" | "code", boolean>
@@ -8,7 +8,15 @@ export type RichInline =
   | { type: "link"; url: string; text?: string; style?: RichStyle }
   | { type: "user"; user_id: string; style?: RichStyle }
   | { type: "channel"; channel_id: string; style?: RichStyle }
-  | { type: "emoji"; name: string; unicode?: string; style?: RichStyle };
+  | { type: "emoji"; name: string; unicode?: string; style?: RichStyle }
+  | { type: "broadcast"; range: BroadcastRange; style?: RichStyle };
+export type BroadcastRange = "here" | "channel" | "everyone";
+export const BROADCASTS: { range: BroadcastRange; description: string }[] = [
+  { range: "channel", description: "Notify everyone in this channel." },
+  { range: "here", description: "Notify every online member in this channel." },
+  { range: "everyone", description: "Notify everyone in your workspace." },
+];
+export const isBroadcast = (v: unknown): v is BroadcastRange => v === "here" || v === "channel" || v === "everyone";
 export type RichSection = { type: "rich_text_section"; elements: RichInline[] };
 export type RichElement =
   | RichSection
@@ -34,6 +42,19 @@ export type RichBlock =
     }
   | { type: "divider"; block_id?: string };
 export type RichBlocks = RichBlock[];
+
+export function containsMessageLink(text: string, blocks: RichBlocks | null | undefined, url: string): boolean {
+  const literal = new RegExp(`(?<![\\w/])${url.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\w/?#=&.%+-])`);
+  const contains = (node: unknown): boolean => {
+    if (Array.isArray(node)) return node.some(contains);
+    if (!node || typeof node !== "object") return false;
+    const value = node as Record<string, unknown>;
+    if (value.type === "link") return value.url === url;
+    if (value.type === "text" || value.type === "plain_text") return typeof value.text === "string" && literal.test(value.text);
+    return contains(value.elements);
+  };
+  return blocks != null ? contains(blocks) : literal.test(text);
+}
 
 export function safeHref(url: string): boolean {
   try {
@@ -86,6 +107,7 @@ export function parseBlocks(value: unknown): RichBlocks | null {
       user: ["user_id"],
       channel: ["channel_id"],
       emoji: ["name", "unicode"],
+      broadcast: ["range"],
     };
     if (typeof o.type !== "string" || !allowed[o.type])
       throw new Error("Invalid rich inline");
@@ -131,6 +153,9 @@ export function parseBlocks(value: unknown): RichBlocks | null {
       }
       case "user":
         return { type: "user", user_id: identifier(o.user_id), ...styles };
+      case "broadcast":
+        if (!isBroadcast(o.range)) throw new Error("Invalid broadcast");
+        return { type: "broadcast", range: o.range, ...styles };
       case "channel":
         return {
           type: "channel",
@@ -284,16 +309,7 @@ export function emojiChar(unicode?: string): string {
   }
 }
 export function namedEmoji(name: string, unicode?: string): string {
-  const entries = emojiData.emojis as Record<
-    string,
-    { skins: { native: string }[] }
-  >;
-  const aliases = emojiData.aliases as Record<string, string>;
-  return (
-    emojiChar(unicode) ||
-    entries[aliases[name] ?? name]?.skins[0]?.native ||
-    `:${name}:`
-  );
+  return emojiChar(unicode) || emojiGlyph(name) || `:${name}:`;
 }
 export function inlineText(e: RichInline): string {
   switch (e.type) {
@@ -307,9 +323,21 @@ export function inlineText(e: RichInline): string {
       return `#${e.channel_id}`;
     case "emoji":
       return namedEmoji(e.name, e.unicode);
+    case "broadcast":
+      return `@${e.range}`;
   }
 }
-export function plainText(blocks: RichBlocks): string {
+export function plainText(
+  blocks: RichBlocks,
+  names?: { user(id: string): string; channel(id: string): string },
+): string {
+  // Previews pass names so mentions read as @name / #channel, not raw ids.
+  const text = (e: RichInline) =>
+    names && e.type === "user"
+      ? names.user(e.user_id)
+      : names && e.type === "channel"
+        ? names.channel(e.channel_id)
+        : inlineText(e);
   return blocks
     .map((b) =>
       b.type === "divider"
@@ -320,9 +348,9 @@ export function plainText(blocks: RichBlocks): string {
               .map((e) =>
                 e.type === "rich_text_list"
                   ? e.elements
-                      .map((s) => s.elements.map(inlineText).join(""))
+                      .map((s) => s.elements.map(text).join(""))
                       .join("\n")
-                  : e.elements.map(inlineText).join(""),
+                  : e.elements.map(text).join(""),
               )
               .join("\n"),
     )

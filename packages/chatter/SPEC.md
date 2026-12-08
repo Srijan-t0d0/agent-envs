@@ -10,6 +10,16 @@ Slack credentials or network access are needed by the world.
 
 This document records the current bounded implementation, not proof of a completed vertical. Apply the [vertical completion policy](../../docs/chatter-ui/README.md#vertical-completion-policy) to required public API fields and behavior as well as UI and persistence; documented omissions are gaps where required by the vertical.
 
+## Forwarding backend (bounded, not a completed vertical)
+
+Normal UI receipts under `.local/chatter-ui/verticals/02-message-lifecycle/continuation-20261112/` document self-DM and public-channel root forwarding, quote-only copies, immutable quoted content, and removal in editing. The backend supports a member's live ordinary message or reply in an IM or public or private channel to one joined, nonarchived public or private channel or existing IM. Group sources and destinations, new IM creation and multi-target forwarding remain unimplemented; this is not UI acceptance. Source-channel archival does not prevent reading a permitted source.
+
+Authenticated `POST /ui/forward` accepts `source_channel`, `source_ts`, `channel`, optional `text` and `blocks`, and, for scheduling, all three of canonical client UUID `id`, `date`, and `time`, plus optional boolean `remember_time`. It locks both channel rows in ID order, checks membership and builds an independent snapshot from the source. The stored snapshot includes `channel`, `ts`, `thread_ts`, `user`, `author_name`, `text`, `blocks`, `kind`, `label`, `permalink`, and `is_private`. The display DTO also includes a viewer-specific `origin_deleted` flag; a nonmember sees a private channel origin as `Private channel`. `thread_ts` is required and nullable: for a reply it is the canonical parent timestamp; for a root it is the root timestamp only when it has a live reply at copy time, otherwise null. A non-null value adds `thread_ts` and `cid` query parameters to the copied message's permalink, whose path always identifies the actual source message. A live reply remains eligible even if its parent was deleted. This provenance is frozen in the copy, including if replies are added or deleted later. Forwarding an existing copy with outer text or blocks quotes only that outer content and its source-copy origin, not its inner attachment. Forwarding a quote-only copy reuses its stored snapshot without consulting the original or its current permissions. The actual source copy still requires membership. IM labels are always `Direct Message`; public channel labels use the channel name. `/ui/history` and `/ui/replies` include the DTO for live copies. Public history, replies and mutation responses never expose that DTO. Instead they expose the intentionally shared quote as a standard legacy attachment with `author_name`, `text`, `fallback`, `title`, `title_link`, `ts`, and optional `blocks`. This is a compatibility projection, not an observed source wire schema. Destination membership permits reading the shared quote, not the source conversation.
+
+An explicit empty text update retains the quote. `attachments: []` removes an existing quote only with nonempty remaining text or blocks; arbitrary attachment replacements are rejected. Deleting a copy clears its snapshot and its display tombstone has no content. Changes to or deletion of the original do not alter copies.
+
+Scheduled forwarding stores a server-built private message-link envelope and ordinary URL-only rich-text link; compose working copies preserve it only while the URL remains. The revision-checked `remove_link_preview` command disables the cached preview without deleting the link. At manual or natural delivery, the server reauthorizes the actual source and freezes a fresh quote; inaccessible or deleted sources fall back to the body without a quote. Disabled previews are not regenerated. Root link-unfurl references remain bare even when an immediate-forward snapshot has live-thread context. These R12 paths are implemented but require fresh-world test and UI acceptance. The nullable JSON columns change the fresh-world template fingerprint. Existing persisted worlds are not migrated; use a freshly primed world. No persisted-world migration has been performed.
+
 ## Five wire rules
 
 1. **Keep Slack's method names and routes.** The base URL ends in `/api/`;
@@ -366,8 +376,32 @@ unfinished; these implementation contracts do not establish source acceptance.
 
 Private authenticated UI adapters are separate from these public methods:
 
-- `GET /ui/scheduled` returns owner-only pending UI rows plus authoritative
-  `world_time` and user timezone metadata.
+- `GET /ui/sent` is a read-only, actor-scoped list of the latest live ordinary
+  outgoing message per joined channel and main/live-thread context, including
+  archived channels. A root with any live same-channel reply occupies its own
+  thread context; with only deleted replies it returns to main. Replies require
+  an existing same-channel root, including a deleted root with live children.
+  Reply authors need not match the root author. Nonmembers receive no candidate
+  channel or message details. Each item has `channel_id`, nullable canonical
+  `thread_ts`, and the existing private display `message` projection; the response
+  also has authoritative `world_time`, `timezone`, and `next_cursor`. The default
+  page size is 100, with integer limits 1–999 and an opaque descending keyset cursor;
+  exhausted cursors are empty. Invalid pagination returns `invalid_limit` or
+  `invalid_cursor`. Pagination is not a snapshot during concurrent changes.
+  `world_time` is Unix seconds. The outer context is selected before the house
+  message projection: root reply metadata can change between those reads, so
+  a root's null/self thread metadata need not match the selected context atomically.
+  A child's projected parent remains its context identity.
+  Cross-author classification is a tested logical contract, not source-verified:
+  source proof remains blocked on task Space 5.
+- `GET /ui/scheduled` returns owner-only pending and failed UI rows plus
+  authoritative `world_time` and user timezone metadata. Each listed row has a
+  boolean `destination_available`, based on current membership and archive state;
+  an unavailable destination displays as No destination. Its active linked copy
+  supplies the private list's body preview without rewriting the stored delivery
+  payload. Failed payloads and linked working copies remain in Scheduled, not
+  silently removed or duplicated into ordinary Drafts. Public API listing
+  remains pending/API-origin/token-only.
 - `/ui/draft-schedule` and `/ui/compose-draft-schedule` atomically consume the
   expected ordinary/compose revision and enqueue. Dates/times are interpreted in
   `User.tz`; nonexistent DST times return `invalid_time`, malformed local inputs
@@ -377,14 +411,27 @@ Private authenticated UI adapters are separate from these public methods:
   revision where supplied. Linked copies carry server-owned `scheduled_id`,
   `scheduled_revision` and `thread_ts`, remain outside ordinary Drafts, and cannot
   be sent through generic compose-send. Private cancel has no public 60-second ban.
-- Cancel-to-draft preserves UUID and active edits without replacing unrelated
-  drafts. Requeue can revive only a same-owner UI terminal row, increments its
+- Private actions accept pending or failed owner UI rows with the current queue
+  revision. Edit clears an unavailable working-copy target and preserves exact
+  live edits; a fresh Edit rebases its queue revision only after queue CAS.
+  Unavailable targets still reject send/reschedule. Failed past-due Save to a
+  valid target keeps its old time and failed state: it does not implicitly send
+  or reactivate delivery. Explicit valid future Reschedule reactivates pending
+  delivery and clears the old failure error; explicit Send consumes once.
+  Editor Send uses the submitted working-copy revision and latest body; row
+  Send without that revision retains its existing original-body contract.
+  Cancel-to-draft
+  preserves UUID and active edits without replacing unrelated drafts. If its
+  recovered channel is no longer available, it clears destination, thread and
+  group metadata while retaining exact text/blocks as a recipient-free compose
+  draft. Requeue can revive only a same-owner UI terminal row, increments its
   revision, and issues a new public ID; pending/foreign/API collisions cannot be
   overwritten. Successful delivery clears queue body copies. Unchanged linked
   edits are consumed; changed edits detach as recoverable ordinary compose drafts.
 - Mutations lock the clock before draft/channel mutexes. Conflicts return
   `draft_conflict`/`scheduled_conflict` with the current owned projection; missing
-  pending rows return `scheduled_not_found`.
+  actionable rows return `scheduled_not_found` (private pending/failed rows are
+  actionable; each operation separately validates its target and working copy).
 
 Twenty-one focused backend tests passed, including thread-destination clearing on
 returned compose drafts. A pinned live clone SDK probe also passed bounded wire,
@@ -403,7 +450,10 @@ remaining V2 capabilities are not accepted.
 - **Behavior:** add the authenticated user's reaction to a message or reply.
   Each `(channel, timestamp, user, name)` can exist only once. Update the
   message's reaction `users` and `count` together. Valid names come from the
-  world's `emoji` table, not a Python constant. Reactions are grouped by name
+  world's `emoji` table, not a Python constant. New worlds seed that table with
+  Slack's full standard emoji set (`chatter.standard_emoji`: every Unicode 15
+  short name, its aliases such as `thumbsup`, and `name::skin-tone-2`..`6`
+  variants). Reactions are grouped by name
   in first-reaction order, with users in reaction insertion order.
   Only PostgreSQL unique violation `23505` on the named
   `reaction_message_name_user_key` constraint becomes `already_reacted`;

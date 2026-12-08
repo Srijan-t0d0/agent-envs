@@ -14,6 +14,7 @@ from chatter.scheduling import advance_clock
 from chatter.seed import CLOCK_US
 from chatter.ui import create_ui_app
 from chatter.wire import ApiError
+from chatter.world import drop_world, fresh_world
 
 CHANNEL = "C0000GEN"
 DATE = "2026-10-31"
@@ -43,6 +44,105 @@ def compose_body(ident: str, **changes: Any) -> dict[str, Any]:
         "deleted": False,
         **changes,
     }
+
+
+def test_recent_custom_time_cross_target() -> None:
+    world_url = fresh_world(prune_templates=False)
+
+    async def run() -> None:
+        app = create_ui_app(world_url)
+        async with (
+            app.router.lifespan_context(app),
+            httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=app),
+                base_url="http://test",
+                headers={"Authorization": "Bearer xoxp-ana"},
+            ) as client,
+        ):
+
+            async def post(path: str, body: dict[str, Any]) -> dict[str, Any]:
+                return cast(
+                    dict[str, Any], (await client.post("/ui/" + path, json=body)).json()
+                )
+
+            async def recent() -> Any:
+                return (await client.get("/ui/scheduled")).json()["recent_custom_time"]
+
+            assert await recent() is None
+            saved = await post(
+                "draft",
+                {
+                    "channel": CHANNEL,
+                    "text": "readable",
+                    "blocks": BLOCKS,
+                    "revision": 0,
+                },
+            )
+            assert saved["ok"]
+            when = {"date": "2026-11-14", "time": "01:00"}
+            created = await post(
+                "draft-schedule",
+                {
+                    "channel": CHANNEL,
+                    "revision": saved["draft"]["revision"],
+                    **when,
+                    "remember_time": True,
+                },
+            )
+            assert created["ok"]
+            channel_row = created["scheduled"]
+            assert (
+                channel_row["channel_id"] == CHANNEL and channel_row["blocks"] == BLOCKS
+            )
+            timestamp = channel_row["post_at"]
+            assert timestamp == 1794618000
+            assert await recent() == timestamp
+            assert (
+                await client.get(
+                    "/ui/scheduled", headers={"Authorization": "Bearer xoxp-ben"}
+                )
+            ).json()["recent_custom_time"] is None
+
+            ident = str(uuid4())
+            draft = await post(
+                "compose-draft", compose_body(ident, channel="", users=["U0000ANA"])
+            )
+            assert draft["ok"]
+            stale = await post(
+                "compose-draft-schedule",
+                {
+                    "id": ident,
+                    "revision": 0,
+                    "date": "2026-11-15",
+                    "time": "01:00",
+                    "remember_time": True,
+                },
+            )
+            assert stale["error"] == "draft_conflict"
+            assert await recent() == timestamp
+            self_row = await post(
+                "compose-draft-schedule",
+                {"id": ident, "revision": draft["draft"]["revision"], **when},
+            )
+            assert self_row["ok"] and self_row["channel"].startswith("D")
+            assert self_row["scheduled"]["post_at"] == timestamp
+            assert await recent() == timestamp
+            for row in (channel_row, self_row["scheduled"]):
+                assert (
+                    await post(
+                        "scheduled-delete",
+                        {"id": row["id"], "revision": row["revision"]},
+                    )
+                )["ok"]
+            listed = (await client.get("/ui/scheduled")).json()
+            assert (
+                listed["messages"] == [] and listed["recent_custom_time"] == timestamp
+            )
+
+    try:
+        asyncio.run(run())
+    finally:
+        drop_world(world_url)
 
 
 def test_draft_consumption_edit_cancel_and_delivery(world_url: str) -> None:

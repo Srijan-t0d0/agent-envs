@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { personName } from "./identity-display";
 import type { BootstrapUser, Channel } from "./api";
 import "./recipient-picker.css";
 
@@ -24,9 +25,6 @@ export function RecipientPicker({
   recipients,
   target,
   busy,
-  groupName,
-  onGroupName,
-  canName,
   onChange,
 }: Props) {
   const input = useRef<HTMLInputElement>(null);
@@ -35,7 +33,7 @@ export function RecipientPicker({
   const [expanded, setExpanded] = useState(true);
   const name = (id: string) => {
     const user = users.find((item) => item.id === id);
-    return user?.display_name.trim() || user?.real_name || id;
+    return personName(user as never) || id;
   };
   const label = (channel: Channel) =>
     channel.is_im || channel.is_mpim
@@ -213,23 +211,7 @@ export function RecipientPicker({
           ) : null}
         </div>
       </div>
-      {canName &&
-      new Set([...ids, currentUserId]).size > 2 &&
-      users.filter(
-        (user) => new Set([...ids, currentUserId]).has(user.id) && !user.is_bot,
-      ).length >= 2 ? (
-        <label className="recipient-line">
-          <span>Name:</span>
-          <input
-            aria-label="Name this group DM (optional)"
-            placeholder="Name the conversation (optional)"
-            value={groupName}
-            onChange={(event) => onGroupName(event.target.value)}
-            maxLength={80}
-            disabled={busy}
-          />
-        </label>
-      ) : null}
+      {/* B6 (CO8): Slack has no naming field for new group DMs. */}
       {expanded && (!selected || selectedDm) && !busy && ids.length < 8 ? (
         <div
           id="recipient-suggestions"
