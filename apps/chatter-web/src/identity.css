@@ -207,6 +207,11 @@
   --muted: #616061;
   --border: #dddddd;
   --selected: #1164a3;
+  /* Tokens used by newer panels; their dark values are the var() fallbacks. */
+  --panel: #ffffff;
+  --hover: #f8f8f8;
+  --link: #1264a3;
+  --search-highlight: #fff6d5;
 }
 :root[data-theme="light"] .workspace-shell {
   background: #3f0e40;
