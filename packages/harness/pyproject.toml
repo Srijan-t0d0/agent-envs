@@ -9,6 +9,8 @@ dependencies = ["mcp==2.3.0", "httpx==0.28.1", "pydantic==2.14.2"]
 # Host Playwright is needed for visual mode; browser-code installs it inside its image.
 [project.optional-dependencies]
 browser = ["playwright==1.58.0"]
+# Only opt-in desktop observer checks need these already-workspace-resolved packages.
+desktop = ["websockets==15.0.1", "cryptography==50.0.2"]
 
 # Hatchling packages this project; uv.lock records resolved versions for the workspace.
 [build-system]

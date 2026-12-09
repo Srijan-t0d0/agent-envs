@@ -14,6 +14,10 @@ jobs/
 .local/chatter-comparison/
 .local/chatter-operational-*/
 .local/docker-sandboxes/
+# Generated desktop evidence; keep source, probe scripts and reports visible.
+/packages/harness/reports/desktop-evidence/
+/packages/harness/reports/desktop-topology-evidence/
+/packages/harness/reports/desktop-harbor-kernel-evidence/
 # Generated browser demo evidence; keep demo scripts and reports visible.
 /packages/harness/examples/visual-attempt/
 /packages/harness/examples/browser-pair/

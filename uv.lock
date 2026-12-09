@@ -1023,15 +1023,21 @@ dependencies = [
 browser = [
     { name = "playwright" },
 ]
+desktop = [
+    { name = "cryptography" },
+    { name = "websockets" },
+]
 
 [package.metadata]
 requires-dist = [
+    { name = "cryptography", marker = "extra == 'desktop'", specifier = "==50.0.2" },
     { name = "httpx", specifier = "==0.28.1" },
     { name = "mcp", specifier = "==2.3.0" },
     { name = "playwright", marker = "extra == 'browser'", specifier = "==1.58.0" },
     { name = "pydantic", specifier = "==2.14.2" },
+    { name = "websockets", marker = "extra == 'desktop'", specifier = "==15.0.1" },
 ]
-provides-extras = ["browser"]
+provides-extras = ["browser", "desktop"]
 
 [[package]]
 name = "hf-xet"
