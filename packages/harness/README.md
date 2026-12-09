@@ -5,6 +5,8 @@ Two explicit modes share the existing provider/evidence seam without sharing per
 - **Visual (`visual` / C4a):** screenshot-only actions, documented below.
 - **Browser-code (`browser_code` / C4b):** Python Playwright in a fresh local Docker Sandbox microVM per attempt, with worker/capture containers inside its isolated Docker daemon. See [build, run, security boundary, comparison and verification](browser_worker/README.md).
 
+The separate [disposable native desktop fixture](DESKTOP.md) adds an X11 executor and a model-free native-file proof. It does not change either browser mode or integrate with Chatter/Harbor rollouts.
+
 Browser-code requires standalone `sbx` (tested with **v0.51.0**), Docker sign-in, an initialized global network policy, and a local Docker engine for saving the pinned worker image. Each attempt independently adds a deny-all network rule; it never changes the global policy or mounts the host workspace. The provider and evidence remain on the host. See [Docker Sandboxes verification](reports/docker-sandboxes.md). Visual does not require `sbx`.
 
 ## Screenshot-only visual runner (C4a)

@@ -1,0 +1,236 @@
+# Disposable native desktop fixture
+
+This is a sibling of the browser visual executor, not a replacement or a Harbor
+adapter. A fixed scripted driver uses native X11 input to write and save a note
+in Mousepad. No provider/model calls occur. Chatter and rollout queues are not
+involved. Engineering evidence stays in this repository.
+
+## Boundary
+
+The host owns Docker administration, action validation, evidence and grading.
+The driver receives only the executor's `act` callable: click, literal type,
+allowlisted key/chord, scroll and short wait. It has no shell/exec tool, DOM,
+selectors, Playwright, navigation or file-writing API. Trusted setup uses window
+metadata to position the editor. It never creates the expected note file.
+
+- Native **Linux ARM64** only; tested on macOS ARM64 / Docker Desktop's ARM64 VM.
+- Xvfb **1280×720×24**, Openbox, Mousepad, xdotool, scrot, xclip, x11vnc, noVNC.
+- Each desktop is UID/GID 1000, read-only root, capabilities dropped,
+  no-new-privileges, Docker default seccomp, 256 MiB RAM/no swap, 0.5 CPU, 128 PIDs.
+- Fresh tmpfs: home 32 MiB, workspace 16 MiB, `/tmp` 64 MiB. Docker's default
+  `/dev/shm` is a separate bounded 64 MiB mount. Container logs rotate at 2×1 MiB.
+- No Docker socket, host X server, host home, repository, credentials, expected
+  answer or verifier code is mounted into the desktop.
+- One dedicated network per attempt. The desktop shares **only the network
+  namespace** of a trusted Harbor egress-control sidecar. They do not share PID,
+  home, workspace or writable root filesystems.
+- The sidecar alone has `NET_ADMIN`/`NET_RAW`; it is **not** a `--privileged`
+  container. It also has a read-only root, bounded tmpfs and resource limits.
+  Its reviewed config/rootfs fingerprint is checked before capabilities are granted.
+
+This is a bounded synthetic Docker Desktop fixture, **not** hostile-code
+containment or one VM per attempt. GUI keyboard control could open a terminal;
+network and filesystem restrictions must still hold in that case.
+
+### Harbor network policy
+
+The existing local Harbor 0.25.0 sidecar image supplies its entrypoint,
+`network-policy`, GOST and nftables. The small derivative changes its writable
+allowlist file into a symlink onto bounded `/tmp`; the installed Harbor package
+is unchanged. `desktop_firewall/build.sh` verifies the immutable local base.
+
+Harbor's own `no-network` policy remains active. Because it exempts DNS/ICMP/local
+traffic, the fixture adds a small `desktop_guard` nftables table **before the
+desktop starts**. Its output hook precedes Harbor's destination-NAT hook:
+
+- Deny new outbound traffic, including DNS, ICMP, arbitrary TCP/UDP and IPv6.
+- Permit only the local websockify → VNC connection at `127.0.0.1:5900`.
+- Permit replies belonging to incoming noVNC connections and the local VNC flow.
+- Drop forwarding. No acting process has network-admin capabilities.
+
+Only sidecar port 6080 is published, on a random **127.0.0.1** port. Private VNC
+binds to loopback inside that namespace. noVNC's static assets need no login;
+the framebuffer websocket requires a per-attempt VNC password. The server always
+uses `-viewonly`. Setup itself (not only acceptance) checks required, wrong and
+correct credentials through the published websocket, checks RFB display
+dimensions and attempts a key event which must not alter the note; a static
+noVNC HTTP 200 alone never counts as ready. No human intervention occurred in
+acceptance.
+
+Setup readiness is a contract, not just parsed JSON: display `1280 720`, depth
+24, Openbox, one untitled Mousepad window at x=42, y=80, 1000×600 (the layout
+the scripted coordinates assume). A mismatch is retried until the setup
+deadline and the last reason is kept as `readiness_rejected`. A started desktop
+records `state: ready` with `setup_checks` (`layout`, `observer_rfb_auth`) and
+`isolation_verified: false`; only `desktop_check.isolation()` sets the latter.
+A model-driven attempt must take its executor from `Desktop.verified_executor()`,
+which refuses unless all three hold.
+
+Legacy VNC authentication has an eight-byte DES limit. This is suitable only for
+this short-lived loopback fixture, not remote or production access. Passwords
+are sent to the guest through stdin and stored in a private `.observer-password`
+file; do not put them in URLs, shell arguments, reports or version control.
+
+### Coordinates and input
+
+Every observation is a whole-display PNG, including window decorations and
+native dialogs. PNG validation reuses the existing bounded 1280×720 validator.
+Unexpected dimensions fail; there is **no scaling, crop, zoom or drag** support.
+Evidence declares `coordinate_space=desktop_pixels`, dimensions, attempt ID and
+sequence. Browser CSS coordinates and browser key permissions remain unchanged.
+
+Actions reject unknown fields and coercion. Coordinates are integers, not
+booleans: `x=1279` is valid; `x=1280` is not. Literal text is at most 4000 code
+points; quotes, LF newlines, tabs and Unicode use the native clipboard. NUL,
+other C0 controls, DEL/C1 controls and invalid UTF-8 surrogates are rejected.
+The minimal image lacks some CJK glyphs; Japanese text appears as fallback boxes
+but saved UTF-8 bytes are independently verified. No silent encoding substitution.
+
+A normal action is bounded to five seconds, with a fresh screenshot afterward.
+A timeout/cancellation has an **unknown input outcome** and stops the executor;
+it is never replayed. Release and after-failure image attempts can each use
+another five seconds. One deadline covers Docker CLI spawn, stdin and output;
+a spawn still pending at the deadline or on cancellation is reaped in the
+background instead of extending the caller's deadline.
+
+Every screenshot is of the running desktop (a paused container cannot be
+captured), so no image is synchronized with the graded bytes. Observations carry
+a `role`: `setup`, `step`, `after_input_failure` (a timed-out guest utility may
+still be running) or `pre_freeze` (the last live image). The trajectory then
+records a `freeze` event; graded state is the frozen workspace after it. The
+receipt keeps `pre_freeze_observation_id` and
+`final_image_synchronized_with_grade: false`. Freezing/grading is bounded to 30 seconds, cleanup to 45 seconds plus a
+bounded release. Setup defaults to 60 seconds. The scripted CLI execution has a
+120-second cap; manual observation lasts at most 300 seconds.
+
+## Build and run on this machine
+
+Use the existing environment without changing it or creating a second project:
+
+```sh
+cd "$(git rev-parse --show-toplevel)"
+export PYTHONPATH="$PWD/packages/harness/src:$PWD/packages/caseops/src:$PWD/packages/chatter/src:$PWD/packages/chatter-rollout/src"
+PY=.venv/bin/python
+
+docker build --platform linux/arm64 -t agent-desktop:local packages/harness/desktop_image
+sh packages/harness/desktop_firewall/build.sh
+IMAGE=$(docker image inspect agent-desktop:local --format '{{.Id}}')
+FIREWALL=$(docker image inspect harness-desktop-firewall:local --format '{{.Id}}')
+```
+
+The desktop base is digest-pinned and apt uses signed Debian snapshot
+`20261101T000000Z` (`trixie/main`). The image records all resolved package versions
+in `/opt/desktop/versions.json`. Snapshot expiry checks are disabled only for the
+fixed snapshot; signature verification is not disabled. First build can take
+several minutes. See `desktop_image/README.md` for the helper protocol.
+
+The firewall build intentionally requires the already-local, reviewed Harbor
+base ID. Do not substitute another image or remove its identity check to make a
+build pass. Rebuilding/importing that base elsewhere needs a provenance review;
+this milestone is not a portable Harbor installer. Opt-in checks use the
+workspace's installed `websockets` and `cryptography` packages, declared by the
+`harness[desktop]` optional extra. No package versions were upgraded.
+
+Single scripted proof; always removes its owned runtime resources:
+
+```sh
+"$PY" -m harness.desktop_cli scripted --desktop-approved \
+  --image "$IMAGE" --firewall-image "$FIREWALL" --artifacts runs/desktop-scripted-new
+```
+
+Acceptance, paired worlds, negative controls, failure matrix and final audit:
+
+```sh
+"$PY" -m harness.desktop_cli check --desktop-approved \
+  --image "$IMAGE" --firewall-image "$FIREWALL" --artifacts runs/desktop-check-new
+```
+
+Artifact roots must be new. The approval flag explicitly acknowledges local
+containers and the trusted firewall's two capabilities; it does not approve any
+Docker restart, admin change, host networking or wider isolation boundary.
+
+### Observe and recover
+
+Start a blank desktop for bounded manual view-only observation:
+
+```sh
+"$PY" -m harness.desktop_cli start --desktop-approved \
+  --image "$IMAGE" --firewall-image "$FIREWALL" --artifacts runs/desktop-observe-new
+```
+
+While it runs, use the printed attempt directory in a second terminal:
+
+```sh
+"$PY" -m harness.desktop_cli observe runs/desktop-observe-new/ATTEMPT_ID
+```
+
+Open the reported URL locally. Read the password from the private file locally
+and enter it in noVNC; the observe command does **not** print it. Ctrl-C triggers
+bounded cleanup. A driver killed without `finally` needs explicit recovery:
+
+```sh
+"$PY" -m harness.desktop_cli recover runs/desktop-observe-new/ATTEMPT_ID
+```
+
+Recovery checks exact name, owner label, immutable image and recorded ID. It
+never prunes globally or stops a caller-owned service. If Docker creation was
+interrupted, an empty list is **not** proof the daemon finished: the receipt
+reports an unknown creation outcome until the exact resource can be reconciled.
+Investigate and run explicit recovery again; no competing scheduler is installed.
+
+## Verification and evidence
+
+The acting script focuses editor content at `(200,180)`, types the synthetic
+note, presses Ctrl+S, types `/workspace/note.txt` into the native Save As dialog,
+clicks the native Save button at `(1047,692)` and waits 500 ms. It does not select an existing document's content
+away; a leaked note would cause the exact-byte check to fail.
+
+Before grading, new actions stop and the current action lock is drained. A final
+screenshot is attempted, then Docker pauses the entire desktop cgroup, stopping
+all possible guest writers. **Paused is not terminated**; the receipt confirms
+pause before any file read, and subsequent removal terminates the runtime.
+
+Docker `cp` did not expose the tmpfs file in our first run. Therefore a separate
+short-lived trusted reader uses the pinned Python image, no network, non-root,
+no capabilities, read-only root, 64 MiB/no swap, 0.5 CPU and 16 PIDs. It joins the
+**frozen desktop's PID namespace only**, opens its workspace through `/proc/1/root`
+with directory/no-follow checks, and reads only fixed `note.txt`. Regular type
+and a 16 KiB bound are checked before reading. The host bounds its tar stream to
+64 KiB, rejects extra entries/symlinks/wrong paths/types, saves the copied bytes
+privately and compares exact UTF-8 bytes. It never extracts or executes guest
+files. Expected bytes and grading remain on the host.
+
+This establishes file correctness, **not** resistance to an adversarial
+full-desktop agent. Writer freeze, final evidence, grading availability and
+resource removal are separate facts. Missing final evidence is unknown, not an
+automatic task/model failure. Failed evidence remains separate from cleanup.
+
+Offline checks need neither Docker nor provider keys:
+
+```sh
+"$PY" -m pytest packages/harness/tests/test_desktop.py \
+  packages/harness/tests/test_desktop_lifecycle.py \
+  packages/harness/tests/test_desktop_cli.py -q
+"$PY" -m pytest -q --tb=short
+```
+
+Live tests require explicit opt-in and immutable image IDs:
+
+```sh
+HARNESS_DESKTOP_TESTS=1 HARNESS_DESKTOP_IMAGE="$IMAGE" \
+HARNESS_DESKTOP_FIREWALL_IMAGE="$FIREWALL" \
+  "$PY" -m pytest packages/harness/tests/test_desktop_live.py -q \
+  --basetemp=runs/desktop-live-new
+```
+
+Per-attempt artifacts: durable `attempt.json`, `trajectory.jsonl`, `obs-*.png`,
+`runtime.json`, firewall rules/counters, image package versions, `final-file.tar`,
+`final-note.txt`, `grade.json`, and independent `cleanup.json`. The hard-killed
+driver has no final screenshot or grade; recovery receipt/audit are retained.
+Do not publish `.observer-password`. Saved review evidence excludes that file.
+
+See [verification report](reports/desktop-executor.md) for exact results,
+resource IDs, readable trajectory and limitations. Next step, after review: one
+bounded model-driven attempt through the existing Provider seam, with model,
+image and tool compatibility checked independently. That is not part of this
+milestone.
