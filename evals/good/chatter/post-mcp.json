@@ -1,0 +1,16 @@
+[
+ {
+  "tool": "list_channels",
+  "arguments": {}
+ },
+ {
+  "tool": "post_message",
+  "arguments": {
+   "channel": "C0000GEN",
+   "text": "Owned synthetic rollout message."
+  }
+ },
+ {
+  "content": "Posted in #general."
+ }
+]

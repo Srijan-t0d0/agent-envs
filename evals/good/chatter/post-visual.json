@@ -1,0 +1,44 @@
+[
+ {
+  "tool": "computer_action",
+  "arguments": {
+   "kind": "wait",
+   "ms": 1000
+  }
+ },
+ {
+  "tool": "computer_action",
+  "arguments": {
+   "kind": "click",
+   "x": 650,
+   "y": 625
+  }
+ },
+ {
+  "tool": "computer_action",
+  "arguments": {
+   "kind": "type",
+   "text": "Owned synthetic rollout message."
+  }
+ },
+ {
+  "tool": "computer_action",
+  "arguments": {
+   "kind": "press",
+   "key": "Enter"
+  }
+ },
+ {
+  "tool": "computer_action",
+  "arguments": {
+   "kind": "wait",
+   "ms": 800
+  }
+ },
+ {
+  "tool": "computer_action",
+  "arguments": {
+   "kind": "done"
+  }
+ }
+]

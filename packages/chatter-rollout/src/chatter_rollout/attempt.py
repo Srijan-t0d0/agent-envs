@@ -15,12 +15,16 @@ from typing import Any
 import httpx
 from sqlalchemy.engine import URL
 
-from chatter_rollout.scenario import ACTOR, CHANNEL, TEXT, VERSION, grade
+from chatter_rollout.scenario import ACTOR, SCENARIOS, VERSION
 from harness.code_container import IsolationError, docker_command, read_capped
 from harness.evidence import save
 from harness.sandbox import recover_sandbox
 
 Message = dict[str, Any]
+
+
+def grade(scenario: str, baseline: Message, final: Message | None) -> bool | None:
+    return SCENARIOS[scenario].grade(baseline, final)
 
 
 def environment() -> dict[str, str]:
@@ -120,6 +124,7 @@ async def run_attempt(
     postgres_image: str,
     frontend: Path,
     mode: str = "visual",
+    scenario: str = "post-v1",
     code_image: str | None = None,
     attempt_id: str | None = None,
     fault: str = "none",
@@ -131,8 +136,14 @@ async def run_attempt(
 ) -> Message:
     if not re.fullmatch(r"sha256:[0-9a-f]{64}", postgres_image):
         raise ValueError("Supply an immutable, already local PostgreSQL image ID")
-    if mode not in {"visual", "browser_code"}:
+    if mode not in {"visual", "browser_code", "mcp"}:
         raise ValueError("Unsupported agent mode")
+    if scenario not in SCENARIOS:
+        raise ValueError("Unknown scenario")
+    # The owned scripted executor (custom queue) covers only the original task.
+    if external_agent is None and (mode == "mcp" or scenario != "post-v1"):
+        raise ValueError("This mode or scenario requires an external agent")
+    task = SCENARIOS[scenario]
     if mode == "browser_code" and (
         code_image is None or not re.fullmatch(r"sha256:[0-9a-f]{64}", code_image)
     ):
@@ -178,12 +189,11 @@ async def run_attempt(
         }
         if mode == "browser_code"
         else None,
-        "scenario": "post-v1",
+        "scenario": task.name,
         "task": {
             "version": VERSION,
             "actor": ACTOR,
-            "channel": CHANNEL,
-            "text": TEXT,
+            **task.target,
             "seed": "chatter-canonical",
         },
         "provider": {
@@ -385,13 +395,47 @@ async def run_attempt(
                     except (httpx.HTTPError, ValueError, KeyError):
                         pass
                     await asyncio.sleep(0.05)
+            agent_url = url + "/"
+            if mode == "mcp":
+                # The MCP server calls this attempt's app, which adds Ana's
+                # credential itself, so the server never holds a token.
+                with socket.socket() as reservation:
+                    reservation.bind(("127.0.0.1", 0))
+                    mcp_port = reservation.getsockname()[1]
+                agent_url = f"http://127.0.0.1:{mcp_port}/mcp"
+                receipt["mcp_url"] = agent_url
+                persist()
+                mcp = await start_process(
+                    "mcp",
+                    sys.executable,
+                    "-m",
+                    "chatter.mcp_server",
+                    "--api",
+                    url,
+                    "--port",
+                    str(mcp_port),
+                    "--owner",
+                    ident,
+                    child_env=environment(),
+                )
+                async with httpx.AsyncClient(trust_env=False, timeout=1) as client:
+                    while True:
+                        if mcp.process.returncode is not None:
+                            raise RuntimeError(
+                                "Owned MCP server exited during readiness"
+                            )
+                        try:
+                            await client.get(agent_url)
+                            break
+                        except httpx.HTTPError:
+                            await asyncio.sleep(0.05)
         phase = "execution"
         receipt["state"] = phase
         persist()
         if external_agent is not None:
             # Trusted host integrations own their agent cleanup; SQL grading stays here.
             async with asyncio.timeout(execution_timeout):
-                await external_agent(url + "/", path / "agent")
+                await external_agent(agent_url, path / "agent")
         else:
             execution = await start_process(
                 "execution",
@@ -495,6 +539,9 @@ async def run_attempt(
                 async with asyncio.timeout(verification_timeout):
                     if "execution" in processes:
                         await processes["execution"].stop()
+                    # The MCP server writes only through the app; stop it first.
+                    if "mcp" in processes:
+                        await processes["mcp"].stop()
                     if "db" in processes:
                         await processes["db"].stop()
             except Exception as error:  # noqa: BLE001 - still remove the sandbox
@@ -558,7 +605,7 @@ async def run_attempt(
                             raise TypeError("Snapshot must be a JSON object")
                         save(path / "final-state.json", final)
                         final_captured = True
-                        checked = grade(baseline, final)
+                        checked = grade(scenario, baseline, final)
                         receipt["verification"] = {
                             "grade": checked,
                             "source": "independent_sql",

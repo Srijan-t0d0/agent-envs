@@ -1,0 +1,12 @@
+[
+ {
+  "tool": "execute_browser_code",
+  "arguments": {
+   "code": "await page.get_by_text('Lunch order closes at noon.', exact=True).wait_for()\nbox = page.get_by_role('textbox', name='Message #general', exact=True)\nawait box.click()\nawait page.keyboard.type('Owned synthetic rollout message.')\nawait page.keyboard.press('Enter')\nfor _ in range(50):\n    if not (await box.inner_text()).strip():\n        break\n    await page.wait_for_timeout(100)\nelse:\n    raise RuntimeError('composer did not clear')\nawait observe()"
+  }
+ },
+ {
+  "tool": "finish",
+  "arguments": {}
+ }
+]

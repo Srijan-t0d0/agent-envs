@@ -1,0 +1,12 @@
+[
+ {
+  "tool": "post_message",
+  "arguments": {
+   "channel": "C0000ENG",
+   "text": "Owned synthetic rollout message."
+  }
+ },
+ {
+  "content": "Posted."
+ }
+]

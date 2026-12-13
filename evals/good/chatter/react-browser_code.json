@@ -1,0 +1,12 @@
+[
+ {
+  "tool": "execute_browser_code",
+  "arguments": {
+   "code": "await page.get_by_text('Lunch order closes at noon.', exact=True).wait_for()\nawait page.get_by_text('engineering', exact=True).first.click()\nmsg = page.get_by_text('Error rate on /checkout is up since 412.', exact=True)\nawait msg.hover()\nawait page.get_by_role('button', name='Add reaction', exact=True).first.click()\nawait page.get_by_role('textbox', name='Search emoji').fill('eyes')\nawait page.keyboard.press('Enter')\nawait page.get_by_role('button', name=':eyes: 1').wait_for()\nawait observe()"
+  }
+ },
+ {
+  "tool": "finish",
+  "arguments": {}
+ }
+]

@@ -3,6 +3,9 @@
 Tasks publish /tmp/browser-task.json: {"url": "http://127.0.0.1:PORT/"}.
 The URL must reach this trial's UI from the Harbor runner host, not the container.
 Harbor owns task lifecycle and verification; generated code stays inside sbx.
+provider="scripted" with script=PATH replays a fixed JSON list of turns instead
+of calling a model: each item is {"tool": NAME, "arguments": {...}} or
+{"content": TEXT}. It makes no paid calls and needs no cost approval.
 """
 
 import json
@@ -10,6 +13,8 @@ import math
 import os
 import tempfile
 import uuid
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
@@ -20,6 +25,7 @@ from harbor.environments.base import BaseEnvironment
 from harbor.models.agent.context import AgentContext
 
 from harness.browser_protocol import strict_object
+from harness.loop import Message, ScriptedProvider
 from harness.openai import OpenAIProvider
 from harness.openrouter import OpenRouterProvider
 
@@ -28,6 +34,9 @@ class BrowserAgent(BaseAgent):
     """Shared configuration and accounting; not a separate interaction mode."""
 
     mode = ""
+    url_paths = frozenset({"", "/"})
+    manifest = "/tmp/browser-task.json"
+    artifacts_name = "browser"
 
     def __init__(
         self,
@@ -42,15 +51,20 @@ class BrowserAgent(BaseAgent):
         execution_timeout: float | str = 10,
         provider: str = "openrouter",
         container_prefix: str | None = None,
+        script: str | None = None,
         **kwargs: Any,
     ) -> None:
         super().__init__(logs_dir=logs_dir, **kwargs)
-        if cost_approved is not True and cost_approved != "true":
+        if provider == "scripted":
+            if script is None or only is not None:
+                raise ValueError("scripted provider needs script and no host pin")
+            self.script = load_script(Path(script))
+        elif cost_approved is not True and cost_approved != "true":
             raise ValueError("explicit cost_approved=true is required")
         if not self.model_name:
             raise ValueError("model_name is required")
-        if provider not in {"openrouter", "openai"}:
-            raise ValueError("provider must be openrouter or openai")
+        if provider not in {"openrouter", "openai", "scripted"}:
+            raise ValueError("provider must be openrouter, openai or scripted")
         if provider == "openai" and only is not None:
             raise ValueError("only is supported only by OpenRouter")
         self.provider = provider
@@ -88,12 +102,12 @@ class BrowserAgent(BaseAgent):
 
     async def setup(self, environment: BaseEnvironment) -> None:
         with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / "browser-task.json"
+            path = Path(directory) / "task.json"
             try:
-                await environment.download_file("/tmp/browser-task.json", path)
+                await environment.download_file(self.manifest, path)
             except Exception as error:
                 raise RuntimeError(
-                    "task must publish /tmp/browser-task.json before setup"
+                    f"task must publish {self.manifest} before setup"
                 ) from error
             with path.open() as source:
                 raw = source.read(4097)
@@ -114,25 +128,25 @@ class BrowserAgent(BaseAgent):
             or parsed.port == 0
             or parsed.username is not None
             or parsed.password is not None
-            or parsed.path not in {"", "/"}
+            or parsed.path not in self.url_paths
             or parsed.query
             or parsed.fragment
         ):
             raise ValueError("task URL must be http://127.0.0.1:PORT/ without secrets")
         self.url = url
 
-    async def run(
-        self, instruction: str, environment: BaseEnvironment, context: AgentContext
-    ) -> None:
-        if self.url is None:
-            raise RuntimeError("setup must load the browser task manifest first")
+    @asynccontextmanager
+    async def open_provider(self) -> AsyncIterator[Any]:
+        """Yield the model provider; host keys never enter the environment."""
+        if self.provider == "scripted":
+            yield ScriptedProvider(self.script)
+            return
         key_name = (
             "OPENAI_API_KEY" if self.provider == "openai" else "OPENROUTER_API_KEY"
         )
         key = super().extra_env.get(key_name) or os.environ.get(key_name)
         if not key:
             raise ValueError(f"{key_name} is not set")
-        artifacts = self.logs_dir / "browser"
         assert self.model_name is not None
         async with httpx.AsyncClient(
             base_url="https://api.openai.com/v1"
@@ -141,63 +155,76 @@ class BrowserAgent(BaseAgent):
             headers={"Authorization": f"Bearer {key}"},
             timeout=self.provider_timeout,
         ) as http:
-            provider = (
-                OpenAIProvider if self.provider == "openai" else OpenRouterProvider
-            )(
+            yield (OpenAIProvider if self.provider == "openai" else OpenRouterProvider)(
                 http,
                 self.model_name,
                 routing={"only": [self.only], "allow_fallbacks": False}
                 if self.only
                 else None,
             )
-            if self.mode == "visual":
-                from harness.visual import run_visual
 
-                summary = await run_visual(
-                    provider,
-                    instruction,
-                    self.url,
-                    artifacts,
-                    action_limit=self.action_limit,
-                    timeout=self.timeout,
-                    provider_timeout=self.provider_timeout,
-                    operation_timeout=self.operation_timeout,
-                )
-            else:
-                from harness.browser_code import run_browser_code
-                from harness.loopback_runtime import LoopbackContainer
-
-                assert self.image is not None
-                runtime = LoopbackContainer(
-                    self.image,
-                    self.url,
-                    self.container_prefix
-                    if self.container_prefix is not None
-                    else f"rollout-{uuid.uuid4().hex}-code",
-                    journal=self.logs_dir / "code-resources.json",
-                )
-                summary = await run_browser_code(
-                    provider,
-                    instruction,
-                    runtime.target,
-                    artifacts,
-                    image=self.image,
-                    runtime=runtime,
-                    action_limit=self.action_limit,
-                    timeout=self.timeout,
-                    provider_timeout=self.provider_timeout,
-                    execution_timeout=self.execution_timeout,
-                    capture_final=False,
-                )
+    async def run(
+        self, instruction: str, environment: BaseEnvironment, context: AgentContext
+    ) -> None:
+        if self.url is None:
+            raise RuntimeError("setup must load the task manifest first")
+        artifacts = self.logs_dir / self.artifacts_name
+        async with self.open_provider() as provider:
+            summary = await self.run_mode(provider, instruction, self.url, artifacts)
         if summary["stop_reason"] not in {"done", "finish", "decision_limit"}:
             raise RuntimeError(
-                f"{self.mode} stopped: {summary['stop_reason']}; see browser/summary.json"
+                f"{self.mode} stopped: {summary['stop_reason']}; "
+                f"see {self.artifacts_name}/summary.json"
             )
         if summary.get("cleanup_errors"):
-            raise RuntimeError("browser cleanup failed; see browser/summary.json")
+            raise RuntimeError(
+                f"{self.mode} cleanup failed; see {self.artifacts_name}/summary.json"
+            )
+
+    async def run_mode(
+        self, provider: Any, instruction: str, url: str, artifacts: Path
+    ) -> Message:
+        if self.mode == "visual":
+            from harness.visual import run_visual
+
+            return await run_visual(
+                provider,
+                instruction,
+                url,
+                artifacts,
+                action_limit=self.action_limit,
+                timeout=self.timeout,
+                provider_timeout=self.provider_timeout,
+                operation_timeout=self.operation_timeout,
+            )
+        from harness.browser_code import run_browser_code
+        from harness.loopback_runtime import LoopbackContainer
+
+        assert self.image is not None
+        runtime = LoopbackContainer(
+            self.image,
+            url,
+            self.container_prefix
+            if self.container_prefix is not None
+            else f"rollout-{uuid.uuid4().hex}-code",
+            journal=self.logs_dir / "code-resources.json",
+        )
+        return await run_browser_code(
+            provider,
+            instruction,
+            runtime.target,
+            artifacts,
+            image=self.image,
+            runtime=runtime,
+            action_limit=self.action_limit,
+            timeout=self.timeout,
+            provider_timeout=self.provider_timeout,
+            execution_timeout=self.execution_timeout,
+            capture_final=False,
+        )
 
     def populate_context_post_run(self, context: AgentContext) -> None:
-        path = self.logs_dir / "browser" / "summary.json"
+        path = self.logs_dir / self.artifacts_name / "summary.json"
         try:
             summary = json.loads(path.read_text())
         except (FileNotFoundError, json.JSONDecodeError):
@@ -228,6 +255,34 @@ class BrowserAgent(BaseAgent):
             "stop_reason": summary["stop_reason"],
             "decisions": summary["decisions"],
         }
+
+
+def load_script(path: Path) -> list[Message]:
+    """Turn a reviewed JSON script into assistant replies for ScriptedProvider."""
+    replies: list[Message] = []
+    for number, item in enumerate(json.loads(path.read_text())):
+        if set(item) == {"content"}:
+            replies.append({"role": "assistant", "content": item["content"]})
+        elif set(item) == {"tool", "arguments"}:
+            replies.append(
+                {
+                    "role": "assistant",
+                    "content": None,
+                    "tool_calls": [
+                        {
+                            "id": f"call_{number}",
+                            "type": "function",
+                            "function": {
+                                "name": item["tool"],
+                                "arguments": json.dumps(item["arguments"]),
+                            },
+                        }
+                    ],
+                }
+            )
+        else:
+            raise ValueError(f"script item {number} must be a tool call or content")
+    return replies
 
 
 class VisualAgent(BrowserAgent):

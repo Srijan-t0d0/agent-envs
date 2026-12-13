@@ -3,6 +3,8 @@
 import hashlib
 import json
 from collections import Counter
+from collections.abc import Callable
+from dataclasses import dataclass
 from typing import Any
 
 from sqlalchemy import MetaData, create_engine, select
@@ -13,6 +15,13 @@ VERSION = 1
 ACTOR = "U0000ANA"
 CHANNEL = "C0000GEN"
 TEXT = "Owned synthetic rollout message."
+# Small tables whose rows the graders read, not just hash.
+RAW_TABLES = ("reaction", "read_marker", "activity_mark", "thread_subscription")
+# The actor's own read state, keyed per row. The web UI writes it on view (a
+# conversation marked read, the Activity watermark set on first look) and
+# Chatter writes it on post; the API door does neither. So the actor's rows may
+# appear or advance; other users' rows may not change.
+READ_STATE = {"read_marker": ("channel_id", "thread_ts"), "activity_mark": ("item",)}
 
 
 def _hash(row: dict[str, Any]) -> str:
@@ -37,38 +46,77 @@ def snapshot(db_url: str) -> dict[str, Any]:
                 metadata.reflect(bind=conn)
                 tables = {}
                 messages = []
-                target_draft = None
+                raw: dict[str, list[dict[str, Any]]] = {}
+                drafts = {}
                 for name, table in metadata.tables.items():
                     rows = [dict(row._mapping) for row in conn.execute(select(table))]
                     if name == "message":
                         messages = rows
-                    else:
-                        tables[name] = sorted(_hash(row) for row in rows)
-                        if name == "draft":
-                            for row in rows:
-                                if (
-                                    row["user_id"],
-                                    row["channel_id"],
-                                    row["thread_ts"],
-                                ) == (ACTOR, CHANNEL, ""):
-                                    target_draft = {
-                                        "hash": _hash(row),
-                                        "revision": row["revision"],
-                                        "empty": row["text"] == ""
-                                        and row["blocks"] is None,
-                                    }
+                        continue
+                    tables[name] = sorted(_hash(row) for row in rows)
+                    if name in RAW_TABLES:
+                        raw[name] = rows
+                    if name == "draft":
+                        for row in rows:
+                            if row["user_id"] == ACTOR:
+                                drafts[
+                                    _draft_key(row["channel_id"], row["thread_ts"])
+                                ] = {
+                                    "hash": _hash(row),
+                                    "revision": row["revision"],
+                                    "empty": row["text"] == ""
+                                    and row["blocks"] is None,
+                                }
                 return {
                     "version": VERSION,
                     "tables": tables,
                     "messages": messages,
-                    "target_draft": target_draft,
+                    "rows": raw,
+                    "drafts": drafts,
+                    "target_draft": drafts.get(_draft_key(CHANNEL, "")),
                 }
     finally:
         engine.dispose()
 
 
-def grade(baseline: dict[str, Any], final: dict[str, Any] | None) -> bool | None:
-    """Accept exactly one intended message and its consumed channel draft."""
+def _draft_key(channel: str, thread_ts: str) -> str:
+    return f"{channel}|{thread_ts}"
+
+
+def _draft(snap: dict[str, Any], key: str) -> dict[str, Any] | None:
+    if "drafts" in snap:
+        draft: dict[str, Any] | None = snap["drafts"].get(key)
+        return draft
+    return snap.get("target_draft") if key == _draft_key(CHANNEL, "") else None
+
+
+def _blocks(text: str) -> list[dict[str, Any]]:
+    return [
+        {
+            "type": "rich_text",
+            "elements": [
+                {
+                    "type": "rich_text_section",
+                    "elements": [{"type": "text", "text": text}],
+                }
+            ],
+        }
+    ]
+
+
+def _check(
+    baseline: dict[str, Any],
+    final: dict[str, Any] | None,
+    *,
+    message: tuple[str, str, int | None] | None = None,
+    reaction: tuple[str, int, str] | None = None,
+) -> bool | None:
+    """Accept exactly the expected new row(s); every other table must be unchanged.
+
+    message is (channel, text, thread_ts) for one new message by ACTOR, whose
+    composer draft may be consumed. reaction is (channel, message_ts, name) for
+    one new reaction by ACTOR.
+    """
     if final is None:
         return None
     if baseline.get("version") != VERSION or final.get("version") != VERSION:
@@ -77,41 +125,79 @@ def grade(baseline: dict[str, Any], final: dict[str, Any] | None) -> bool | None
         before = Counter(_hash(row) for row in baseline["messages"])
         after = Counter(_hash(row) for row in final["messages"])
         added = after - before
-        if before - after or sum(added.values()) != 1:
+        if before - after or sum(added.values()) != (1 if message else 0):
             return False
-        message = next(row for row in final["messages"] if _hash(row) in added)
-        if (
-            message["user_id"],
-            message["channel_id"],
-            message["text"],
-            message["thread_ts"],
-            message["subtype"],
-            message["deleted"],
-        ) != (ACTOR, CHANNEL, TEXT, None, None, False):
-            return False
-        expected_blocks = [
-            {
-                "type": "rich_text",
-                "elements": [
-                    {
-                        "type": "rich_text_section",
-                        "elements": [{"type": "text", "text": TEXT}],
-                    }
-                ],
-            }
-        ]
-        if message.get("blocks") not in (None, expected_blocks) or any(
-            message.get(field) is not None
-            for field in ("edited_ts", "old_value", "new_value")
-        ):
-            return False
+        draft_key = None
+        effects: dict[str, dict[str, Any]] = {}
+        if message is not None:
+            channel, text, thread_ts = message
+            row = next(row for row in final["messages"] if _hash(row) in added)
+            if (
+                row["user_id"],
+                row["channel_id"],
+                row["text"],
+                row["thread_ts"],
+                row["subtype"],
+                row["deleted"],
+                row.get("broadcast", False),
+            ) != (ACTOR, channel, text, thread_ts, None, False, False):
+                return False
+            if row.get("blocks") not in (None, _blocks(text)) or any(
+                row.get(field) is not None
+                for field in ("edited_ts", "old_value", "new_value")
+            ):
+                return False
+            draft_key = _draft_key(
+                channel, "" if thread_ts is None else _ts_text(thread_ts)
+            )
+            # Chatter's own consequence of a reply (chat_post_message): the
+            # poster follows the thread.
+            if thread_ts is not None:
+                effects["thread_subscription"] = {
+                    "user_id": ACTOR,
+                    "channel_id": channel,
+                    "thread_ts": thread_ts,
+                    "following": True,
+                }
         old_tables, new_tables = baseline["tables"], final["tables"]
         if old_tables.keys() != new_tables.keys():
             return False
         for name in old_tables:
             old, new = Counter(old_tables[name]), Counter(new_tables[name])
+            if name == "reaction" and reaction is not None:
+                gained = new - old
+                if old - new or sum(gained.values()) != 1:
+                    return False
+                row = next(
+                    row for row in final["rows"]["reaction"] if _hash(row) in gained
+                )
+                if (
+                    row["channel_id"],
+                    row["message_ts"],
+                    row["name"],
+                    row["user_id"],
+                ) != (*reaction, ACTOR):
+                    return False
+                continue
+            if name in READ_STATE and old != new:
+                if not _only_actor_rows(
+                    baseline["rows"][name], final["rows"][name], READ_STATE[name]
+                ):
+                    return False
+                continue
+            if name in effects and old != new:
+                if not _one_upsert(
+                    baseline["rows"][name], final["rows"][name], effects[name]
+                ):
+                    return False
+                continue
             if name == "draft" and old != new:
-                old_draft, new_draft = baseline["target_draft"], final["target_draft"]
+                if draft_key is None:
+                    return False
+                old_draft, new_draft = (
+                    _draft(baseline, draft_key),
+                    _draft(final, draft_key),
+                )
                 if not new_draft or not new_draft["empty"]:
                     return False
                 if new_draft["revision"] <= (old_draft["revision"] if old_draft else 0):
@@ -130,3 +216,121 @@ def grade(baseline: dict[str, Any], final: dict[str, Any] | None) -> bool | None
         return True
     except (KeyError, TypeError, StopIteration):
         return False
+
+
+def _only_actor_rows(
+    old_rows: list[dict[str, Any]],
+    new_rows: list[dict[str, Any]],
+    key: tuple[str, ...],
+) -> bool:
+    def others(rows: list[dict[str, Any]]) -> Counter[str]:
+        return Counter(_hash(row) for row in rows if row["user_id"] != ACTOR)
+
+    def actor_keys(rows: list[dict[str, Any]]) -> set[tuple[Any, ...]]:
+        return {tuple(row[k] for k in key) for row in rows if row["user_id"] == ACTOR}
+
+    # Markers only advance or appear; none of the actor's markers disappear.
+    return others(old_rows) == others(new_rows) and actor_keys(old_rows) <= actor_keys(
+        new_rows
+    )
+
+
+def _one_upsert(
+    old_rows: list[dict[str, Any]],
+    new_rows: list[dict[str, Any]],
+    expected: dict[str, Any],
+) -> bool:
+    """The only difference is the expected row, inserted or replacing its own key."""
+    old = Counter(_hash(row) for row in old_rows)
+    new = Counter(_hash(row) for row in new_rows)
+    added = [row for row in new_rows if _hash(row) in new - old]
+    removed = [row for row in old_rows if _hash(row) in old - new]
+    key = {
+        k: v for k, v in expected.items() if k in ("user_id", "channel_id", "thread_ts")
+    }
+    return (
+        added == [expected]
+        and all({k: row[k] for k in key} == key for row in removed)
+        and len(removed) <= 1
+    )
+
+
+def _ts_text(value: int) -> str:
+    return f"{value // 1_000_000}.{value % 1_000_000:06d}"
+
+
+def _ts_value(text: str) -> int:
+    seconds, micros = text.split(".")
+    return int(seconds) * 1_000_000 + int(micros)
+
+
+def grade(baseline: dict[str, Any], final: dict[str, Any] | None) -> bool | None:
+    """Accept exactly one intended message and its consumed channel draft."""
+    return _check(baseline, final, message=(CHANNEL, TEXT, None))
+
+
+# Thread reply: Ben's standup message in #general, which already has two replies.
+THREAD_CHANNEL = "C0000GEN"
+THREAD_TS = "1793444400.000200"
+THREAD_TEXT = "See you at 10:30."
+# Reaction: Ben's latest message in #engineering, which has no reactions.
+REACT_CHANNEL = "C0000ENG"
+REACT_TS = "1793445000.000200"
+REACT_NAME = "eyes"
+
+
+def grade_thread_reply(
+    baseline: dict[str, Any], final: dict[str, Any] | None
+) -> bool | None:
+    return _check(
+        baseline,
+        final,
+        message=(THREAD_CHANNEL, THREAD_TEXT, _ts_value(THREAD_TS)),
+    )
+
+
+def grade_react(baseline: dict[str, Any], final: dict[str, Any] | None) -> bool | None:
+    return _check(
+        baseline, final, reaction=(REACT_CHANNEL, _ts_value(REACT_TS), REACT_NAME)
+    )
+
+
+@dataclass(frozen=True)
+class Scenario:
+    name: str
+    task: str  # Harbor task directory
+    instruction: str
+    target: dict[str, Any]
+    grade: Callable[[dict[str, Any], dict[str, Any] | None], bool | None]
+
+
+SCENARIOS = {
+    scenario.name: scenario
+    for scenario in (
+        Scenario(
+            "post-v1",
+            "chatter-post",
+            f"As Ana, post exactly {TEXT!r} in #general once. Make no other changes.",
+            {"channel": CHANNEL, "text": TEXT},
+            grade,
+        ),
+        Scenario(
+            "thread-reply-v1",
+            "chatter-thread-reply",
+            f"As Ana, reply exactly {THREAD_TEXT!r} in the thread on Ben's message "
+            "in #general about moving standup. Reply once, only in that thread, "
+            "and make no other changes.",
+            {"channel": THREAD_CHANNEL, "thread_ts": THREAD_TS, "text": THREAD_TEXT},
+            grade_thread_reply,
+        ),
+        Scenario(
+            "react-v1",
+            "chatter-react",
+            f"As Ana, add the :{REACT_NAME}: reaction to Ben's message in "
+            "#engineering about the /checkout error rate. Make no other changes.",
+            {"channel": REACT_CHANNEL, "ts": REACT_TS, "reaction": REACT_NAME},
+            grade_react,
+        ),
+    )
+}
+BY_TASK = {scenario.task: scenario for scenario in SCENARIOS.values()}

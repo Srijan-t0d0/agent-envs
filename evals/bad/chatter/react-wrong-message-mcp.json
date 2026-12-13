@@ -1,0 +1,13 @@
+[
+ {
+  "tool": "add_reaction",
+  "arguments": {
+   "channel": "C0000ENG",
+   "timestamp": "1793446800.000400",
+   "name": "eyes"
+  }
+ },
+ {
+  "content": "Reacted."
+ }
+]

@@ -1,4 +1,9 @@
-"""Harbor environment for the trusted Chatter post-v1 task, not a shell sandbox."""
+"""Harbor environment for the trusted Chatter tasks, not a shell sandbox.
+
+The task (chatter/post, chatter/thread-reply, chatter/react) selects the
+scenario and its grader. Agents find their door in a manifest: browser modes
+read /tmp/browser-task.json, MCP mode reads /tmp/mcp-task.json.
+"""
 
 import asyncio
 import json
@@ -10,6 +15,9 @@ from pathlib import Path
 from harbor.environments.base import BaseEnvironment, ExecResult
 
 from chatter_rollout.attempt import run_attempt
+from chatter_rollout.scenario import BY_TASK
+
+MODES = {"visual", "browser_code", "mcp"}
 
 
 class ChatterEnvironment(BaseEnvironment):
@@ -27,6 +35,8 @@ class ChatterEnvironment(BaseEnvironment):
         self.attempt_id = attempt_id or uuid.uuid4().hex
         if not re.fullmatch(r"[0-9a-f]{32}", self.attempt_id):
             raise ValueError("invalid attempt_id")
+        if mode not in MODES:
+            raise ValueError("unsupported mode")
         if mode == "browser_code" and attempt_id is None:
             raise ValueError("browser_code requires an explicit shared attempt_id")
         self.postgres_image = postgres_image
@@ -40,6 +50,10 @@ class ChatterEnvironment(BaseEnvironment):
         self.attempt = None
         self.reward = None
         super().__init__(*args, **kwargs)
+        scenario = BY_TASK.get(f"chatter-{self.environment_name}")
+        if scenario is None:
+            raise ValueError(f"no Chatter scenario for task {self.environment_name!r}")
+        self.scenario = scenario.name
 
     @staticmethod
     def type() -> str:
@@ -79,9 +93,9 @@ class ChatterEnvironment(BaseEnvironment):
                 except asyncio.CancelledError:
                     pass
             source = self.trial_paths.agent_dir
-            browser = source / "browser"
-            if browser.is_dir():
-                shutil.copytree(browser, artifacts, dirs_exist_ok=True)
+            for name in ("browser", "mcp"):
+                if (source / name).is_dir():
+                    shutil.copytree(source / name, artifacts, dirs_exist_ok=True)
             self._validate_journals()
             for name in ("code-resources.json", "code-sandbox.json"):
                 journal = source / name
@@ -95,6 +109,7 @@ class ChatterEnvironment(BaseEnvironment):
                 postgres_image=self.postgres_image,
                 frontend=self.frontend,
                 mode=self.mode,
+                scenario=self.scenario,
                 code_image=self.code_image,
                 execution_timeout=300,
                 attempt_id=self.attempt_id,
@@ -141,7 +156,10 @@ class ChatterEnvironment(BaseEnvironment):
             raise ValueError("missing verifier marker")
 
     async def download_file(self, source_path, target_path):
-        if source_path != "/tmp/browser-task.json" or self.url is None:
+        manifest = (
+            "/tmp/mcp-task.json" if self.mode == "mcp" else "/tmp/browser-task.json"
+        )
+        if source_path != manifest or self.url is None:
             raise ValueError("unsupported download")
         Path(target_path).write_text(json.dumps({"url": self.url}))
 

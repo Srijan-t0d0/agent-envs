@@ -1,4 +1,26 @@
-# Harbor Chatter post trial
+# Harbor Chatter trials
+
+Tasks: `tasks/chatter-post`, `tasks/chatter-thread-reply`, `tasks/chatter-react`.
+The task's short name selects the scenario and grader in
+`chatter_rollout.scenario.SCENARIOS`. Modes: `visual` (screenshots and clicks),
+`browser_code` (Playwright in sbx) and `mcp` (`mcp_agent:McpAgent` calling the
+six tools in `chatter.mcp_server`).
+
+In `mcp` mode the attempt starts an owned MCP server process on loopback. It
+calls the attempt's own app at `/api/{method}`, which adds Ana's credential as
+it does for the web UI, so the MCP server and the agent never hold a token.
+The environment publishes `/tmp/mcp-task.json` (`{"url": "http://127.0.0.1:PORT/mcp"}`).
+Harbor's `MCPServerConfig` is not used: Harbor builds the agent before the
+environment starts, so the per-attempt port does not exist yet.
+
+Graders accept exactly the task's change. Chatter's own consequences of a
+post are allowed (a thread reply follows its thread), and so are changes to
+the acting user's own read state (`read_marker`, `activity_mark`), which the
+web UI writes on view and the API door does not.
+
+For offline trials pass agent kwargs `provider="scripted"` and
+`script=PATH`; scripts are in `evals/good/chatter/` and `evals/bad/chatter/`.
+Scripted trials make no paid calls and need no `cost_approved`.
 
 This is a trusted, host-side, single-task environment, not a general shell or
 security sandbox. It accepts only the Harbor verifier commands for this task.
@@ -27,18 +49,18 @@ from harbor.trial.trial import Trial
 
 async def main():
     ident = uuid.uuid4().hex
-    mode = "browser_code"  # or "visual"
+    mode = "browser_code"  # or "visual" or "mcp"
     provider = "openrouter"  # or "openai"; choose model accordingly
     image = "sha256:" + "..."  # immutable local browser code image ID
     config = TrialConfig(
         task=TaskConfig(path=Path("tasks/chatter-post").resolve()),
         trials_dir=Path("trials/chatter").resolve(),
         agent=AgentConfig(
-            import_path=(
-                "browser_agent:BrowserCodeAgent"
-                if mode == "browser_code"
-                else "browser_agent:VisualAgent"
-            ),
+            import_path={
+                "browser_code": "browser_agent:BrowserCodeAgent",
+                "visual": "browser_agent:VisualAgent",
+                "mcp": "mcp_agent:McpAgent",
+            }[mode],
             model_name="MODEL",
             kwargs={
                 "cost_approved": True,

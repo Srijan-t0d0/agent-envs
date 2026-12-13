@@ -1,0 +1,59 @@
+[
+ {
+  "tool": "computer_action",
+  "arguments": {
+   "kind": "wait",
+   "ms": 1000
+  }
+ },
+ {
+  "tool": "computer_action",
+  "arguments": {
+   "kind": "click",
+   "x": 450,
+   "y": 477
+  }
+ },
+ {
+  "tool": "computer_action",
+  "arguments": {
+   "kind": "wait",
+   "ms": 800
+  }
+ },
+ {
+  "tool": "computer_action",
+  "arguments": {
+   "kind": "click",
+   "x": 1075,
+   "y": 504
+  }
+ },
+ {
+  "tool": "computer_action",
+  "arguments": {
+   "kind": "type",
+   "text": "See you at 10:30."
+  }
+ },
+ {
+  "tool": "computer_action",
+  "arguments": {
+   "kind": "press",
+   "key": "Enter"
+  }
+ },
+ {
+  "tool": "computer_action",
+  "arguments": {
+   "kind": "wait",
+   "ms": 800
+  }
+ },
+ {
+  "tool": "computer_action",
+  "arguments": {
+   "kind": "done"
+  }
+ }
+]

@@ -1,0 +1,19 @@
+[
+ {
+  "tool": "read_channel",
+  "arguments": {
+   "channel": "C0000GEN"
+  }
+ },
+ {
+  "tool": "post_message",
+  "arguments": {
+   "channel": "C0000GEN",
+   "text": "See you at 10:30.",
+   "thread_ts": "1793444400.000200"
+  }
+ },
+ {
+  "content": "Replied in Ben's standup thread."
+ }
+]

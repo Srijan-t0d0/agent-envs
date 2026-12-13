@@ -1,0 +1,81 @@
+[
+ {
+  "tool": "computer_action",
+  "arguments": {
+   "kind": "wait",
+   "ms": 1000
+  }
+ },
+ {
+  "tool": "computer_action",
+  "arguments": {
+   "kind": "click",
+   "x": 167,
+   "y": 374
+  }
+ },
+ {
+  "tool": "computer_action",
+  "arguments": {
+   "kind": "wait",
+   "ms": 800
+  }
+ },
+ {
+  "tool": "computer_action",
+  "arguments": {
+   "kind": "click",
+   "x": 700,
+   "y": 421
+  }
+ },
+ {
+  "tool": "computer_action",
+  "arguments": {
+   "kind": "click",
+   "x": 1096,
+   "y": 388
+  }
+ },
+ {
+  "tool": "computer_action",
+  "arguments": {
+   "kind": "wait",
+   "ms": 500
+  }
+ },
+ {
+  "tool": "computer_action",
+  "arguments": {
+   "kind": "type",
+   "text": "eyes"
+  }
+ },
+ {
+  "tool": "computer_action",
+  "arguments": {
+   "kind": "wait",
+   "ms": 400
+  }
+ },
+ {
+  "tool": "computer_action",
+  "arguments": {
+   "kind": "press",
+   "key": "Enter"
+  }
+ },
+ {
+  "tool": "computer_action",
+  "arguments": {
+   "kind": "wait",
+   "ms": 800
+  }
+ },
+ {
+  "tool": "computer_action",
+  "arguments": {
+   "kind": "done"
+  }
+ }
+]

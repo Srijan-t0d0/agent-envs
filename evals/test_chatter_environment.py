@@ -161,6 +161,48 @@ class ChatterEnvironmentTest(unittest.IsolatedAsyncioTestCase):
                 await callback
             self.assertTrue((artifacts / "summary.json").exists())
 
+    async def test_mcp_manifest_and_task_scenarios(self):
+        with tempfile.TemporaryDirectory() as directory:
+            env = object.__new__(ChatterEnvironment)
+            env.mode, env.url = "mcp", "http://127.0.0.1:2345/mcp"
+            target = Path(directory) / "task.json"
+            await env.download_file("/tmp/mcp-task.json", target)
+            self.assertEqual(json.loads(target.read_text()), {"url": env.url})
+            with self.assertRaises(ValueError):
+                await env.download_file("/tmp/browser-task.json", target)
+        root = TASK.parent
+        for task, scenario in (
+            ("chatter-post", "post-v1"),
+            ("chatter-thread-reply", "thread-reply-v1"),
+            ("chatter-react", "react-v1"),
+        ):
+            with tempfile.TemporaryDirectory() as directory:
+                trial = TrialConfig(
+                    task=TaskConfig(path=root / task),
+                    trials_dir=Path(directory),
+                    agent=AgentConfig(
+                        import_path="mcp_agent:McpAgent",
+                        model_name="scripted",
+                        kwargs={"provider": "scripted", "script": str(TASK / "task.toml")},
+                    ),
+                    environment=EnvironmentConfig(
+                        import_path="chatter_environment:ChatterEnvironment",
+                        kwargs={
+                            "postgres_image": IMAGE,
+                            "frontend": directory,
+                            "runtime_root": directory,
+                            "mode": "mcp",
+                        },
+                    ),
+                )
+                with patch("browser_agent.load_script", lambda path: []):
+                    created = await Trial.create(trial)
+                self.assertEqual(created.agent_environment.scenario, scenario)
+        with self.assertRaises(ValueError):
+            ChatterEnvironment.__init__(object.__new__(ChatterEnvironment),
+                                        postgres_image=IMAGE, frontend="/", runtime_root="/",
+                                        mode="desktop")
+
     async def test_reward_requires_clean_cleanup(self):
         env = object.__new__(ChatterEnvironment)
         env.release = asyncio.Event()
