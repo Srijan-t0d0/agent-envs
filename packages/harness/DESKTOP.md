@@ -229,6 +229,42 @@ Per-attempt artifacts: durable `attempt.json`, `trajectory.jsonl`, `obs-*.png`,
 driver has no final screenshot or grade; recovery receipt/audit are retained.
 Do not publish `.observer-password`. Saved review evidence excludes that file.
 
+## Model-driven attempt
+
+`harness.desktop_agent.run_desktop_agent` drives one attempt through the
+`Provider` seam. It takes its executor only from `Desktop.verified_executor()`
+(a refusal makes no provider call), offers one `computer_action` tool (click,
+type, allowlisted press, scroll, wait, done), sends a fresh whole-desktop
+screenshot after every decision in the visual runner's image-message format,
+and always runs `freeze_and_grade` and `close` on every stop: done, action
+limit, deadline, provider/protocol/executor error or cancellation. Invalid
+actions are rejected before dispatch and returned to the model as the tool
+result; a timed-out input stops the executor and is never repeated.
+
+The prompt and tool are the same in every coordinate frame. The run declares
+how it reads the model's numbers: `pixels` (identity) or `relative_1000`
+(`round(x/1000*1280)`, `round(y/1000*720)`). `desktop_agent.to_pixels` is the
+only conversion; the executor's existing pixel range check follows it, and
+nothing is clamped. `Executor.act` still takes pixels. Decision rows
+(`event: agent_decision`) record raw and converted coordinates beside the
+executor's own `desktop_pixels` rows, and `summary.json` records the frame,
+stop reason, rejected actions, grade and cleanup status separately.
+
+Calibrate a model's frame without a desktop (6 paid calls per model):
+
+```sh
+"$PY" -m harness.desktop_probe --cost-approved --model MODEL --out runs/desktop-probe
+```
+
+One paid attempt on a fresh, isolation-verified desktop (requires
+`OPENROUTER_API_KEY`):
+
+```sh
+"$PY" -m harness.desktop_cli model --desktop-approved --cost-approved \
+  --image "$IMAGE" --firewall-image "$FIREWALL" --model MODEL \
+  --frame relative_1000 --artifacts runs/desktop-model-attempt
+```
+
 See [verification report](reports/desktop-executor.md) for exact results,
 resource IDs, readable trajectory and limitations. Next step, after review: one
 bounded model-driven attempt through the existing Provider seam, with model,
