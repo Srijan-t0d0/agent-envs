@@ -1,0 +1,29 @@
+[
+ {
+  "tool": "list_channels",
+  "arguments": {}
+ },
+ {
+  "tool": "join_channel",
+  "arguments": {
+   "channel": "C0000RND"
+  }
+ },
+ {
+  "tool": "read_channel",
+  "arguments": {
+   "channel": "C0000RND"
+  }
+ },
+ {
+  "tool": "post_message",
+  "arguments": {
+   "channel": "C0000RND",
+   "text": "Count me in too.",
+   "thread_ts": "1793439000.000100"
+  }
+ },
+ {
+  "content": "Joined #random and replied in Cho's chess thread."
+ }
+]

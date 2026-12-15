@@ -8,11 +8,11 @@ of calling a model: each item is {"tool": NAME, "arguments": {...}} or
 {"content": TEXT}. It makes no paid calls and needs no cost approval.
 """
 
+import hashlib
 import json
 import math
 import os
 import tempfile
-import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -51,14 +51,21 @@ class BrowserAgent(BaseAgent):
         execution_timeout: float | str = 10,
         provider: str = "openrouter",
         container_prefix: str | None = None,
-        script: str | None = None,
+        script: str | dict[str, str] | None = None,
         **kwargs: Any,
     ) -> None:
         super().__init__(logs_dir=logs_dir, **kwargs)
+        self.scripts: dict[str, list[Message]] | None = None
         if provider == "scripted":
             if script is None or only is not None:
                 raise ValueError("scripted provider needs script and no host pin")
-            self.script = load_script(Path(script))
+            if isinstance(script, dict):
+                # One script per task directory name, chosen once the trial starts.
+                self.scripts = {
+                    task: load_script(Path(path)) for task, path in script.items()
+                }
+            else:
+                self.script = load_script(Path(script))
         elif cost_approved is not True and cost_approved != "true":
             raise ValueError("explicit cost_approved=true is required")
         if not self.model_name:
@@ -100,7 +107,17 @@ class BrowserAgent(BaseAgent):
         # Harbor injects these into task exec calls; this agent's settings are host-only.
         return {}
 
+    def trial_task(self) -> str:
+        """This trial's task directory name, from Harbor's trial config.json."""
+        config = json.loads((self.logs_dir.parent / "config.json").read_text())
+        return Path(config["task"]["path"]).name
+
     async def setup(self, environment: BaseEnvironment) -> None:
+        if self.scripts is not None:
+            task = self.trial_task()
+            if task not in self.scripts:
+                raise ValueError(f"no script for task {task!r}")
+            self.script = self.scripts[task]
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "task.json"
             try:
@@ -206,7 +223,7 @@ class BrowserAgent(BaseAgent):
             url,
             self.container_prefix
             if self.container_prefix is not None
-            else f"rollout-{uuid.uuid4().hex}-code",
+            else f"rollout-{trial_attempt_id(self.logs_dir.parent.name)}-code",
             journal=self.logs_dir / "code-resources.json",
         )
         return await run_browser_code(
@@ -255,6 +272,11 @@ class BrowserAgent(BaseAgent):
             "stop_reason": summary["stop_reason"],
             "decisions": summary["decisions"],
         }
+
+
+def trial_attempt_id(trial_name: str) -> str:
+    """The attempt id a Chatter trial's environment and code sandbox share."""
+    return hashlib.sha256(f"chatter-attempt:{trial_name}".encode()).hexdigest()[:32]
 
 
 def load_script(path: Path) -> list[Message]:

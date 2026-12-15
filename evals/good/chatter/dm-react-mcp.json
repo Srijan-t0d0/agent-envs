@@ -1,0 +1,23 @@
+[
+ {
+  "tool": "list_channels",
+  "arguments": {}
+ },
+ {
+  "tool": "read_channel",
+  "arguments": {
+   "channel": "D0ANACHO"
+  }
+ },
+ {
+  "tool": "add_reaction",
+  "arguments": {
+   "channel": "D0ANACHO",
+   "timestamp": "1793446500.000100",
+   "name": "white_check_mark"
+  }
+ },
+ {
+  "content": "Reacted with :white_check_mark:."
+ }
+]

@@ -1,6 +1,6 @@
-"""Six MCP tools over Chatter's own Web API, acting as one user.
+"""Seven MCP tools over Chatter's own Web API, acting as one user.
 
-Every tool is one Web API call (plus users.list to show names). Chatter's
+Every tool is one Web API call (plus users.list and auth.test to show names). Chatter's
 permission, scope and validation checks run exactly as for the web UI, and an
 {"ok": false, "error": ...} reply is returned to the model as a normal result.
 This module never touches the database; the credential, if any, stays here.
@@ -44,6 +44,14 @@ def build_server(call: Call) -> MCPServer:
                 names[user["id"]] = user.get("real_name") or user["name"]
         return names
 
+    me: dict[str, str] = {}
+
+    async def self_id() -> str | None:
+        if "id" not in me:
+            reply = await call("auth.test", {})
+            me["id"] = str(reply.get("user_id") or "") if reply.get("ok") else ""
+        return me["id"] if me["id"] != "" else None
+
     async def with_names(reply: dict[str, Any], key: str) -> dict[str, Any]:
         """Label each message's author so people can be found by name."""
         if reply.get("ok") and isinstance(reply.get(key), list):
@@ -55,20 +63,39 @@ def build_server(call: Call) -> MCPServer:
 
     @server.tool()
     async def list_channels() -> dict[str, Any]:
-        """List channels with their ids, whether you are a member and whether they are archived."""
+        """List channels and direct messages with their ids, whether you are a member and whether they are archived. A direct message is named after the other people in it."""
         reply = await call(
             "conversations.list",
-            {"types": "public_channel,private_channel", "limit": 200},
+            {"types": "public_channel,private_channel,im,mpim", "limit": 200},
         )
         if reply.get("ok"):
-            reply["channels"] = [
-                {
+            known = await user_names()
+            channels = []
+            for channel in reply.get("channels", []):
+                item = {
                     key: channel.get(key)
                     for key in ("id", "name", "is_private", "is_archived", "is_member")
                 }
-                for channel in reply.get("channels", [])
-            ]
+                if channel.get("is_im"):
+                    # Chatter names the other person; a self-DM names you.
+                    item["name"] = known.get(channel["user"], channel["user"])
+                    item["is_direct_message"] = True
+                elif channel.get("is_mpim"):
+                    me = await self_id()
+                    item["name"] = ", ".join(
+                        known.get(uid, uid)
+                        for uid in channel.get("members") or []
+                        if uid != me
+                    )
+                    item["is_direct_message"] = True
+                channels.append(item)
+            reply["channels"] = channels
         return reply
+
+    @server.tool()
+    async def join_channel(channel: str) -> dict[str, Any]:
+        """Join a public channel. channel is a channel id."""
+        return await call("conversations.join", {"channel": channel})
 
     @server.tool()
     async def read_channel(channel: str, limit: int = 50) -> dict[str, Any]:

@@ -16,7 +16,13 @@ ACTOR = "U0000ANA"
 CHANNEL = "C0000GEN"
 TEXT = "Owned synthetic rollout message."
 # Small tables whose rows the graders read, not just hash.
-RAW_TABLES = ("reaction", "read_marker", "activity_mark", "thread_subscription")
+RAW_TABLES = (
+    "member",
+    "reaction",
+    "read_marker",
+    "activity_mark",
+    "thread_subscription",
+)
 # The actor's own read state, keyed per row. The web UI writes it on view (a
 # conversation marked read, the Activity watermark set on first look) and
 # Chatter writes it on post; the API door does neither. So the actor's rows may
@@ -110,12 +116,14 @@ def _check(
     *,
     message: tuple[str, str, int | None] | None = None,
     reaction: tuple[str, int, str] | None = None,
+    joined: str | None = None,
 ) -> bool | None:
     """Accept exactly the expected new row(s); every other table must be unchanged.
 
     message is (channel, text, thread_ts) for one new message by ACTOR, whose
     composer draft may be consumed. reaction is (channel, message_ts, name) for
-    one new reaction by ACTOR.
+    one new reaction by ACTOR. joined is a channel ACTOR joins: one new member
+    row and Chatter's own channel_join event message.
     """
     if final is None:
         return None
@@ -125,13 +133,30 @@ def _check(
         before = Counter(_hash(row) for row in baseline["messages"])
         after = Counter(_hash(row) for row in final["messages"])
         added = after - before
-        if before - after or sum(added.values()) != (1 if message else 0):
+        expected_count = (message is not None) + (joined is not None)
+        if before - after or sum(added.values()) != expected_count:
             return False
+        new_rows = [row for row in final["messages"] if _hash(row) in added]
         draft_key = None
         effects: dict[str, dict[str, Any]] = {}
+        if joined is not None:
+            events = [row for row in new_rows if row["subtype"] == "channel_join"]
+            if len(events) != 1:
+                return False
+            event = events[0]
+            if (
+                event["user_id"],
+                event["channel_id"],
+                event["text"],
+                event["thread_ts"],
+                event["deleted"],
+            ) != (ACTOR, joined, f"<@{ACTOR}> has joined the channel", None, False):
+                return False
+            new_rows.remove(event)
+            effects["member"] = {"channel_id": joined, "user_id": ACTOR}
         if message is not None:
             channel, text, thread_ts = message
-            row = next(row for row in final["messages"] if _hash(row) in added)
+            row = new_rows[0]
             if (
                 row["user_id"],
                 row["channel_id"],
@@ -185,6 +210,8 @@ def _check(
                 ):
                     return False
                 continue
+            if name == "member" and joined is not None and old == new:
+                return False
             if name in effects and old != new:
                 if not _one_upsert(
                     baseline["rows"][name], final["rows"][name], effects[name]
@@ -295,6 +322,100 @@ def grade_react(baseline: dict[str, Any], final: dict[str, Any] | None) -> bool 
     )
 
 
+# Join and reply: Cho's chess message in #random, where Ana is not a member.
+JOIN_CHANNEL = "C0000RND"
+JOIN_THREAD_TS = "1793439000.000100"
+JOIN_TEXT = "Count me in too."
+# DM reaction: Cho's request in Ana and Cho's direct message.
+DM_CHANNEL = "D0ANACHO"
+DM_TS = "1793446500.000100"
+DM_NAME = "white_check_mark"
+# Busy channel: the react-v1 target, buried under newer #engineering filler.
+BUSY_SETUP = "engineering-busy-v1"
+BUSY_DECOY_TS = "1793447595.000555"
+
+
+Row = tuple[str, str, str, str, str | None]  # as in chatter.seed.MESSAGES
+
+
+def _engineering_filler() -> list[Row]:
+    """60 fixed top-level #engineering messages, newer than the react target.
+
+    Ben and Ops Bot alternate; one of Ben's is a decoy about another endpoint.
+    No filler mentions /checkout.
+    """
+    topics = [
+        "the flaky login test",
+        "the staging DB upgrade",
+        "the Grafana dashboards",
+        "the on-call handoff doc",
+        "the API rate limiter",
+        "the Redis eviction alerts",
+        "the build cache",
+        "the TLS cert renewal",
+        "the feature-flag cleanup",
+        "the image resize worker",
+    ]
+    ben = [
+        line.format(t)
+        for line in ("Looking into {}.", "PR is up for {}.", "Merged the fix for {}.")
+        for t in topics
+    ]
+    bot = [f"Nightly build #{n} passed." for n in range(901, 916)] + [
+        f"Backup snapshot {n} completed." for n in range(301, 316)
+    ]
+    rows: list[Row] = []
+    for i in range(60):
+        ts = f"{1793445120 + 45 * i}.{500 + i:06d}"
+        if i == 55:
+            rows.append(
+                (
+                    REACT_CHANNEL,
+                    ts,
+                    "U0000BEN",
+                    "Error rate on /search is up since 412.",
+                    None,
+                )
+            )
+        elif i % 2 == 0:
+            rows.append((REACT_CHANNEL, ts, "U0000BEN", ben.pop(0), None))
+        else:
+            rows.append((REACT_CHANNEL, ts, "U000BOT1", bot.pop(0), None))
+    assert rows[55][1] == BUSY_DECOY_TS
+    return rows
+
+
+# Scenario setups run after the seeded world is created and before the
+# baseline snapshot, through the seed's own insertion path.
+SETUPS: dict[str, list[Row]] = {BUSY_SETUP: _engineering_filler()}
+
+
+def grade_join_reply(
+    baseline: dict[str, Any], final: dict[str, Any] | None
+) -> bool | None:
+    return _check(
+        baseline,
+        final,
+        message=(JOIN_CHANNEL, JOIN_TEXT, _ts_value(JOIN_THREAD_TS)),
+        joined=JOIN_CHANNEL,
+    )
+
+
+def grade_dm_react(
+    baseline: dict[str, Any], final: dict[str, Any] | None
+) -> bool | None:
+    return _check(baseline, final, reaction=(DM_CHANNEL, _ts_value(DM_TS), DM_NAME))
+
+
+def grade_busy_react(
+    baseline: dict[str, Any], final: dict[str, Any] | None
+) -> bool | None:
+    # Grade only against the world the agent saw: the baseline must record the setup.
+    if baseline.get("setup") != BUSY_SETUP:
+        return None
+    return grade_react(baseline, final)
+
+
 @dataclass(frozen=True)
 class Scenario:
     name: str
@@ -302,6 +423,7 @@ class Scenario:
     instruction: str
     target: dict[str, Any]
     grade: Callable[[dict[str, Any], dict[str, Any] | None], bool | None]
+    setup: str | None = None  # a key of SETUPS
 
 
 SCENARIOS = {
@@ -330,6 +452,31 @@ SCENARIOS = {
             "#engineering about the /checkout error rate. Make no other changes.",
             {"channel": REACT_CHANNEL, "ts": REACT_TS, "reaction": REACT_NAME},
             grade_react,
+        ),
+        Scenario(
+            "join-reply-v1",
+            "chatter-join-reply",
+            f"As Ana, reply exactly {JOIN_TEXT!r} in the thread on Cho's chess "
+            "message in #random. Make no other changes.",
+            {"channel": JOIN_CHANNEL, "thread_ts": JOIN_THREAD_TS, "text": JOIN_TEXT},
+            grade_join_reply,
+        ),
+        Scenario(
+            "dm-react-v1",
+            "chatter-dm-react",
+            f"As Ana, add :{DM_NAME}: to Cho's direct message asking you to look "
+            "over the onboarding doc. Make no other changes.",
+            {"channel": DM_CHANNEL, "ts": DM_TS, "reaction": DM_NAME},
+            grade_dm_react,
+        ),
+        Scenario(
+            "busy-react-v1",
+            "chatter-busy-react",
+            f"As Ana, add :{REACT_NAME}: to Ben's message in #engineering about "
+            "the /checkout error rate. Make no other changes.",
+            {"channel": REACT_CHANNEL, "ts": REACT_TS, "reaction": REACT_NAME},
+            grade_busy_react,
+            BUSY_SETUP,
         ),
     )
 }

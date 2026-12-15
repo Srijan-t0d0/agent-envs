@@ -1,0 +1,53 @@
+"""The Harbor verifier grades saved snapshots; unknown states write no reward."""
+
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from chatter.ui import create_ui_app
+from chatter.world import drop_world, fresh_world
+from chatter_rollout.scenario import snapshot
+from chatter_rollout.verify import verify
+
+
+@pytest.fixture
+def attempt(tmp_path: Path):
+    """A dm-react attempt directory with a real baseline and final state."""
+    url = fresh_world(prune_templates=False)
+    try:
+        (tmp_path / "baseline.json").write_text(json.dumps(snapshot(url), default=str))
+        with TestClient(create_ui_app(url)) as client:
+            assert client.post("/api/reactions.add", headers={"Authorization": "Bearer xoxp-ana"},
+                               json={"channel": "D0ANACHO", "timestamp": "1793446500.000100",
+                                     "name": "white_check_mark"}).json()["ok"]
+        (tmp_path / "final-state.json").write_text(json.dumps(snapshot(url), default=str))
+    finally:
+        drop_world(url)
+
+    def receipt(**fields):
+        (tmp_path / "attempt.json").write_text(json.dumps(
+            {"scenario": "dm-react-v1", "cleanup": {"status": "complete"}} | fields))
+        return tmp_path
+
+    return receipt
+
+
+def test_failed_cleanup_is_zero(attempt) -> None:
+    assert verify("dm-react-v1", attempt(cleanup={"status": "failed"}))[0] == 0
+
+
+def test_cli_writes_reward_or_exits_1(attempt, tmp_path: Path) -> None:
+    path = attempt()
+    reward = tmp_path / "reward.txt"
+    command = [sys.executable, "-m", "chatter_rollout.verify", "--scenario", "dm-react-v1",
+               "--attempt", str(path), "--reward", str(reward)]
+    assert subprocess.run(command, check=False).returncode == 0
+    assert reward.read_text() == "1"
+    reward.unlink()
+    (path / "final-state.json").unlink()
+    assert subprocess.run(command, check=False).returncode == 1
+    assert not reward.exists()

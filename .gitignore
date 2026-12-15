@@ -9,6 +9,7 @@ __pycache__/
 results/
 runs/
 jobs/
+!evals/jobs/
 .local/chatter-ui/
 .local/chatter-rollout/
 .local/chatter-comparison/

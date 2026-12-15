@@ -1,0 +1,134 @@
+[
+ {
+  "tool": "computer_action",
+  "arguments": {
+   "kind": "wait",
+   "ms": 1000
+  }
+ },
+ {
+  "tool": "computer_action",
+  "arguments": {
+   "kind": "click",
+   "x": 170,
+   "y": 458
+  }
+ },
+ {
+  "tool": "computer_action",
+  "arguments": {
+   "kind": "wait",
+   "ms": 500
+  }
+ },
+ {
+  "tool": "computer_action",
+  "arguments": {
+   "kind": "click",
+   "x": 250,
+   "y": 507
+  }
+ },
+ {
+  "tool": "computer_action",
+  "arguments": {
+   "kind": "wait",
+   "ms": 800
+  }
+ },
+ {
+  "tool": "computer_action",
+  "arguments": {
+   "kind": "click",
+   "x": 390,
+   "y": 492
+  }
+ },
+ {
+  "tool": "computer_action",
+  "arguments": {
+   "kind": "wait",
+   "ms": 800
+  }
+ },
+ {
+  "tool": "computer_action",
+  "arguments": {
+   "kind": "click",
+   "x": 837,
+   "y": 662
+  }
+ },
+ {
+  "tool": "computer_action",
+  "arguments": {
+   "kind": "wait",
+   "ms": 1000
+  }
+ },
+ {
+  "tool": "computer_action",
+  "arguments": {
+   "kind": "click",
+   "x": 700,
+   "y": 444
+  }
+ },
+ {
+  "tool": "computer_action",
+  "arguments": {
+   "kind": "click",
+   "x": 1128,
+   "y": 410
+  }
+ },
+ {
+  "tool": "computer_action",
+  "arguments": {
+   "kind": "wait",
+   "ms": 800
+  }
+ },
+ {
+  "tool": "computer_action",
+  "arguments": {
+   "kind": "click",
+   "x": 1075,
+   "y": 340
+  }
+ },
+ {
+  "tool": "computer_action",
+  "arguments": {
+   "kind": "type",
+   "text": "Count me in too."
+  }
+ },
+ {
+  "tool": "computer_action",
+  "arguments": {
+   "kind": "wait",
+   "ms": 300
+  }
+ },
+ {
+  "tool": "computer_action",
+  "arguments": {
+   "kind": "press",
+   "key": "Enter"
+  }
+ },
+ {
+  "tool": "computer_action",
+  "arguments": {
+   "kind": "wait",
+   "ms": 800
+  }
+ },
+ {
+  "tool": "computer_action",
+  "arguments": {
+   "kind": "done"
+  }
+ }
+]

@@ -1,0 +1,19 @@
+[
+ {
+  "tool": "search_messages",
+  "arguments": {
+   "query": "checkout"
+  }
+ },
+ {
+  "tool": "add_reaction",
+  "arguments": {
+   "channel": "C0000ENG",
+   "timestamp": "1793445000.000200",
+   "name": "eyes"
+  }
+ },
+ {
+  "content": "Reacted with :eyes:."
+ }
+]

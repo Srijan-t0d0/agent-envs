@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 import re
+from collections.abc import Sequence
 from uuid import uuid4
 
 from sqlalchemy import create_engine, create_mock_engine, text
@@ -59,6 +60,40 @@ def _admin_url() -> URL:
 def _timestamp(value: str) -> int:
     seconds, micros = ts_key(value)
     return seconds * 1_000_000 + micros
+
+
+MessageRow = tuple[str, str, str, str, str | None]  # as in seed.MESSAGES
+
+
+def add_messages(session: Session, rows: Sequence[MessageRow]) -> None:
+    """Insert messages the way the seed does; used for the seed and scenario setups."""
+    # Flush parents before replies so the composite parent key is present.
+    for replies in (False, True):
+        for channel_id, ts, user_id, body, parent in rows:
+            if (parent is not None) == replies:
+                session.add(
+                    Message(
+                        channel_id=channel_id,
+                        ts=_timestamp(ts),
+                        user_id=user_id,
+                        text=body,
+                        thread_ts=None if parent is None else _timestamp(parent),
+                    )
+                )
+        session.flush()
+
+
+def add_world_messages(url: str, rows: Sequence[MessageRow]) -> None:
+    """Commit extra messages into an existing world, through add_messages."""
+    engine = create_engine(
+        make_url(url).set(drivername="postgresql+psycopg"), poolclass=NullPool
+    )
+    try:
+        with Session(engine) as session:
+            add_messages(session, rows)
+            session.commit()
+    finally:
+        engine.dispose()
 
 
 def _seed_database(url: URL) -> None:
@@ -126,22 +161,7 @@ def _seed_database(url: URL) -> None:
             for channel_id, users in seed.MEMBERS.items():
                 for user_id in users:
                     session.add(Member(channel_id=channel_id, user_id=user_id))
-            # Flush parents before replies so the composite parent key is present.
-            for replies in (False, True):
-                for channel_id, ts, user_id, body, parent in seed.MESSAGES:
-                    if (parent is not None) == replies:
-                        session.add(
-                            Message(
-                                channel_id=channel_id,
-                                ts=_timestamp(ts),
-                                user_id=user_id,
-                                text=body,
-                                thread_ts=None
-                                if parent is None
-                                else _timestamp(parent),
-                            )
-                        )
-                session.flush()
+            add_messages(session, seed.MESSAGES)
             for channel_id, ts, name, user_id in seed.REACTIONS:
                 session.add(
                     Reaction(

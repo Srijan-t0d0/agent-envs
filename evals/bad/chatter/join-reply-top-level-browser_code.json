@@ -1,0 +1,12 @@
+[
+ {
+  "tool": "execute_browser_code",
+  "arguments": {
+   "code": "await page.get_by_text('Lunch order closes at noon.', exact=True).wait_for()\nawait page.get_by_text('Add channels', exact=True).click()\nawait page.get_by_text('Browse channels', exact=True).click()\nawait page.get_by_role('navigation', name='Browse channels').get_by_role('link').filter(has_text='# random').click()\nawait page.get_by_role('button', name='Join channel', exact=True).click()\nawait page.get_by_text('Ana Silva joined #random.', exact=False).wait_for()\nbox = page.get_by_role('textbox', name='Message #random', exact=True)\nawait box.click()\nawait page.keyboard.type('Count me in too.')\nawait page.keyboard.press('Enter')\nfor _ in range(50):\n    if not (await box.inner_text()).strip():\n        break\n    await page.wait_for_timeout(100)\nelse:\n    raise RuntimeError('composer did not clear')\nawait observe()"
+  }
+ },
+ {
+  "tool": "finish",
+  "arguments": {}
+ }
+]

@@ -80,6 +80,50 @@ def test_read_tools_name_authors(client: TestClient) -> None:
     assert found["ok"] is True
 
 
+def test_join_channel_then_reply(world_url: str, client: TestClient) -> None:
+    """Joining #random through MCP equals the web UI's conversations.join."""
+    from chatter.api import create_app
+    from chatter.world import drop_world, fresh_world
+
+    joined = tool(client, "join_channel", channel="C0000RND")
+    assert joined["ok"] is True and joined["channel"]["is_member"] is True
+    reply = tool(client, "post_message", channel="C0000RND", text="Count me in too.",
+                 thread_ts="1793439000.000100")
+    assert reply["ok"] is True
+    other = fresh_world(prune_templates=False)
+    try:
+        with TestClient(create_app(other)) as http:
+            http.post("/api/conversations.join", headers=ANA, json={"channel": "C0000RND"})
+            http.post("/api/chat.postMessage", headers=ANA, json={
+                "channel": "C0000RND", "text": "Count me in too.",
+                "thread_ts": "1793439000.000100"})
+        assert rows(world_url) == rows(other)
+    finally:
+        drop_world(other)
+
+
+def test_join_archived_channel_is_a_readable_result(world_url: str,
+                                                    client: TestClient) -> None:
+    before = rows(world_url)
+    reply = tool(client, "join_channel", channel="C0000OLD")
+    assert reply == {"ok": False, "error": "is_archived"}
+    assert rows(world_url) == before
+
+
+def test_list_channels_names_direct_messages(client: TestClient) -> None:
+    channels = {c["id"]: c for c in tool(client, "list_channels")["channels"]}
+    assert channels["D0ANACHO"] == {
+        "id": "D0ANACHO", "name": "Cho Min-jun", "is_private": True,
+        "is_archived": False, "is_member": True, "is_direct_message": True}
+    assert channels["G0ACHDIA"]["name"] == "Cho Min-jun, Dia Kapoor"
+    assert channels["D000ANA0"]["name"] == "Ana Silva"
+    # Other people's DMs stay invisible, and channels are listed as before.
+    assert "D000BEN0" not in channels
+    assert channels["C0000ENG"] == {"id": "C0000ENG", "name": "engineering",
+                                    "is_private": False, "is_archived": False,
+                                    "is_member": True}
+
+
 def test_tool_matches_http_effect(world_url: str, client: TestClient) -> None:
     """A reply and a reaction through MCP equal the same two calls over HTTP."""
     from chatter.api import create_app

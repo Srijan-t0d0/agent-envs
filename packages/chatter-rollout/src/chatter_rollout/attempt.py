@@ -195,6 +195,7 @@ async def run_attempt(
             "actor": ACTOR,
             **task.target,
             "seed": "chatter-canonical",
+            "setup": task.setup,
         },
         "provider": {
             "class": "external" if external_agent is not None else "ScriptedProvider",
@@ -234,7 +235,7 @@ async def run_attempt(
     def persist() -> None:
         save(path / "attempt.json", receipt)
 
-    async def db(action: str) -> bytes:
+    async def db(action: str, *extra: str) -> bytes:
         assert db_env is not None
         owned = await start_process(
             "db",
@@ -242,6 +243,7 @@ async def run_attempt(
             "-m",
             "chatter_rollout.db",
             action,
+            *extra,
             "--database",
             database,
             "--owner",
@@ -351,9 +353,13 @@ async def run_attempt(
             await db("create")
             receipt["baseline_intent"] = True
             persist()
+            if task.setup is not None:
+                await db("setup", "--setup", task.setup)
             snapshot = json.loads(await db("snapshot"))
             if not isinstance(snapshot, dict):
                 raise TypeError("Snapshot must be a JSON object")
+            # The grader compares against the world the agent saw, setup included.
+            snapshot["setup"] = task.setup
             baseline = snapshot
             save(path / "baseline.json", baseline)
             # Reserve an OS-assigned port. Bind failure fails this attempt, never kills a listener.

@@ -17,6 +17,26 @@ from harbor.trial.trial import Trial
 IMAGE = "sha256:" + "a" * 64
 IDENT = "1" * 32
 TASK = Path(__file__).resolve().parents[1] / "tasks/chatter-post"
+POST = {
+    "channel_id": "C0000GEN", "ts": 1, "user_id": "U0000ANA",
+    "text": "Owned synthetic rollout message.", "thread_ts": None, "subtype": None,
+    "deleted": False, "broadcast": False, "blocks": None, "edited_ts": None,
+    "old_value": None, "new_value": None,
+}
+
+
+def fake_attempt(runtime: Path, attempt_id: str, *, posted: bool,
+                 cleanup: str = "complete") -> dict:
+    """Saved snapshots of a post-v1 attempt, as run_attempt leaves them."""
+    path = runtime / attempt_id
+    path.mkdir(parents=True, exist_ok=True)
+    empty = {"version": 1, "tables": {}, "messages": [], "rows": {}, "drafts": {}}
+    receipt = {"scenario": "post-v1", "cleanup": {"status": cleanup}}
+    (path / "attempt.json").write_text(json.dumps(receipt))
+    (path / "baseline.json").write_text(json.dumps(empty))
+    final = {**empty, "messages": [POST] if posted else []}
+    (path / "final-state.json").write_text(json.dumps(final))
+    return {**receipt, "grade": posted, "artifacts": str(path)}
 
 
 class ChatterEnvironmentTest(unittest.IsolatedAsyncioTestCase):
@@ -30,7 +50,7 @@ class ChatterEnvironmentTest(unittest.IsolatedAsyncioTestCase):
                 artifacts.mkdir(parents=True)
                 await external_agent("http://127.0.0.1:12345/", artifacts)
                 seen.append(json.loads((artifacts / "summary.json").read_text()))
-                return {"grade": True, "cleanup": {"status": "complete"}}
+                return fake_attempt(runtime, attempt_id, posted=True)
 
             async def agent_run(agent, instruction, environment, context):
                 self.assertEqual(agent.url, "http://127.0.0.1:12345/")
@@ -175,6 +195,9 @@ class ChatterEnvironmentTest(unittest.IsolatedAsyncioTestCase):
             ("chatter-post", "post-v1"),
             ("chatter-thread-reply", "thread-reply-v1"),
             ("chatter-react", "react-v1"),
+            ("chatter-join-reply", "join-reply-v1"),
+            ("chatter-dm-react", "dm-react-v1"),
+            ("chatter-busy-react", "busy-react-v1"),
         ):
             with tempfile.TemporaryDirectory() as directory:
                 trial = TrialConfig(
@@ -203,17 +226,35 @@ class ChatterEnvironmentTest(unittest.IsolatedAsyncioTestCase):
                                         postgres_image=IMAGE, frontend="/", runtime_root="/",
                                         mode="desktop")
 
-    async def test_reward_requires_clean_cleanup(self):
-        env = object.__new__(ChatterEnvironment)
-        env.release = asyncio.Event()
-        env._validate_journals = lambda: None
+    async def test_verifier_runs_only_the_task_test_sh(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            env = bare_environment(root)
+            env._validate_journals = lambda: None
+            run = "(/tests/test.sh) > /logs/verifier/test-stdout.txt 2>&1"
+            with self.assertRaises(ValueError):  # nothing uploaded yet
+                await env.exec(run)
+            other = root / "other"
+            other.mkdir()
+            (other / "test.sh").write_text("#!/bin/sh\necho 1 > /tmp/reward\n")
+            with self.assertRaisesRegex(ValueError, "does not match"):
+                await env.upload_dir(other, "/tests")
+            await env.upload_dir(TASK / "tests", "/tests")
+            for cleanup, posted, reward in (("complete", True, "1"),
+                                            ("failed", True, "0"),
+                                            ("complete", False, "0")):
+                result = fake_attempt(root / "worlds", IDENT, posted=posted,
+                                      cleanup=cleanup)
 
-        async def result():
-            return {"grade": True, "cleanup": {"status": "failed"}}
+                async def done(result=result):
+                    return result
 
-        env.attempt = asyncio.create_task(result())
-        await env.exec("(/tests/test.sh) > /logs/verifier/test-stdout.txt 2>&1")
-        self.assertEqual(env.reward, 0)
+                env.attempt = asyncio.create_task(done())
+                await env.exec("rm -f -- /logs/verifier/reward.txt /logs/verifier/reward.json")
+                self.assertEqual((await env.exec(run)).return_code, 0)
+                out = root / "verifier"
+                await env.download_dir("/logs/verifier", out)
+                self.assertEqual((out / "reward.txt").read_text(), reward)
 
     async def test_bad_journal_rejected(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -229,3 +270,79 @@ class ChatterEnvironmentTest(unittest.IsolatedAsyncioTestCase):
             )
             with self.assertRaisesRegex(ValueError, "identity mismatch"):
                 env._validate_journals()
+
+
+def bare_environment(root: Path, task: Path = TASK) -> ChatterEnvironment:
+    from harbor.models.trial.paths import TrialPaths
+
+    env = object.__new__(ChatterEnvironment)
+    env.trial_paths = TrialPaths(root / "trial")
+    env.trial_paths.mkdir()
+    env.environment_dir = task / "environment"
+    env.attempt_id, env.code_image = IDENT, IMAGE
+    env.ready, env.release = asyncio.Event(), asyncio.Event()
+    return env
+
+
+class StockAgentTest(unittest.IsolatedAsyncioTestCase):
+    async def test_solution_must_match_the_task(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            env = bare_environment(root)
+            await env.upload_dir(TASK / "solution", "/solution")
+            self.assertEqual(env.solution, (TASK / "solution/solve.sh").read_bytes())
+            other = root / "other"
+            other.mkdir()
+            (other / "solve.sh").write_text("#!/bin/sh\nrm -rf /tmp/x\n")
+            with self.assertRaisesRegex(ValueError, "does not match"):
+                await env.upload_dir(other, "/solution")
+            with self.assertRaises(ValueError):
+                await env.upload_dir(TASK / "solution", "/elsewhere")
+
+    async def test_oracle_runs_only_the_verified_script(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            env = bare_environment(root)
+            env.url = "http://127.0.0.1:12345/"
+            with self.assertRaises(ValueError):  # nothing uploaded yet
+                await env.exec("(/solution/solve.sh) > /logs/agent/oracle.txt 2>&1")
+            env.solution = b'echo "api=$CHATTER_API token=${CHATTER_TEST_TOKEN:-}"; exit 3\n'
+            await env.exec("chmod +x /solution/solve.sh")
+            result = await env.exec(
+                "(/solution/solve.sh) > /logs/agent/oracle.txt 2>&1"
+            )
+            self.assertEqual(result.return_code, 3)
+            log = (env.trial_paths.agent_dir / "oracle.txt").read_text()
+            self.assertEqual(log, "api=http://127.0.0.1:12345 token=\n")
+            with self.assertRaises(ValueError):
+                await env.exec("/solution/solve.sh")
+            artifacts = root / "owned" / "agent"
+            env.release.set()
+            await env._agent(env.url, artifacts)
+            summary = json.loads((artifacts / "summary.json").read_text())
+            self.assertEqual(
+                (summary["provider_class"], summary["stop_reason"]),
+                ("harbor-oracle", "error"),
+            )
+
+    async def test_oracle_timeout_kills_the_script(self):
+        with tempfile.TemporaryDirectory() as directory:
+            env = bare_environment(Path(directory))
+            env.url = "http://127.0.0.1:12345/"
+            env.solution = b"sleep 30\n"
+            result = await env.exec(
+                "(/solution/solve.sh) > /logs/agent/oracle.txt 2>&1", timeout_sec=1
+            )
+            self.assertEqual(result.return_code, 124)
+
+    async def test_no_stock_summary_once_a_manifest_was_served(self):
+        """An agent that had the URL and left no summary stays unconfirmed."""
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            env = bare_environment(root)
+            env.mode, env.url = "mcp", "http://127.0.0.1:2345/mcp"
+            await env.download_file("/tmp/mcp-task.json", root / "task.json")
+            artifacts = root / "owned" / "agent"
+            env.release.set()
+            await env._agent(env.url, artifacts)
+            self.assertFalse((artifacts / "summary.json").exists())

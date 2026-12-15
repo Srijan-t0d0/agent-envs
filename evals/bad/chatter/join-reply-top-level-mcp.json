@@ -1,0 +1,18 @@
+[
+ {
+  "tool": "join_channel",
+  "arguments": {
+   "channel": "C0000RND"
+  }
+ },
+ {
+  "tool": "post_message",
+  "arguments": {
+   "channel": "C0000RND",
+   "text": "Count me in too."
+  }
+ },
+ {
+  "content": "Replied."
+ }
+]

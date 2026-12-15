@@ -1,0 +1,13 @@
+[
+ {
+  "tool": "add_reaction",
+  "arguments": {
+   "channel": "D0ANACHO",
+   "timestamp": "1793446560.000200",
+   "name": "white_check_mark"
+  }
+ },
+ {
+  "content": "Reacted."
+ }
+]
