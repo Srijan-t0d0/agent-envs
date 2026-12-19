@@ -77,6 +77,11 @@
   color: #aaa;
   pointer-events: none;
 }
+/* A switched-off editor must look switched off. */
+.rich-editable[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
 .rich-editable p {
   margin: 0;
 }

@@ -1258,6 +1258,13 @@ export function ChannelView({
             reactionReadEpoch={reactionReadEpoch}
             onReactionRead={onReactionRead}
             writable={writable}
+            lockedReason={
+              channel.is_archived
+                ? "This channel is archived."
+                : !channel.is_member
+                  ? `Join #${channel.name} to reply.`
+                  : undefined
+            }
             composer={threadComposer(thread)}
             onDraft={(text, blocks) => onThreadDraft(thread, text, blocks)}
             onSend={() => onThreadSend(thread)}

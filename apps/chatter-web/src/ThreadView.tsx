@@ -53,6 +53,8 @@ type Props = {
   reactionReadEpoch(): number;
   onReactionRead(messages: Message[], epoch: number): void;
   writable: boolean;
+  /** Why replies are off, shown in place of the reply box's hint. */
+  lockedReason?: string;
   composer: Composer;
   onDraft(text: string, blocks: RichBlocks | null): void;
   onSend(): void;
@@ -91,6 +93,7 @@ export function ThreadView({
   reactionReadEpoch,
   onReactionRead,
   writable,
+  lockedReason,
   composer,
   onDraft,
   onSend,
@@ -383,6 +386,11 @@ export function ThreadView({
           );
         })}
         {composer.draftStatus}
+        {!writable && lockedReason ? (
+          <p className="thread-locked" role="note">
+            {lockedReason}
+          </p>
+        ) : null}
         {composer.error ? (
           <p className="send-error" role="alert">
             {composer.error}
@@ -400,7 +408,7 @@ export function ThreadView({
             autoFocus
             currentUserId={currentUserId}
             label="Reply to thread"
-            placeholder="Reply…"
+            placeholder={!writable && lockedReason ? lockedReason : "Reply…"}
             conversation={sourceChannel}
             text={composer.draft}
             blocks={composer.blocks}

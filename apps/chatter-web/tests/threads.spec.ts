@@ -232,6 +232,27 @@ async function open(page: Page, text: string) {
   await button.press("Enter");
   return page.getByRole("region", { name: "Thread", exact: true });
 }
+test("thread reply box says why it is off until you join", async ({ page }) => {
+  await page.goto("/");
+  await page.getByText("Add channels", { exact: true }).click();
+  await page.getByText("Browse channels", { exact: true }).click();
+  await page
+    .getByRole("navigation", { name: "Browse channels" })
+    .getByRole("link")
+    .filter({ hasText: "# random" })
+    .click();
+  const panel = await open(page, "Anyone up for chess on Friday?");
+  const box = panel.getByLabel("Reply to thread");
+  await expect(panel.getByRole("note")).toHaveText("Join #random to reply.");
+  await expect(box).toHaveAttribute("aria-disabled", "true");
+  await expect(box).toHaveAttribute("data-placeholder", "Join #random to reply.");
+  await expect(box).toHaveCSS("opacity", "0.5");
+  await page.getByRole("button", { name: "Join channel", exact: true }).click();
+  await expect(panel.getByRole("note")).toHaveCount(0);
+  await expect(box).toHaveAttribute("aria-disabled", "false");
+  await expect(box).toHaveAttribute("data-placeholder", "Reply…");
+});
+
 const stamp = (ts: number) =>
   `${String(ts).slice(0, -6)}.${String(ts).slice(-6)}`;
 

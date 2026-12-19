@@ -223,3 +223,46 @@ Command used for the paid run, with only `OPENROUTER_API_KEY` exported from
 ```
 PYTHONPATH=evals .venv/bin/harbor run -c evals/jobs/chatter-calibrated.yaml --job-name paid-2
 ```
+
+## Rerun after fixing the disabled reply box
+
+Date: 2026-12-16. The four join-reply failures above all met a thread reply
+box that was disabled before joining but drew like an enabled one. The web UI
+now shows "Join #random to reply." above the box and as its hint, and any
+disabled editor is drawn at half opacity with a not-allowed cursor. An archived
+channel says "This channel is archived." instead.
+
+The offline checks for join-reply were rerun first as one Harbor job: the
+scripted run passed in every mode, the near miss failed in every mode,
+`oracle` passed and `nop` failed (8 of 8 as expected).
+
+Then join-reply alone was rerun: 3 modes × 5 trials, same model, provider,
+bounds and concurrency as above, no prompt changes. Total reported cost
+**$0.0228**.
+
+| Mode | Before | After | Model decisions after |
+| --- | ---: | ---: | --- |
+| visual | 4/5 | 5/5 | 10, 14, 20, 11, 12 |
+| browser_code | 2/5 | 4/5 | 24, 30, 15, 28, 15 |
+| mcp | 5/5 | 5/5 | 5, 5, 7, 6, 6 |
+
+Visual decisions fell from a median of 18 to 12, and no visual trial typed
+into the disabled box.
+
+**The one failure** (`chatter-join-reply__qVtU3c4`, browser code) shows what
+the fix did and did not change. At decisions 9–10 the model found the note
+"Join #random to reply." and joined at decision 13, earlier than any failed
+browser-code trial before the fix (decisions 20–27). At decision 14 it typed
+into `[contenteditable]:visible` `.first`, the channel composer, so the reply
+became a top-level post. It noticed, replied in the thread and deleted the
+stray post, then hit the 30-decision limit. The deleted message is still a row,
+so the grade failed. Label: **model**, the same first-editor choice as failures
+2 and 3 above.
+
+**Reading.** n = 5 per cell, so 2/5 → 4/5 alone is weak evidence. The
+trajectories are stronger: the silent disabled box caused the visual failure
+and the late joins; the first-editor choice is a separate model weakness that
+the UI fix did not remove.
+
+Evidence: `.local/chatter-reply-fix/` (git-excluded): `jobs/checks-1/`,
+`jobs/paid-1/`, the job configs and the built frontend.
