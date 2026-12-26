@@ -19,6 +19,12 @@ agent's own claim of success.
   <img alt="How one trial runs: a Harbor task goes to the rollout engine, which seeds a fresh world (CaseOps, Chatter or Desktop) and starts an agent that acts through MCP tools, screenshots, browser code or mouse and keys; a grader reads the final state and returns the reward" src="docs/diagrams/agent-envs-light.svg" width="100%">
 </picture>
 
+### Watch a run
+
+A real paid trial in Chatter: a screenshot-only agent (qwen 35B) adds a reaction to the right DM in 6 actions for $0.0007, and the grader checks the database. Red rings mark where the agent clicked.
+
+<img alt="Screenshot agent run in Chatter: opens Cho's DM, opens the reaction picker, searches check mark, picks it; the grader passes it" src="docs/media/chatter-agent-run.gif" width="100%">
+
 ## Results
 
 All paid runs used `qwen/qwen4-35b-a3b` on OpenRouter. Sample sizes are small
