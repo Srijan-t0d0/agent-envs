@@ -1,12 +1,66 @@
 # agent-envs
 
-Environments for evaluating agents: a seeded world, tasks with verifiers, and an agent that operates the world through tools.
+Environments for training and evaluating computer-use and tool-using agents.
+Each one is a seeded world, tasks with independent graders, and agents that act
+on the world the way a user would.
 
-First world: **CaseOps**, a small helpdesk (customers, orders, tickets, refunds, audit) whose rules reject invalid actions the way real software would.
+| Environment | What it is | How agents act |
+| --- | --- | --- |
+| **CaseOps** | A small helpdesk: customers, orders, tickets, refunds and an audit log. Its rules reject invalid actions the way real software would. | MCP tools |
+| **Chatter** | A Slack-like workspace: Postgres, a Slack-shaped Web API, a React client and seeded people, channels, threads and DMs. | Screenshots, browser code (Playwright in a microVM), or MCP |
+| **Desktop** | A disposable Linux desktop (X11, window manager, native editor) behind a no-egress firewall. | Screenshots with mouse and keyboard |
 
-## Chatter UI reconstruction
+Runs go through [Harbor](https://github.com/laude-institute/harbor) jobs. Each
+trial gets its own fresh world, and grading reads the final state, never the
+agent's own claim of success.
 
-The [local Chatter frontend](apps/chatter-web/README.md) implements channel switching, history and a plain-text composer over the seeded Postgres world. See the [final integration report](docs/chatter-ui/f5/report.md) for the latest 41 browser tests, 565 backend tests and source-exercised parent/reply reactions; the [thread](docs/chatter-ui/f3/report.md), [older-history](docs/chatter-ui/f2/report.md), [F1](docs/chatter-ui/f1/report.md) and [baseline](docs/chatter-ui/comparison/report.md) reports retain earlier evidence and measured fidelity gaps. Restricted Slack source assets remain in ignored scratch space.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/agent-envs-dark.svg">
+  <img alt="How one trial runs: a Harbor task goes to the rollout engine, which seeds a fresh world (CaseOps, Chatter or Desktop) and starts an agent that acts through MCP tools, screenshots, browser code or mouse and keys; a grader reads the final state and returns the reward" src="docs/diagrams/agent-envs-light.svg" width="100%">
+</picture>
+
+## Results
+
+All paid runs used `qwen/qwen4-35b-a3b` on OpenRouter. Sample sizes are small
+(3–5 trials per cell): they show where agents differ, not exact pass rates.
+
+| Experiment | Result | Report |
+| --- | --- | --- |
+| Three ways into Chatter (post, thread reply, reaction) | 27/27 passed. MCP was 3–4× cheaper than screenshots or browser code. The tasks were too easy to rank the modes. | [access modes](evals/reports/chatter-access-modes.md) |
+| Harder Chatter tasks (join then reply, DM, busy channel) | 41/45. Only join-then-reply separated the modes: MCP 5/5, screenshots 4/5, browser code 2/5. | [calibrated tasks](evals/reports/chatter-calibrated-tasks.md) |
+| Same task after fixing a silent disabled reply box | Screenshots 5/5 with fewer steps, browser code 4/5. The remaining failure was the model typing into the wrong box. | [rerun section](evals/reports/chatter-calibrated-tasks.md#rerun-after-fixing-the-disabled-reply-box) |
+| Model on the desktop: save a note in a native editor | 6/6 passed, 6–12 actions, $0.0062 total. A probe showed the model clicks in pixels, not the 0–1000 units its family documents. | [desktop](packages/harness/DESKTOP.md#model-driven-results-2026-121213) |
+| Desktop executor lifecycle (scripted, no model) | Acceptance and fault cases pass: deadlines, crashes and hard kills still freeze, grade and clean up. | [executor report](packages/harness/reports/desktop-executor.md) |
+| Rollout lifecycle (scripted) | Concurrency, cancellation and crash recovery leave no containers or sandboxes behind. | [Harbor check](evals/reports/chatter-operational-check.md), [custom queue](evals/reports/custom-rollout-operational-check.md) |
+
+The paid runs in this table cost about $0.11 in total.
+
+## How tasks are checked
+
+Every task must pass four checks before any paid run:
+
+1. The expected end state is written down and graded from the database or file.
+2. Every agent type can reach it: a scripted run per mode in `evals/good/`.
+3. Doing nothing fails: Harbor's `nop` agent.
+4. Near misses fail: scripted wrong-target and cheating runs in `evals/bad/`,
+   such as touching another ticket and reverting it, or reacting to a decoy.
+
+Each task also has `solution/solve.sh`, so Harbor's `oracle` agent proves the
+grader accepts a correct solution. The MCP servers call the app's API as the
+acting user, never the database, so an MCP agent cannot do what that user
+couldn't.
+
+## Layout
+
+| Path | Contents |
+| --- | --- |
+| `packages/caseops` | CaseOps world, rules and MCP server |
+| `packages/chatter` | Chatter API, seed data and MCP server |
+| `apps/chatter-web` | Chatter React client and its Playwright tests |
+| `packages/chatter-rollout` | Fresh Chatter worlds per attempt, graders, the earlier custom queue |
+| `packages/harness` | Agent loops: MCP, screenshot, browser code, desktop |
+| `evals/` | Harbor agents and environment, job configs, scripted good/bad runs, reports |
+| `tasks/` | Harbor tasks: instruction, environment, solution and verifier |
 
 ## Run
 
