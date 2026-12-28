@@ -379,9 +379,9 @@ def test_reader_command_missing_path_is_unknown_grade(
         assert args == ("start", "--attach", "reader-id")
         raise desktop.DesktopCommandError(b"no such file or directory")
 
-    async def create(role: str, *args: str) -> bytes:
+    async def create(role: str, *args: str) -> str:
         assert role == "reader"
-        return b"reader-id"
+        return "reader-id"
 
     async def capture(*, role: str = "step") -> str:
         assert role == "pre_freeze"
@@ -458,8 +458,8 @@ def test_pre_freeze_image_is_not_labelled_final_for_late_writer(
         events.append("read")
         return archive()
 
-    async def create(role: str, *args: str) -> bytes:
-        return b"reader-id"
+    async def create(role: str, *args: str) -> str:
+        return "reader-id"
 
     async def guest(*args: str, **kwargs: Any) -> bytes:
         events.append("screenshot")

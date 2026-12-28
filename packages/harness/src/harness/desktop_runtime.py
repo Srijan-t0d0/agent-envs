@@ -42,6 +42,37 @@ def image_id(value: str) -> str:
     return value
 
 
+async def _list_labelled(kind: str, ident: str) -> list[str]:
+    """Full IDs of every container or network, running or not, of one attempt."""
+    everything = [] if kind == "network" else ["-a"]
+    label = f"label={LABEL}={ident}"
+    output = await command(
+        kind, "ls", "-q", *everything, "--no-trunc", "--filter", label
+    )
+    return output.decode().split()
+
+
+async def _find_owned(kind: str, item: dict[str, Any], ident: str) -> list[str]:
+    """IDs that match the receipt's name, label, ID and image; a mismatch raises."""
+    matches: list[str] = []
+    for resource in await _list_labelled(kind, ident):
+        detail = json.loads(await command(kind, "inspect", resource))[0]
+        if detail["Name"].lstrip("/") != item["name"]:
+            continue
+        labels = (
+            detail.get("Labels") if kind == "network" else detail["Config"]["Labels"]
+        )
+        if labels.get(LABEL) != ident or (
+            item.get("id") and detail["Id"] != item["id"]
+        ):
+            raise ValueError("Ownership mismatch")
+        if kind == "container" and detail["Image"] != item["image"]:
+            raise ValueError("Image mismatch")
+        matches.append(detail["Id"])
+        item["id"] = detail["Id"]
+    return matches
+
+
 async def recover(
     path: Path, *, receipt: dict[str, Any] | None = None
 ) -> dict[str, Any]:
@@ -59,40 +90,7 @@ async def recover(
             continue
         try:
             kind = "network" if role == "network" else "container"
-            ids = (
-                (
-                    await command(
-                        kind,
-                        "ls",
-                        "-q",
-                        *([] if kind == "network" else ["-a"]),
-                        "--no-trunc",
-                        "--filter",
-                        f"label={LABEL}={ident}",
-                    )
-                )
-                .decode()
-                .split()
-            )
-            matches = []
-            for resource in ids:
-                detail = json.loads(await command(kind, "inspect", resource))[0]
-                name = detail["Name"].lstrip("/")
-                if name != item["name"]:
-                    continue
-                labels = (
-                    detail.get("Labels")
-                    if kind == "network"
-                    else detail["Config"]["Labels"]
-                )
-                if labels.get(LABEL) != ident or (
-                    item.get("id") and detail["Id"] != item["id"]
-                ):
-                    raise ValueError("Ownership mismatch")
-                if kind == "container" and detail["Image"] != item["image"]:
-                    raise ValueError("Image mismatch")
-                matches.append(detail["Id"])
-                item["id"] = detail["Id"]
+            matches = await _find_owned(kind, item, ident)
             if item.get("creation_intent") and not item.get("id") and not matches:
                 uncertain.append(role)
             for resource in matches:
@@ -106,22 +104,9 @@ async def recover(
         save(path / "attempt.json", receipt)
     except OSError as error:
         errors.append({"role": "evidence", "type": type(error).__name__})
-    remaining = {}
-    for kind in ("container", "network"):
-        remaining[kind] = (
-            (
-                await command(
-                    kind,
-                    "ls",
-                    "-q",
-                    *([] if kind == "network" else ["-a"]),
-                    "--filter",
-                    f"label={LABEL}={ident}",
-                )
-            )
-            .decode()
-            .split()
-        )
+    remaining = {
+        kind: await _list_labelled(kind, ident) for kind in ("container", "network")
+    }
     result = {
         "errors": errors,
         "remaining": remaining,
@@ -206,14 +191,15 @@ class Desktop:
     def persist(self) -> None:
         save(self.path / "attempt.json", self.receipt)
 
-    async def create(self, role: str, *args: str) -> bytes:
+    async def create(self, role: str, *args: str) -> str:
+        """Create a resource; the receipt says so before and names its ID after."""
         item = self.receipt["resources"][role]
         item["creation_intent"] = True
         self.persist()
-        result = await command(*args)
-        item["id"] = result.decode().strip()
+        ident = (await command(*args)).decode().strip()
+        item["id"] = ident
         self.persist()
-        return result
+        return ident
 
     async def start(self, *, timeout: float = 60) -> Executor:
         if not 0 < timeout <= 180:
@@ -288,57 +274,42 @@ class Desktop:
 
     async def _start_firewall(self) -> str:
         """Start the sidecar that owns the network; everything is denied from here on."""
-        self.receipt["resources"]["network"]["id"] = (
-            (
-                await self.create(
-                    "network",
-                    "network",
-                    "create",
-                    "--label",
-                    f"{LABEL}={self.ident}",
-                    self.name("network"),
-                )
-            )
-            .decode()
-            .strip()
+        await self.create(
+            "network",
+            "network",
+            "create",
+            "--label",
+            f"{LABEL}={self.ident}",
+            self.name("network"),
         )
-        self.persist()
-        fw = (
-            (
-                await self.create(
-                    "firewall",
-                    "create",
-                    "--name",
-                    self.name("firewall"),
-                    *self._common_options(),
-                    *_limits(256, 0.5, 128),
-                    *(
-                        ["--add-host", f"{HOST_ALIAS}:host-gateway"]
-                        if self.app_port is not None
-                        else []
-                    ),
-                    "--network",
-                    self.name("network"),
-                    "--cap-add",
-                    "NET_ADMIN",
-                    "--cap-add",
-                    "NET_RAW",
-                    "--tmpfs",
-                    "/tmp:rw,nosuid,nodev,noexec,size=16m,mode=1777",
-                    "--publish",
-                    "127.0.0.1::6080",
-                    "--env",
-                    "EGRESS_CONTROL_INITIAL_NETWORK_MODE=no-network",
-                    "--entrypoint",
-                    "/opt/egress-sidecar/entrypoint.sh",
-                    self.firewall_image,
-                )
-            )
-            .decode()
-            .strip()
+        fw = await self.create(
+            "firewall",
+            "create",
+            "--name",
+            self.name("firewall"),
+            *self._common_options(),
+            *_limits(256, 0.5, 128),
+            *(
+                ["--add-host", f"{HOST_ALIAS}:host-gateway"]
+                if self.app_port is not None
+                else []
+            ),
+            "--network",
+            self.name("network"),
+            "--cap-add",
+            "NET_ADMIN",
+            "--cap-add",
+            "NET_RAW",
+            "--tmpfs",
+            "/tmp:rw,nosuid,nodev,noexec,size=16m,mode=1777",
+            "--publish",
+            "127.0.0.1::6080",
+            "--env",
+            "EGRESS_CONTROL_INITIAL_NETWORK_MODE=no-network",
+            "--entrypoint",
+            "/opt/egress-sidecar/entrypoint.sh",
+            self.firewall_image,
         )
-        self.receipt["resources"]["firewall"]["id"] = fw
-        self.persist()
         await command("start", fw)
         while True:
             try:
@@ -381,43 +352,33 @@ class Desktop:
 
     async def _start_guest(self, fw: str) -> str:
         """Start the desktop inside the sidecar's network, seed its files, let it boot."""
-        desktop = (
-            (
-                await self.create(
-                    "desktop",
-                    "create",
-                    "--name",
-                    self.name("desktop"),
-                    *self._common_options(),
-                    *_limits(
-                        self.profile.memory_mb, self.profile.cpus, self.profile.pids
-                    ),
-                    *(
-                        [
-                            "--env",
-                            f"DESKTOP_APP_URL=http://127.0.0.1:{self.app_port}/",
-                        ]
-                        if self.app_port is not None
-                        else []
-                    ),
-                    "--network",
-                    f"container:{fw}",
-                    "--user",
-                    "1000:1000",
-                    "--tmpfs",
-                    f"/tmp:rw,nosuid,nodev,noexec,size={self.profile.tmp_mb}m,mode=1777",
-                    "--tmpfs",
-                    f"/home/desktop:rw,nosuid,nodev,noexec,size={self.profile.home_mb}m,uid=1000,gid=1000,mode=700",
-                    "--tmpfs",
-                    "/workspace:rw,nosuid,nodev,noexec,size=16m,uid=1000,gid=1000,mode=700",
-                    self.image,
-                )
-            )
-            .decode()
-            .strip()
+        desktop = await self.create(
+            "desktop",
+            "create",
+            "--name",
+            self.name("desktop"),
+            *self._common_options(),
+            *_limits(self.profile.memory_mb, self.profile.cpus, self.profile.pids),
+            *(
+                [
+                    "--env",
+                    f"DESKTOP_APP_URL=http://127.0.0.1:{self.app_port}/",
+                ]
+                if self.app_port is not None
+                else []
+            ),
+            "--network",
+            f"container:{fw}",
+            "--user",
+            "1000:1000",
+            "--tmpfs",
+            f"/tmp:rw,nosuid,nodev,noexec,size={self.profile.tmp_mb}m,mode=1777",
+            "--tmpfs",
+            f"/home/desktop:rw,nosuid,nodev,noexec,size={self.profile.home_mb}m,uid=1000,gid=1000,mode=700",
+            "--tmpfs",
+            "/workspace:rw,nosuid,nodev,noexec,size=16m,uid=1000,gid=1000,mode=700",
+            self.image,
         )
-        self.receipt["resources"]["desktop"]["id"] = desktop
-        self.persist()
         await command("start", desktop)
         if self.files is not None:
             # Before the password, which is what lets the guest start.
@@ -554,49 +515,41 @@ class Desktop:
             self.executor.evidence_errors.append(type(error).__name__)
         self.persist()
         try:
-            reader = (
-                (
-                    await self.create(
-                        "reader",
-                        "create",
-                        "--name",
-                        self.name("reader"),
-                        "--pull",
-                        "never",
-                        "--label",
-                        f"{LABEL}={self.ident}",
-                        "--network",
-                        "none",
-                        "--pid",
-                        f"container:{self.name('desktop')}",
-                        "--user",
-                        "1000:1000",
-                        "--read-only",
-                        "--cap-drop",
-                        "ALL",
-                        "--security-opt",
-                        "no-new-privileges:true",
-                        "--memory",
-                        "64m",
-                        "--memory-swap",
-                        "64m",
-                        "--cpus",
-                        "0.5",
-                        "--pids-limit",
-                        "16",
-                        "--log-driver",
-                        "none",
-                        READER_IMAGE,
-                        "python",
-                        "-c",
-                        READ_FILE if isinstance(expected, bytes) else READ_TREE,
-                    )
-                )
-                .decode()
-                .strip()
+            reader = await self.create(
+                "reader",
+                "create",
+                "--name",
+                self.name("reader"),
+                "--pull",
+                "never",
+                "--label",
+                f"{LABEL}={self.ident}",
+                "--network",
+                "none",
+                "--pid",
+                f"container:{self.name('desktop')}",
+                "--user",
+                "1000:1000",
+                "--read-only",
+                "--cap-drop",
+                "ALL",
+                "--security-opt",
+                "no-new-privileges:true",
+                "--memory",
+                "64m",
+                "--memory-swap",
+                "64m",
+                "--cpus",
+                "0.5",
+                "--pids-limit",
+                "16",
+                "--log-driver",
+                "none",
+                READER_IMAGE,
+                "python",
+                "-c",
+                READ_FILE if isinstance(expected, bytes) else READ_TREE,
             )
-            self.receipt["resources"]["reader"]["id"] = reader
-            self.persist()
             archive = await command(
                 "start",
                 "--attach",
@@ -612,7 +565,6 @@ class Desktop:
                 )
             else:
                 result = grade_tree(archive, expected)
-            self.receipt["final_state_captured"] = True
             self.receipt["grading_possible"] = True
             self.receipt["grade"] = result
         except DesktopCommandError as error:
