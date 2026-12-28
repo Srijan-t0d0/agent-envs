@@ -11,14 +11,13 @@ from harness.docker_cli import read_capped
 from rollout_engine.receipt import Receipt
 
 OUTPUT_LIMIT = 4 * 1024 * 1024
+# AWS_PROFILE only names a login in ~/.aws, which a cluster's kubeconfig needs. Variables
+# that hold a key are left out: whoever needs one adds it for that program alone.
+PASSED_ON = ("PATH", "HOME", "PYTHONPATH", "LANG", "AWS_PROFILE")
 
 
 def environment() -> dict[str, str]:
-    return {
-        key: os.environ[key]
-        for key in ("PATH", "HOME", "PYTHONPATH", "LANG")
-        if key in os.environ
-    }
+    return {key: os.environ[key] for key in PASSED_ON if key in os.environ}
 
 
 def signal_group(pid: int, signum: int) -> bool:

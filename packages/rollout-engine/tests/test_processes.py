@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from rollout_engine.processes import Processes, group_gone
+from rollout_engine.processes import Processes, environment, group_gone
 from rollout_engine.receipt import Receipt
 from rollout_engine.recovery import stop_recorded_process
 
@@ -23,6 +23,16 @@ def processes(path: Path) -> Processes:
 def test_a_program_must_carry_the_attempt_id(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="attempt id"):
         asyncio.run(processes(tmp_path).start("agent", "sleep", "60"))
+
+
+def test_programs_get_the_name_of_a_login_but_no_keys(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("AWS_PROFILE", "rollout")
+    for name in ("AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN", "OPENROUTER_API_KEY"):
+        monkeypatch.setenv(name, "secret")
+    assert environment()["AWS_PROFILE"] == "rollout"
+    assert "secret" not in environment().values()
 
 
 def test_an_interrupted_run_stops_the_children_too(tmp_path: Path) -> None:
