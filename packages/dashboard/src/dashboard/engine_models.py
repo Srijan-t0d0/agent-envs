@@ -6,7 +6,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from dashboard.models import Stage
+from dashboard.models import Performance, Stage
 
 ATTEMPT_ID_PATTERN = r"^[0-9a-f]{32}$"
 
@@ -69,6 +69,82 @@ class AttemptDetail(AttemptSummary):
     grader_output: str | None
     screenshots: Literal["none", "available", "missing"]
     files: list[str]  # paths inside the attempt's folder
+
+
+class TimeSpan(BaseModel):
+    start_seconds: float  # since the engine took the attempt from the queue
+    seconds: float
+
+
+class TimelineStep(BaseModel):
+    name: str
+    spans: list[TimeSpan]  # more than one if it was done in parts
+    seconds: float  # all spans together
+    has_failed: bool
+    is_longest: bool  # of all steps after the wait in the queue
+
+
+class AttemptStage(StrEnum):
+    """In the order they happen. The next one starts where the one before ends."""
+
+    QUEUE = "Queue"
+    START_WORLD = "Start world"
+    PREPARE_AGENT = "Prepare agent"
+    AGENT_WORKS = "Agent works"
+    GRADE = "Grade"
+    CLEAN_UP = "Clean up"
+
+
+class TimelineStage(BaseModel):
+    name: AttemptStage
+    start_seconds: float
+    seconds: float | None  # null until it has ended
+    steps: list[TimelineStep]  # only those that have ended
+    unmeasured: list[TimeSpan]  # time that no step covers
+    unmeasured_seconds: float | None  # null until the stage has ended
+
+
+class PodStart(BaseModel):
+    """Seconds since the pod was created, or null where Kubernetes did not say."""
+
+    pod: str
+    machine_found_seconds: float | None
+    pull_seconds: float | None  # the pull alone; 0 if the image was already there
+    container_started_seconds: float | None
+    ready_seconds: float | None
+
+
+class AttemptTimeline(BaseModel):
+    stages: list[TimelineStage]
+    total_seconds: float | None  # without the queue; null until it has finished
+    has_steps: bool  # false for an attempt from before steps were saved
+    saves_turns: bool  # false for an agent that is a script, such as the solution
+    pods: list[PodStart]
+
+
+class AttemptPerformance(Performance):
+    timeline: AttemptTimeline
+
+
+class StepSummary(BaseModel):
+    """One step over the attempts that finished it."""
+
+    stage: AttemptStage
+    name: str
+    attempts: int
+    median_seconds: float
+    slow_seconds: float
+    is_percentile: bool  # false: slow_seconds is the slowest, as there are too few
+
+
+class EngineJobReport(BaseModel):
+    working_share: float | None  # null if no agent saved its turns
+    steps: list[StepSummary]
+    graded: int
+    graded_per_hour: float | None
+    most_running: int
+    broken_worlds: int
+    attempts: list[AttemptSummary]  # newest first
 
 
 class UnpaidAgent(StrEnum):

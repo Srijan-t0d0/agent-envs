@@ -1,11 +1,12 @@
 import type {
   AttemptDetail,
-  Performance,
+  AttemptPerformance,
   Step,
   TrialFile,
 } from "@/client/types.gen.ts";
 import { Tabs, TabsTrigger } from "@/components/ui/tabs";
 import type { BuildFileUrl } from "@/lib/fileUrl.ts";
+import { AttemptTimeline } from "@/performance/AttemptTimeline.tsx";
 import { LazyPerformanceReport } from "@/performance/LazyPerformanceReport.tsx";
 import { EvidenceTab, EvidenceTabsList } from "@/rollout/EvidenceTab.tsx";
 import { RolloutFileList } from "@/rollout/RolloutFileList.tsx";
@@ -13,10 +14,11 @@ import { ScreenViewer } from "@/rollout/ScreenViewer.tsx";
 import { StepDetail } from "@/rollout/StepDetail.tsx";
 
 import { AttemptOutput } from "./AttemptOutput.tsx";
+import { isUnfinished } from "./attemptStatus.ts";
 
 type AttemptEvidenceProps = {
   attempt: AttemptDetail;
-  performance: Performance | undefined;
+  performance: AttemptPerformance | undefined;
   steps: Step[];
   step: Step | undefined;
   onSelectStep: (stepNumber: number) => void;
@@ -65,6 +67,12 @@ export function AttemptEvidence({
         {performance && (
           <LazyPerformanceReport
             performance={performance}
+            time={
+              <AttemptTimeline
+                timeline={performance.timeline}
+                isFinished={!isUnfinished(attempt.status)}
+              />
+            }
             steps={steps}
             selectedStep={step?.number}
             onSelectStep={onSelectStep}

@@ -101,6 +101,34 @@ export type AttemptDetail = {
 };
 
 /**
+ * AttemptPerformance
+ */
+export type AttemptPerformance = {
+    setup: RunSetup;
+    /**
+     * Stages
+     */
+    stages: Array<StageTime>;
+    model_latency: Latency | null;
+    tool_latency: Latency | null;
+    /**
+     * Tools
+     */
+    tools: Array<ToolLatency>;
+    tokens: TokenUsage | null;
+    /**
+     * Reasoning Tokens
+     */
+    reasoning_tokens: number | null;
+    /**
+     * Cost Usd
+     */
+    cost_usd: number | null;
+    resources: ResourceUsage | null;
+    timeline: AttemptTimeline;
+};
+
+/**
  * AttemptReference
  */
 export type AttemptReference = {
@@ -109,6 +137,13 @@ export type AttemptReference = {
      */
     attempt_id: string;
 };
+
+/**
+ * AttemptStage
+ *
+ * In the order they happen. The next one starts where the one before ends.
+ */
+export type AttemptStage = 'Queue' | 'Start world' | 'Prepare agent' | 'Agent works' | 'Grade' | 'Clean up';
 
 /**
  * AttemptStatus
@@ -179,6 +214,32 @@ export type AttemptSummary = {
      * Reward
      */
     reward: number | null;
+};
+
+/**
+ * AttemptTimeline
+ */
+export type AttemptTimeline = {
+    /**
+     * Stages
+     */
+    stages: Array<TimelineStage>;
+    /**
+     * Total Seconds
+     */
+    total_seconds: number | null;
+    /**
+     * Has Steps
+     */
+    has_steps: boolean;
+    /**
+     * Saves Turns
+     */
+    saves_turns: boolean;
+    /**
+     * Pods
+     */
+    pods: Array<PodStart>;
 };
 
 /**
@@ -263,6 +324,40 @@ export type EngineConnection = {
      * Is Connected
      */
     is_connected: boolean;
+};
+
+/**
+ * EngineJobReport
+ */
+export type EngineJobReport = {
+    /**
+     * Working Share
+     */
+    working_share: number | null;
+    /**
+     * Steps
+     */
+    steps: Array<StepSummary>;
+    /**
+     * Graded
+     */
+    graded: number;
+    /**
+     * Graded Per Hour
+     */
+    graded_per_hour: number | null;
+    /**
+     * Most Running
+     */
+    most_running: number;
+    /**
+     * Broken Worlds
+     */
+    broken_worlds: number;
+    /**
+     * Attempts
+     */
+    attempts: Array<AttemptSummary>;
 };
 
 /**
@@ -613,6 +708,34 @@ export type Performance = {
      */
     cost_usd: number | null;
     resources: ResourceUsage | null;
+};
+
+/**
+ * PodStart
+ *
+ * Seconds since the pod was created, or null where Kubernetes did not say.
+ */
+export type PodStart = {
+    /**
+     * Pod
+     */
+    pod: string;
+    /**
+     * Machine Found Seconds
+     */
+    machine_found_seconds: number | null;
+    /**
+     * Pull Seconds
+     */
+    pull_seconds: number | null;
+    /**
+     * Container Started Seconds
+     */
+    container_started_seconds: number | null;
+    /**
+     * Ready Seconds
+     */
+    ready_seconds: number | null;
 };
 
 /**
@@ -1060,6 +1183,35 @@ export type StepPage = {
 };
 
 /**
+ * StepSummary
+ *
+ * One step over the attempts that finished it.
+ */
+export type StepSummary = {
+    stage: AttemptStage;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Attempts
+     */
+    attempts: number;
+    /**
+     * Median Seconds
+     */
+    median_seconds: number;
+    /**
+     * Slow Seconds
+     */
+    slow_seconds: number;
+    /**
+     * Is Percentile
+     */
+    is_percentile: boolean;
+};
+
+/**
  * StepUsage
  *
  * What the containers used during one step. Samples are a second apart, so for
@@ -1175,6 +1327,73 @@ export type TaskSummary = {
      * Last Started At
      */
     last_started_at: string | null;
+};
+
+/**
+ * TimeSpan
+ */
+export type TimeSpan = {
+    /**
+     * Start Seconds
+     */
+    start_seconds: number;
+    /**
+     * Seconds
+     */
+    seconds: number;
+};
+
+/**
+ * TimelineStage
+ */
+export type TimelineStage = {
+    name: AttemptStage;
+    /**
+     * Start Seconds
+     */
+    start_seconds: number;
+    /**
+     * Seconds
+     */
+    seconds: number | null;
+    /**
+     * Steps
+     */
+    steps: Array<TimelineStep>;
+    /**
+     * Unmeasured
+     */
+    unmeasured: Array<TimeSpan>;
+    /**
+     * Unmeasured Seconds
+     */
+    unmeasured_seconds: number | null;
+};
+
+/**
+ * TimelineStep
+ */
+export type TimelineStep = {
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Spans
+     */
+    spans: Array<TimeSpan>;
+    /**
+     * Seconds
+     */
+    seconds: number;
+    /**
+     * Has Failed
+     */
+    has_failed: boolean;
+    /**
+     * Is Longest
+     */
+    is_longest: boolean;
 };
 
 /**
@@ -1465,6 +1684,36 @@ export type GetQueueResponses = {
 
 export type GetQueueResponse = GetQueueResponses[keyof GetQueueResponses];
 
+export type GetEngineJobData = {
+    body?: never;
+    path: {
+        /**
+         * Job Id
+         */
+        job_id: string;
+    };
+    query?: never;
+    url: '/api/engine/jobs/{job_id}';
+};
+
+export type GetEngineJobErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GetEngineJobError = GetEngineJobErrors[keyof GetEngineJobErrors];
+
+export type GetEngineJobResponses = {
+    /**
+     * Successful Response
+     */
+    200: EngineJobReport;
+};
+
+export type GetEngineJobResponse = GetEngineJobResponses[keyof GetEngineJobResponses];
+
 export type GetAttemptData = {
     body?: never;
     path: {
@@ -1520,7 +1769,7 @@ export type GetAttemptPerformanceResponses = {
     /**
      * Successful Response
      */
-    200: Performance;
+    200: AttemptPerformance;
 };
 
 export type GetAttemptPerformanceResponse = GetAttemptPerformanceResponses[keyof GetAttemptPerformanceResponses];
