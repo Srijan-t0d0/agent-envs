@@ -104,6 +104,8 @@ def test_cli_totals(
         "cached_tokens": 0 if fail_after == 0 else 14,
         "output_tokens": 0 if fail_after == 0 else 18,
         "providers": ["test-provider"] * (0 if fail_after == 0 else 4),
+        "error": None if fail_after is None else "bad key or exhausted retries",
+        "failed_calls": [],
     }
     if fail_after is None:
         assert lines[1:] == ["answer: done"]

@@ -10,6 +10,7 @@ from pathlib import Path
 
 from mcp import Client
 
+from harness.evidence import sanitize
 from harness.loop import run_episode
 from harness.model_client import open_provider, pinned
 from harness.openrouter import OpenRouterProvider, ProviderError
@@ -79,6 +80,7 @@ async def main() -> int:
         Client(args.mcp_url) as client,
     ):
         episode = None
+        problem = None
         try:  # catch it inside: anything raised out of Client comes out wrapped
             # Read the task and delegate the bounded MCP conversation to the existing loop.
             episode = await run_episode(
@@ -89,7 +91,8 @@ async def main() -> int:
                 max_turns=args.max_turns,
             )
         except ProviderError as error:
-            print(f"model call failed: {error}", file=sys.stderr)
+            problem = sanitize(str(error))
+            print(f"model call failed: {problem}", file=sys.stderr)
             return 1
         finally:
             # Preserve the existing MCP summary convention, including when no episode completes.
@@ -106,6 +109,8 @@ async def main() -> int:
                     ),
                     "output_tokens": sum(u.get("completion_tokens", 0) for u in usage),
                     "providers": [call["provider"] for call in provider.calls],
+                    "error": problem,
+                    "failed_calls": provider.failed_calls,
                 }
             )
             if args.summary:

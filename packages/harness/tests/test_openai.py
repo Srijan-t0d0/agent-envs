@@ -29,9 +29,8 @@ def test_direct_openai_request_and_usage() -> None:
             assert (
                 await provider.complete([{"role": "user", "content": "hello"}], [])
             )["content"] == "ok"
-            assert provider.calls == [
-                {"provider": "OpenAI", "usage": {"prompt_tokens": 7}}
-            ]
+            (call,) = provider.calls
+            assert (call["provider"], call["usage"]) == ("OpenAI", {"prompt_tokens": 7})
             provider.routing = {"only": ["x"]}
             with pytest.raises(ValueError, match="routing"):
                 await provider.complete([], [])
