@@ -102,6 +102,36 @@ which may take 1.5 GB each.
 `cancel ID` stops an attempt, `retry ID` runs a finished one again in a new world, and
 `export` packs the results after checking them for keys and passwords.
 
+## What is saved, and when
+
+An attempt's folder fills up while it runs, so it can be watched, and a world that dies
+takes little with it:
+
+| File | Written |
+| --- | --- |
+| `attempt.json` | at every step; the grade is final once `state` is `terminal` |
+| `progress.jsonl` | when a stage starts |
+| `resources.jsonl` | every second while the agent runs: CPU time and memory of each container |
+| `agent/output.txt` | as the agent prints it |
+| `agent/episode.jsonl` | for `tools`, copied out of the container every 3 seconds |
+| `agent/browser/`, `agent/desktop/` | as the agent acts; these agents run on this machine |
+| `artifacts/`, `verifier/` | after the agent has stopped |
+| `containers.log` | if there is no grade, or a cluster could not start the world |
+
+`progress.jsonl` and `resources.jsonl` have the format that `evals/run_recorder.py`
+writes for Harbor.
+
+If this machine can disappear too, add `--evidence-bucket NAME` to `attempt` or `run`. It
+uploads the folder to `attempts/ID/` in that S3 bucket every 5 seconds and once at the
+end. It needs the `s3` extra, and finds AWS credentials the way the AWS tools do.
+
+- **The receipt is read first and sent last.** If the bucket's `attempt.json` says
+  `terminal`, every other file has arrived. If it says anything else, there is no result.
+- **A failed upload never changes the grade.** The next one makes up for it. If the last
+  one fails, `evidence_errors` says so, and the files are still in the folder.
+- **Uploads are not checked for secrets**, as `export` does. Links, hidden files outside
+  `artifacts/` and the harness's own wheel are left out.
+
 ## What rebuilding it took
 
 Starting containers and running an agent was the easy part. Most of the code is about
@@ -110,7 +140,8 @@ what happens when something goes wrong:
 - **The order at the end.** Stop the agent, save the state, grade it, delete the world.
   Save before the agent has stopped, and it can still change what is graded.
 - **A crash is not a failure.** If the database dies, nobody knows what the agent did, so
-  there is no grade. Counting it as 0 would blame the agent.
+  there is no grade. Counting it as 0 would blame the agent. The same goes for the agent's
+  own container.
 - **The engine itself can be killed.** Every program and container is written down in
   `attempt.json` before it is started. The next `run` finds them there and removes them.
 - **Process ids are reused.** Recovery stops a program only if its id, start time and
@@ -127,6 +158,9 @@ what happens when something goes wrong:
 | `manifests.py`, `images.py` | translate the Compose file; send images to the cluster |
 | `agent.py` | run the agent, in a process of its own |
 | `attempt.py` | the order of the steps |
+| `evidence/progress.py`, `evidence/resources.py`, `evidence/agent_log.py` | save the stages, the CPU and memory, and the agent's log as they happen |
+| `evidence/store.py`, `evidence/upload.py` | keep a copy of the folder elsewhere |
+| `evidence/s3_store.py` | that copy in S3; only this file uses the AWS SDK |
 | `receipt.py`, `processes.py` | write down what was started, and stop it |
 | `queue.py`, `supervisor.py` | keep jobs in SQLite and run them in slots |
 | `recovery.py` | clean up after an engine that was killed |
