@@ -4,13 +4,14 @@ or the user opens it again."""
 
 from typing import Any
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, Request
 from sqlalchemy import func
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from chatter.conversations import require_channel
-from chatter.models import ClosedConversation, Message, Token, User
+from chatter.models import ClosedConversation, Message, User
+from chatter.ui_auth import current_user, json_body
 from chatter.wire import ApiError
 
 
@@ -63,23 +64,11 @@ def register_ui_routes(app: FastAPI) -> None:
     @app.get("/ui/sidebar")
     @app.post("/ui/sidebar")
     async def sidebar(request: Request) -> dict[str, object]:
-        header = request.headers.get("authorization", "")
-        token = header.removeprefix("Bearer ") if header.startswith("Bearer ") else ""
-        if not token or "\0" in token:
-            raise HTTPException(status_code=401, detail="Unauthorized")
         async with app.state.sessions() as session:
-            credential = await session.get(Token, token)
-            user = await session.get(User, credential.user_id) if credential else None
-            if user is None or user.deleted:
-                raise HTTPException(status_code=401, detail="Unauthorized")
+            user = await current_user(request, session)
             try:
                 if request.method == "POST":
-                    try:
-                        body = await request.json()
-                    except ValueError:
-                        raise ApiError("invalid_arguments") from None
-                    if not isinstance(body, dict):
-                        raise ApiError("invalid_arguments")
+                    body = await json_body(request)
                     await set_closed(session, user, body)
                 return {"ok": True, "closed": await closed_conversations(session, user)}
             except ApiError as exc:

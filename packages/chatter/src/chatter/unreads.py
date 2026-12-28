@@ -2,7 +2,7 @@
 
 from typing import Any
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, Request
 from sqlalchemy import and_, func, literal, or_, tuple_
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import aliased
@@ -17,9 +17,9 @@ from chatter.models import (
     Message,
     Reaction,
     ReadMarker,
-    Token,
     User,
 )
+from chatter.ui_auth import current_user, json_body
 from chatter.wire import ApiError, make_ts
 
 
@@ -553,22 +553,10 @@ def register_ui_routes(app: FastAPI) -> None:
     @app.post("/ui/activity-mark")
     @app.post("/ui/activity-clear")
     async def activity_mark(request: Request) -> dict[str, object]:
-        header = request.headers.get("authorization", "")
-        token = header.removeprefix("Bearer ") if header.startswith("Bearer ") else ""
-        if not token or "\0" in token:
-            raise HTTPException(status_code=401, detail="Unauthorized")
         async with app.state.sessions() as session:
-            credential = await session.get(Token, token)
-            user = await session.get(User, credential.user_id) if credential else None
-            if user is None or user.deleted:
-                raise HTTPException(status_code=401, detail="Unauthorized")
+            user = await current_user(request, session)
             try:
-                try:
-                    body = await request.json()
-                except ValueError:
-                    raise ApiError("invalid_arguments") from None
-                if not isinstance(body, dict):
-                    raise ApiError("invalid_arguments")
+                body = await json_body(request)
                 if request.url.path == "/ui/activity-clear":
                     return {"ok": True, **await clear_activity(session, user, body)}
                 return {"ok": True, **await mark_activity(session, user, body)}

@@ -12,14 +12,15 @@ Private UI routes (like Slack's client-only ``subscriptions.thread.*``):
 import re
 from typing import Any
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, Request
 from sqlalchemy import func, or_, tuple_
 from sqlalchemy.dialects.postgresql import insert
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from chatter.arguments import require
-from chatter.models import Member, Message, ReadMarker, ThreadSubscription, Token, User
+from chatter.models import Member, Message, ReadMarker, ThreadSubscription, User
+from chatter.ui_auth import current_user, json_body
 from chatter.wire import ApiError, make_ts
 
 MENTION = re.compile(r"<@([A-Z0-9]+)>")
@@ -325,25 +326,13 @@ def register_ui_routes(app: FastAPI) -> None:
     @app.get("/ui/thread-subscription")
     @app.post("/ui/thread-subscription")
     async def threads(request: Request) -> dict[str, object]:
-        header = request.headers.get("authorization", "")
-        token = header.removeprefix("Bearer ") if header.startswith("Bearer ") else ""
-        if not token or "\0" in token:
-            raise HTTPException(status_code=401, detail="Unauthorized")
         async with app.state.sessions() as session:
-            credential = await session.get(Token, token)
-            user = await session.get(User, credential.user_id) if credential else None
-            if user is None or user.deleted:
-                raise HTTPException(status_code=401, detail="Unauthorized")
+            user = await current_user(request, session)
             try:
                 if request.url.path == "/ui/threads":
                     return {"ok": True, **await followed_threads(session, user)}
                 if request.method == "POST":
-                    try:
-                        body = await request.json()
-                    except ValueError:
-                        raise ApiError("invalid_arguments") from None
-                    if not isinstance(body, dict):
-                        raise ApiError("invalid_arguments")
+                    body = await json_body(request)
                     if request.url.path == "/ui/draft-send-broadcast":
                         return {
                             "ok": True,

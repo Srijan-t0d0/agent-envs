@@ -11,13 +11,14 @@ from datetime import date, datetime
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, Request
 from sqlalchemy import func
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from chatter.arguments import validate_text
-from chatter.models import Emoji, Token, User, WorldMeta
+from chatter.models import Emoji, User, WorldMeta
+from chatter.ui_auth import bearer_token, current_user, unauthorized
 from chatter.users import user_object
 from chatter.wire import ApiError
 
@@ -420,28 +421,11 @@ def zone_fields(name: str, now: int) -> tuple[str, int]:
     ) if offset else 0
 
 
-def authorized(request: Request) -> str:
-    header = request.headers.get("authorization", "")
-    token = header.removeprefix("Bearer ") if header.startswith("Bearer ") else ""
-    if not token or "\0" in token:
-        raise HTTPException(status_code=401, detail="Unauthorized")
-    return token
-
-
-async def signed_in(session: AsyncSession, token: str) -> User:
-    credential = await session.get(Token, token)
-    user = await session.get(User, credential.user_id) if credential else None
-    if user is None or user.deleted:
-        raise HTTPException(status_code=401, detail="Unauthorized")
-    return user
-
-
 def register_ui_routes(app: FastAPI) -> None:
     @app.api_route("/ui/preferences", methods=["GET", "POST"])
     async def preferences(request: Request) -> dict[str, object]:
-        token = authorized(request)
         async with app.state.sessions() as session:
-            user = await signed_in(session, token)
+            user = await current_user(request, session)
             if request.method == "GET":
                 return {"ok": True, "preferences": preferences_of(user)}
             try:
@@ -523,7 +507,8 @@ def register_ui_routes(app: FastAPI) -> None:
     @app.post("/ui/invite")
     async def invite(request: Request) -> dict[str, object]:
         """Invite People to the workspace: each address becomes a pending member."""
-        token = authorized(request)
+        if bearer_token(request) is None:
+            raise unauthorized()
         try:
             body = await request.json()
         except ValueError:
@@ -532,7 +517,7 @@ def register_ui_routes(app: FastAPI) -> None:
         if not isinstance(emails, list) or not emails or len(emails) > 100:
             return {"ok": False, "error": "invalid_arguments"}
         async with app.state.sessions() as session:
-            user = await signed_in(session, token)
+            user = await current_user(request, session)
             if user.is_bot or user.is_restricted or user.is_ultra_restricted:
                 return {"ok": False, "error": "not_allowed"}
             cleaned: list[str] = []

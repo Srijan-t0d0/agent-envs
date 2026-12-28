@@ -10,7 +10,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, Request
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -33,10 +33,10 @@ from chatter.models import (
     Reminder,
     SavedItem,
     TodoNote,
-    Token,
     User,
     WorldMeta,
 )
+from chatter.ui_auth import current_user, json_body
 from chatter.wire import ApiError, make_ts
 
 SLACKBOT = "USLACKBOT"
@@ -897,15 +897,8 @@ def register_ui_routes(app: FastAPI) -> None:
     @app.post("/ui/todo-update")
     @app.post("/ui/todo-cleanup")
     async def saved_views(request: Request) -> dict[str, object]:
-        header = request.headers.get("authorization", "")
-        token = header.removeprefix("Bearer ") if header.startswith("Bearer ") else ""
-        if not token or "\0" in token:
-            raise HTTPException(status_code=401, detail="Unauthorized")
         async with app.state.sessions() as session:
-            credential = await session.get(Token, token)
-            user = await session.get(User, credential.user_id) if credential else None
-            if user is None or user.deleted:
-                raise HTTPException(status_code=401, detail="Unauthorized")
+            user = await current_user(request, session)
             try:
                 if request.url.path == "/ui/reminders":
                     return {"ok": True, **await ui_reminders(session, user)}
@@ -913,12 +906,7 @@ def register_ui_routes(app: FastAPI) -> None:
                     state = request.query_params.get("state", "in_progress")
                     kind = request.query_params.get("kind", "all")
                     return {"ok": True, **await ui_saved(session, user, state, kind)}
-                try:
-                    body = await request.json()
-                except ValueError:
-                    raise ApiError("invalid_arguments") from None
-                if not isinstance(body, dict):
-                    raise ApiError("invalid_arguments")
+                body = await json_body(request)
                 if request.url.path == "/ui/saved-state":
                     return {"ok": True, **await ui_saved_state(session, user, body)}
                 b4_routes = {

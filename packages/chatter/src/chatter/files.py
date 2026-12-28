@@ -18,7 +18,8 @@ from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from chatter.arguments import require, validate_text
-from chatter.models import Channel, File, FileContent, Member, Token, User, WorldMeta
+from chatter.models import Channel, File, FileContent, Member, User, WorldMeta
+from chatter.ui_auth import find_user
 from chatter.wire import ApiError, make_ts
 
 MAX_BYTES = 50 * 1024 * 1024
@@ -496,18 +497,9 @@ METHODS = {
 def register_routes(app: FastAPI) -> None:
     """Authenticated byte download and the external upload target."""
 
-    async def authenticated(request: Request, session: AsyncSession) -> User | None:
-        header = request.headers.get("authorization", "")
-        token = header.removeprefix("Bearer ") if header.startswith("Bearer ") else ""
-        if not token or "\0" in token:
-            return None
-        credential = await session.get(Token, token)
-        user = await session.get(User, credential.user_id) if credential else None
-        return None if user is None or user.deleted else user
-
     async def serve(request: Request, file_id: str, download: bool) -> Response:
         async with app.state.sessions() as session:
-            user = await authenticated(request, session)
+            user = await find_user(request, session)
             if user is None:
                 return Response("Unauthorized", status_code=401)
             row = await session.get(File, file_id)

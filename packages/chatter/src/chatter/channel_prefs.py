@@ -10,12 +10,13 @@ The bootstrap and ``/ui/sidebar`` payloads carry ``starred_channels``,
 
 from typing import Any
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, Request
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from chatter.conversations import visible_channel
-from chatter.models import ChannelPref, Token, User, WorldMeta
+from chatter.models import ChannelPref, User, WorldMeta
+from chatter.ui_auth import current_user, json_body
 from chatter.wire import ApiError
 
 LEVELS = ("default", "all", "mentions", "nothing")
@@ -199,27 +200,15 @@ def register_ui_routes(app: FastAPI) -> None:
     @app.get("/ui/channel-prefs")
     @app.post("/ui/channel-prefs")
     async def channel_prefs(request: Request) -> dict[str, object]:
-        header = request.headers.get("authorization", "")
-        token = header.removeprefix("Bearer ") if header.startswith("Bearer ") else ""
-        if not token or "\0" in token:
-            raise HTTPException(status_code=401, detail="Unauthorized")
         async with app.state.sessions() as session:
-            credential = await session.get(Token, token)
-            user = await session.get(User, credential.user_id) if credential else None
-            if user is None or user.deleted:
-                raise HTTPException(status_code=401, detail="Unauthorized")
+            user = await current_user(request, session)
             try:
                 if request.method == "GET":
                     args: dict[str, Any] = dict(request.query_params)
                     if "channel" not in args:
                         return {"ok": True, **await sidebar_prefs(session, user)}
                     return {"ok": True, "prefs": await get_prefs(session, user, args)}
-                try:
-                    body = await request.json()
-                except ValueError:
-                    raise ApiError("invalid_arguments") from None
-                if not isinstance(body, dict):
-                    raise ApiError("invalid_arguments")
+                body = await json_body(request)
                 return {"ok": True, "prefs": await set_prefs(session, user, body)}
             except ApiError as exc:
                 await session.rollback()

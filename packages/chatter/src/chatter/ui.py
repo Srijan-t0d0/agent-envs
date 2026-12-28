@@ -4,7 +4,7 @@ import unicodedata
 import uuid
 from typing import Any
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, Request
 from pydantic import BaseModel
 from sqlalchemy import func
 from sqlmodel import col, select
@@ -33,7 +33,8 @@ from chatter.forwarding import (
     project_private_payload,
     resolve_delivery_link,
 )
-from chatter.models import Channel, Emoji, Member, Message, Token, User, WorldMeta
+from chatter.models import Channel, Emoji, Member, Message, User, WorldMeta
+from chatter.ui_auth import current_user, json_body
 from chatter.wire import ApiError
 
 
@@ -166,15 +167,8 @@ def create_ui_app(url: str) -> FastAPI:
     async def scheduled(request: Request) -> dict[str, object]:
         from chatter import scheduled_ui
 
-        header = request.headers.get("authorization", "")
-        token = header.removeprefix("Bearer ") if header.startswith("Bearer ") else ""
-        if not token or "\0" in token:
-            raise HTTPException(status_code=401, detail="Unauthorized")
         async with app.state.sessions() as session:
-            credential = await session.get(Token, token)
-            user = await session.get(User, credential.user_id) if credential else None
-            if user is None or user.deleted:
-                raise HTTPException(status_code=401, detail="Unauthorized")
+            user = await current_user(request, session)
             try:
                 if request.method == "GET":
                     if request.url.path == "/ui/sent":
@@ -213,11 +207,8 @@ def create_ui_app(url: str) -> FastAPI:
                             **await scheduled_ui.list_scheduled(session, user),
                         },
                     )
-                try:
-                    body = await request.json()
-                except ValueError:
-                    raise ApiError("invalid_arguments") from None
-                if not isinstance(body, dict) or any(
+                body = await json_body(request)
+                if any(
                     key in body
                     for key in (
                         "message_link",
@@ -247,15 +238,8 @@ def create_ui_app(url: str) -> FastAPI:
     @app.post("/ui/compose-send")
     @app.get("/ui/compose-drafts")
     async def compose(request: Request) -> dict[str, object]:
-        header = request.headers.get("authorization", "")
-        token = header.removeprefix("Bearer ") if header.startswith("Bearer ") else ""
-        if not token or "\0" in token:
-            raise HTTPException(status_code=401, detail="Unauthorized")
         async with app.state.sessions() as session:
-            credential = await session.get(Token, token)
-            user = await session.get(User, credential.user_id) if credential else None
-            if user is None or user.deleted:
-                raise HTTPException(status_code=401, detail="Unauthorized")
+            user = await current_user(request, session)
             try:
                 if request.url.path == "/ui/compose-drafts":
                     return await project_private_payload(
@@ -277,12 +261,7 @@ def create_ui_app(url: str) -> FastAPI:
                             ),
                         },
                     )
-                try:
-                    body = await request.json()
-                except ValueError:
-                    raise ApiError("invalid_arguments") from None
-                if not isinstance(body, dict):
-                    raise ApiError("invalid_arguments")
+                body = await json_body(request)
                 if request.url.path != "/ui/compose-send":
                     return await project_private_payload(
                         session,
@@ -388,15 +367,8 @@ def create_ui_app(url: str) -> FastAPI:
     @app.post("/ui/draft-send")
     @app.get("/ui/drafts")
     async def drafts(request: Request) -> dict[str, object]:
-        header = request.headers.get("authorization", "")
-        token = header.removeprefix("Bearer ") if header.startswith("Bearer ") else ""
-        if not token or "\0" in token:
-            raise HTTPException(status_code=401, detail="Unauthorized")
         async with app.state.sessions() as session:
-            credential = await session.get(Token, token)
-            user = await session.get(User, credential.user_id) if credential else None
-            if user is None or user.deleted:
-                raise HTTPException(status_code=401, detail="Unauthorized")
+            user = await current_user(request, session)
             try:
                 if request.url.path == "/ui/drafts":
                     return {"ok": True, "drafts": await list_drafts(session, user)}
@@ -407,12 +379,7 @@ def create_ui_app(url: str) -> FastAPI:
                             session, user, dict(request.query_params)
                         ),
                     }
-                try:
-                    body = await request.json()
-                except ValueError:
-                    raise ApiError("invalid_arguments") from None
-                if not isinstance(body, dict):
-                    raise ApiError("invalid_arguments")
+                body = await json_body(request)
                 if request.url.path == "/ui/draft-send":
                     return {"ok": True, **await send_draft(session, user, body)}
                 return {"ok": True, "draft": await save_draft(session, user, body)}
@@ -422,19 +389,8 @@ def create_ui_app(url: str) -> FastAPI:
 
     @app.get("/ui/bootstrap")
     async def bootstrap(request: Request) -> Bootstrap:
-        header = request.headers.get("authorization", "")
-        token = header.removeprefix("Bearer ") if header.startswith("Bearer ") else ""
-        if not token or "\0" in token:
-            raise HTTPException(status_code=401, detail="Unauthorized")
         async with app.state.sessions() as session:
-            credential = await session.get(Token, token)
-            user = (
-                await session.get(User, credential.user_id)
-                if credential is not None
-                else None
-            )
-            if user is None or user.deleted:
-                raise HTTPException(status_code=401, detail="Unauthorized")
+            user = await current_user(request, session)
             users = (await session.exec(select(User))).all()
             clock = await session.get(WorldMeta, "clock_us")
             assert clock is not None
@@ -467,21 +423,11 @@ def create_ui_app(url: str) -> FastAPI:
 
     @app.post("/ui/forward")
     async def forward(request: Request) -> dict[str, object]:
-        header = request.headers.get("authorization", "")
-        token = header.removeprefix("Bearer ") if header.startswith("Bearer ") else ""
-        if not token or "\0" in token:
-            raise HTTPException(status_code=401, detail="Unauthorized")
         async with app.state.sessions() as session:
-            credential = await session.get(Token, token)
-            user = await session.get(User, credential.user_id) if credential else None
-            if user is None or user.deleted:
-                raise HTTPException(status_code=401, detail="Unauthorized")
+            user = await current_user(request, session)
             try:
-                try:
-                    body = await request.json()
-                except ValueError:
-                    raise ApiError("invalid_arguments") from None
-                if not isinstance(body, dict) or set(body) - {
+                body = await json_body(request)
+                if set(body) - {
                     "source_channel",
                     "source_ts",
                     "channel",
@@ -603,15 +549,8 @@ def create_ui_app(url: str) -> FastAPI:
     @app.get("/ui/history")
     @app.get("/ui/replies")
     async def display_messages(request: Request) -> dict[str, object]:
-        header = request.headers.get("authorization", "")
-        token = header.removeprefix("Bearer ") if header.startswith("Bearer ") else ""
-        if not token or "\0" in token:
-            raise HTTPException(status_code=401, detail="Unauthorized")
         async with app.state.sessions() as session:
-            credential = await session.get(Token, token)
-            user = await session.get(User, credential.user_id) if credential else None
-            if user is None or user.deleted:
-                raise HTTPException(status_code=401, detail="Unauthorized")
+            user = await current_user(request, session)
             try:
                 handler = (
                     conversations_history
@@ -633,15 +572,8 @@ def create_ui_app(url: str) -> FastAPI:
     async def unread_views(request: Request) -> dict[str, object]:
         from chatter import unreads
 
-        header = request.headers.get("authorization", "")
-        token = header.removeprefix("Bearer ") if header.startswith("Bearer ") else ""
-        if not token or "\0" in token:
-            raise HTTPException(status_code=401, detail="Unauthorized")
         async with app.state.sessions() as session:
-            credential = await session.get(Token, token)
-            user = await session.get(User, credential.user_id) if credential else None
-            if user is None or user.deleted:
-                raise HTTPException(status_code=401, detail="Unauthorized")
+            user = await current_user(request, session)
             try:
                 if request.url.path == "/ui/activity":
                     return {
@@ -655,12 +587,7 @@ def create_ui_app(url: str) -> FastAPI:
                         ),
                     }
                 if request.url.path == "/ui/thread-mark":
-                    try:
-                        body = await request.json()
-                    except ValueError:
-                        raise ApiError("invalid_arguments") from None
-                    if not isinstance(body, dict):
-                        raise ApiError("invalid_arguments")
+                    body = await json_body(request)
                     return {
                         "ok": True,
                         **await unreads.mark_thread(session, user, body),
@@ -679,15 +606,8 @@ def create_ui_app(url: str) -> FastAPI:
 
     @app.post("/ui/group-name")
     async def group_name(request: Request, body: GroupName) -> dict[str, object]:
-        header = request.headers.get("authorization", "")
-        token = header.removeprefix("Bearer ") if header.startswith("Bearer ") else ""
-        if not token or "\0" in token:
-            raise HTTPException(status_code=401, detail="Unauthorized")
         async with app.state.sessions() as session:
-            credential = await session.get(Token, token)
-            user = await session.get(User, credential.user_id) if credential else None
-            if user is None or user.deleted:
-                raise HTTPException(status_code=401, detail="Unauthorized")
+            user = await current_user(request, session)
             try:
                 channel, name = await locked_group(
                     session,
@@ -706,15 +626,8 @@ def create_ui_app(url: str) -> FastAPI:
 
     @app.post("/ui/group-send")
     async def group_send(request: Request, body: GroupSend) -> dict[str, object]:
-        header = request.headers.get("authorization", "")
-        token = header.removeprefix("Bearer ") if header.startswith("Bearer ") else ""
-        if not token or "\0" in token:
-            raise HTTPException(status_code=401, detail="Unauthorized")
         async with app.state.sessions() as session:
-            credential = await session.get(Token, token)
-            user = await session.get(User, credential.user_id) if credential else None
-            if user is None or user.deleted:
-                raise HTTPException(status_code=401, detail="Unauthorized")
+            user = await current_user(request, session)
             try:
                 channel, name = await locked_group(
                     session, user, body.channel, body.name, body.expected_name
@@ -744,15 +657,8 @@ def create_ui_app(url: str) -> FastAPI:
     async def replace_private_channel(
         request: Request, body: ReplacePrivateChannel
     ) -> dict[str, object]:
-        header = request.headers.get("authorization", "")
-        token = header.removeprefix("Bearer ") if header.startswith("Bearer ") else ""
-        if not token or "\0" in token:
-            raise HTTPException(status_code=401, detail="Unauthorized")
         async with app.state.sessions() as session:
-            credential = await session.get(Token, token)
-            user = await session.get(User, credential.user_id) if credential else None
-            if user is None or user.deleted:
-                raise HTTPException(status_code=401, detail="Unauthorized")
+            user = await current_user(request, session)
             try:
                 await lock_names(session)
                 old = await management_channel(session, user, {"channel": body.channel})

@@ -38,6 +38,7 @@ from chatter.models import (
     WorldMeta,
 )
 from chatter.rich_text import fallback, validate_blocks
+from chatter.ui_auth import current_user, json_body
 from chatter.wire import ApiError, decode_cursor, encode_cursor, make_ts, ts_key
 
 
@@ -1500,29 +1501,15 @@ async def convert_to_private(
 
 
 def register_channel_admin_routes(app: Any) -> None:
-    from fastapi import HTTPException, Request
-
-    from chatter.models import Token
+    from fastapi import Request
 
     @app.post("/ui/channel-delete")
     @app.post("/ui/channel-convert-private")
     async def channel_admin(request: Request) -> dict[str, object]:
-        header = request.headers.get("authorization", "")
-        token = header.removeprefix("Bearer ") if header.startswith("Bearer ") else ""
-        if not token or "\0" in token:
-            raise HTTPException(status_code=401, detail="Unauthorized")
         async with app.state.sessions() as session:
-            credential = await session.get(Token, token)
-            user = await session.get(User, credential.user_id) if credential else None
-            if user is None or user.deleted:
-                raise HTTPException(status_code=401, detail="Unauthorized")
+            user = await current_user(request, session)
             try:
-                try:
-                    body = await request.json()
-                except ValueError:
-                    raise ApiError("invalid_arguments") from None
-                if not isinstance(body, dict):
-                    raise ApiError("invalid_arguments")
+                body = await json_body(request)
                 action = (
                     delete_channel
                     if request.url.path == "/ui/channel-delete"
