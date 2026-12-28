@@ -1442,7 +1442,6 @@ button {
 .composer-actions {
   display: flex;
   align-items: center;
-  height: 40px;
   min-height: 40px;
   gap: 2px;
   padding: 0 6px;
