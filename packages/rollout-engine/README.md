@@ -139,8 +139,10 @@ really broken, and the engine stops. `reconcile ID` cleans one up.
 | `broken_worlds` | those whose world broke; they are not failures |
 | `retried` | those that a newer attempt replaces |
 
-`agent_error` and `execution_error` have no grade and are only in `by_status`. Look at
-them before you compare agents.
+`agent_error`, `execution_error` and `model_error` have no grade and are only in
+`by_status`. Look at them before you compare agents. `model_error` means that the model's
+server failed or refused; it is not retried by itself, because a wrong key or an empty
+account would only fail again.
 
 ## Use it from a trainer
 

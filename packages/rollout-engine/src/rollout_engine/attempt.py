@@ -16,6 +16,7 @@ from pathlib import Path
 
 from harness.evidence import save
 from harness.model_client import SERVICES
+from harness.model_server import server_key
 from harness.sandbox import recover_sandbox
 from rollout_engine.open_world import open_world, remove_world
 from rollout_engine.processes import Processes, environment, uninterrupted
@@ -97,6 +98,8 @@ class Attempt:
         if self.agent.model is not None:
             name = SERVICES[self.agent.provider].key_name
             env[name] = os.environ[name]
+        if self.agent.model_server is not None:
+            env |= server_key()
         await self.processes.run(
             *("agent", sys.executable, "-m", "rollout_engine.agent", str(self.path)),
             env=env,
@@ -104,7 +107,7 @@ class Attempt:
         )
         outcome = json.loads((self.path / "agent" / "outcome.json").read_text())
         self.receipt["primary"] = {
-            "outcome": "completed" if outcome["finished"] else "agent_error",
+            "outcome": outcome["outcome"],
             "stop_reason": outcome["stop_reason"],
             "error": outcome["error"],
         }

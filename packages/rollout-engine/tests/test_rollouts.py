@@ -31,7 +31,7 @@ def receipt(folder: Path, outcome: str, **fields: Any) -> dict[str, Any]:
         ("completed", 0.0, 0.0, "completed"),
         ("completed", None, None, "verification_error"),
         # The model server broke, so an untouched world says nothing about the agent.
-        ("agent_error", 0.0, None, "agent_error"),
+        ("model_error", 0.0, None, "model_error"),
         ("execution_error", 0.0, None, "execution_error"),
     ],
 )

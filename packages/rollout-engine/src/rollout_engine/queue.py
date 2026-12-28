@@ -1,7 +1,7 @@
 """Durable local queue of attempts, in one SQLite file.
 
 Terminal statuses are succeeded, task_failed, verification_error, agent_error,
-execution_error, setup_error, cancelled, interrupted and needs_attention.
+model_error, execution_error, setup_error, cancelled, interrupted and needs_attention.
 Cleanup must report {"status": "complete"}; unknown cleanup is not safe.
 """
 
@@ -165,6 +165,7 @@ class Queue:
                     )
                 elif outcome in (
                     "agent_error",
+                    "model_error",
                     "execution_error",
                     "setup_error",
                     "verification_error",

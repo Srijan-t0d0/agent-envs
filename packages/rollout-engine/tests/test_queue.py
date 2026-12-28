@@ -159,6 +159,7 @@ def test_cancel_precedence(tmp_path: Path, cancel_first: bool) -> None:
         ("completed", False, "task_failed"),
         ("completed", None, "verification_error"),
         ("agent_error", None, "agent_error"),
+        ("model_error", None, "model_error"),
         ("execution_error", None, "execution_error"),
         ("setup_error", None, "setup_error"),
     ],

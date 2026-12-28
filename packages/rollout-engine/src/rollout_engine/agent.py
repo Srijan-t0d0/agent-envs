@@ -34,6 +34,14 @@ FINISHED = {
     *("done", "finish", "answer"),
     *("decision_limit", "action_limit", "max_turns", "protocol_error"),
 }
+# The model gave no reply: an outage or a refusal by its server.
+MODEL_FAILED = {"model_error", "provider_error"}
+
+
+def primary_outcome(stop_reason: str) -> str:
+    if stop_reason in FINISHED:
+        return "completed"
+    return "model_error" if stop_reason in MODEL_FAILED else "agent_error"
 
 
 class World:
@@ -251,7 +259,7 @@ async def main() -> int:
     world.logs.mkdir()
     summary: dict[str, Any] = await AGENTS[world.agent.kind](world)
     outcome = {
-        "finished": summary["stop_reason"] in FINISHED,
+        "outcome": primary_outcome(summary["stop_reason"]),
         **{
             key: summary.get(key)
             for key in ("stop_reason", "error", "usage", "cost_usd", "cleanup_errors")

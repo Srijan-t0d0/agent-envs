@@ -8,21 +8,17 @@ from pathlib import Path
 from typing import Any
 
 from harness.docker_cli import read_capped
-from harness.model_server import server_key
 from rollout_engine.receipt import Receipt
 
 OUTPUT_LIMIT = 4 * 1024 * 1024
 
 
 def environment() -> dict[str, str]:
-    """What a program needs from this one. The agent asks its model server with the key."""
+    """What every program needs from this one. A key goes only to the one that uses it."""
     return {
-        **{
-            key: os.environ[key]
-            for key in ("PATH", "HOME", "PYTHONPATH", "LANG")
-            if key in os.environ
-        },
-        **server_key(),
+        key: os.environ[key]
+        for key in ("PATH", "HOME", "PYTHONPATH", "LANG")
+        if key in os.environ
     }
 
 
