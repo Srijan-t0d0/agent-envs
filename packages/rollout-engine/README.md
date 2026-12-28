@@ -44,7 +44,8 @@ removed. Each attempt keeps its files in `runs/engine/ID/`.
 | `desktop` | screenshots, mouse and keyboard on the task's Linux desktop |
 
 The last four need `--script` or a paid model: `--model NAME --approve-cost`, with
-`OPENROUTER_API_KEY` set.
+`OPENROUTER_API_KEY` set. A model on [a server of your own](#use-it-from-a-trainer) needs
+no approval: `--model NAME --model-url http://HOST:8000/v1`.
 
 ## Run in Kubernetes
 
@@ -102,6 +103,67 @@ which may take 1.5 GB each.
 `cancel ID` stops an attempt, `retry ID` runs a finished one again in a new world, and
 `export` packs the results after checking them for keys and passwords.
 
+## Use it from a trainer
+
+Serve the model you are training with an OpenAI-compatible server, such as vLLM:
+
+```sh
+vllm serve Qwen/Qwen3-8B --host 0.0.0.0 --port 8000 \
+  --enable-auto-tool-choice --tool-call-parser hermes \
+  --logprobs-mode processed_logprobs
+```
+
+Then ask for rollouts. Run this from the repository's folder:
+
+```python
+import asyncio
+from pathlib import Path
+
+from harness.model_server import ModelServer
+from rollout_engine.rollouts import run_rollouts
+from rollout_engine.settings import AgentSettings
+
+policy = ModelServer(
+    url="http://host.docker.internal:8000/v1",  # this machine, seen from a container
+    model="Qwen/Qwen3-8B",
+    record_tokens=True,
+)
+
+
+async def main() -> None:
+    rollouts = await run_rollouts(
+        [Path("tasks/chatter-post"), Path("tasks/refund-over-limit")],
+        AgentSettings(kind="tools", model_server=policy),
+        repeats=8,
+        max_running=4,
+        root=Path("runs/training"),
+    )
+    for rollout in rollouts:
+        if rollout.reward is None:
+            print(rollout.task, rollout.status, rollout.error, rollout.folder)
+            continue
+        for turn in rollout.turns:
+            print(rollout.task, rollout.reward, len(turn.tokens.reply_token_ids))
+
+
+asyncio.run(main())
+```
+
+- **A reward of `None` is not 0.** The world or the model server broke, so the agent did
+  nothing wrong. Leave that rollout out; training on it as a failure teaches the model
+  something false.
+- **Each turn has the exact tokens:** `prompt_token_ids`, `reply_token_ids` and one number
+  per reply token in `reply_logprobs`. Do not make them again from the text, which can
+  give other tokens. If the server leaves any out, the rollout fails and says so.
+- **The server decides how to sample.** The engine sends no temperature. By default vLLM
+  reports log-probabilities from before the temperature was applied;
+  `processed_logprobs` reports the ones it sampled with.
+- **A key is optional** and comes only from `MODEL_SERVER_API_KEY`. The URL is saved with
+  each attempt, so a URL with a password in it is refused.
+- **`tools` calls the server from the agent's container.** The agents that use a screen
+  call it from this machine, where the host is `127.0.0.1`.
+- **Cancelling is safe.** The call ends only after every world has been removed.
+
 ## What rebuilding it took
 
 Starting containers and running an agent was the easy part. Most of the code is about
@@ -127,6 +189,7 @@ what happens when something goes wrong:
 | `manifests.py`, `images.py` | translate the Compose file; send images to the cluster |
 | `agent.py` | run the agent, in a process of its own |
 | `attempt.py` | the order of the steps |
+| `rollouts.py` | run attempts for a trainer, and return rewards and tokens |
 | `receipt.py`, `processes.py` | write down what was started, and stop it |
 | `queue.py`, `supervisor.py` | keep jobs in SQLite and run them in slots |
 | `recovery.py` | clean up after an engine that was killed |
@@ -143,9 +206,11 @@ container. It runs only tasks with a Compose file.
 ```sh
 uv run --no-sync pytest packages/rollout-engine/tests
 ROLLOUT_ENGINE_LIVE=docker uv run --no-sync pytest packages/rollout-engine/tests/test_live.py
+ROLLOUT_ENGINE_LIVE=docker uv run --no-sync pytest packages/rollout-engine/tests/test_live_rollouts.py
 ROLLOUT_ENGINE_LIVE=cluster uv run --no-sync pytest packages/rollout-engine/tests/test_live.py
 ```
 
-The last two start real containers: it cancels an attempt, kills the engine at two
-moments and crashes a world. [An earlier version's report](reports/verification.md)
+The last three start real containers. `test_live.py` cancels an attempt, kills the engine
+at two moments and crashes a world. `test_live_rollouts.py` makes a trainer's call to a
+stand-in for a model server. [An earlier version's report](reports/verification.md)
 describes an engine that ran only one Chatter task, through its own containers.
