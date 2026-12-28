@@ -351,6 +351,9 @@ class VisualBrowser:
     async def settle(self) -> None:
         await self.bounded(asyncio.sleep(0.1))
 
+    def is_running(self) -> bool:
+        return self.browser is not None and self.browser.is_connected()
+
     async def close(self) -> list[Message]:
         """Close everything that was opened; report failures instead of raising."""
         closers: list[tuple[str, Callable[[], Awaitable[None]]]] = []
@@ -366,6 +369,9 @@ class VisualBrowser:
                 async with asyncio.timeout(2):
                     await close()
             except Exception as error:  # noqa: BLE001 - still close the others
+                # Cancelling stops the browser too, which leaves nothing to close.
+                if name == "context" and not self.is_running():
+                    continue
                 errors.append({"resource": name, "type": type(error).__name__})
         return errors
 
