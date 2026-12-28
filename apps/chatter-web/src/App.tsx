@@ -26,7 +26,6 @@ import {
   deleteMessage,
   openDm,
   setGroupName as saveGroupName,
-  postMessage,
   loadUpdates,
   markConversation,
   markThread,
@@ -1295,22 +1294,14 @@ export function App() {
       [channel]: { ...(previous[channel] ?? emptyComposer), ...patch },
     }));
   }
-  async function send(channel: string, threadTs?: string, picker = false) {
-    const key = picker
-      ? "picker"
-      : threadTs
-        ? JSON.stringify([channel, threadTs])
-        : channel;
+  async function send(channel: string, threadTs?: string) {
+    const key = threadTs ? JSON.stringify([channel, threadTs]) : channel;
     const state = {
       ...(composers[key] ?? emptyComposer),
-      draft: picker
-        ? (composers[key]?.draft ?? "")
-        : drafts.get(channel, threadTs).text,
-      blocks: picker
-        ? (composers[key]?.blocks ?? null)
-        : drafts.get(channel, threadTs).blocks,
+      draft: drafts.get(channel, threadTs).text,
+      blocks: drafts.get(channel, threadTs).blocks,
     };
-    const pendingFiles = picker ? [] : (attachmentsRef.current[key] ?? []);
+    const pendingFiles = attachmentsRef.current[key] ?? [];
     const ready = pendingFiles.filter(
       (item) => item.status === "ready" && item.file,
     );
@@ -1323,15 +1314,13 @@ export function App() {
     pending.current.add(key);
     updateComposer(key, { pending: true, error: "" });
     try {
-      const posted = picker
-        ? await postMessage(channel, state.draft, threadTs)
-        : await drafts.send(
-            channel,
-            state.draft,
-            threadTs,
-            state.blocks,
-            ready.map((item) => item.file!.id),
-          );
+      const posted = await drafts.send(
+        channel,
+        state.draft,
+        threadTs,
+        state.blocks,
+        ready.map((item) => item.file!.id),
+      );
       if (ready.length) {
         const sent = new Set(ready.map((item) => item.localId));
         setAttachments((old) => ({
@@ -1374,26 +1363,11 @@ export function App() {
             pending: false,
             error: "",
             draft: current.draft === state.draft ? "" : current.draft,
-            confirmed: picker
-              ? current.confirmed
-              : [
-                  ...current.confirmed.filter((m) => m.ts !== posted.ts),
-                  posted,
-                ],
+            confirmed: [
+              ...current.confirmed.filter((m) => m.ts !== posted.ts),
+              posted,
+            ],
           },
-          ...(picker
-            ? {
-                [channel]: {
-                  ...(previous[channel] ?? emptyComposer),
-                  confirmed: [
-                    ...(previous[channel]?.confirmed ?? []).filter(
-                      (m) => m.ts !== posted.ts,
-                    ),
-                    posted,
-                  ],
-                },
-              }
-            : {}),
         };
       });
     } catch (reason: unknown) {
