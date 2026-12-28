@@ -83,6 +83,13 @@ def parser() -> argparse.ArgumentParser:
         default=1,
         help="maximum concurrent attempts (default: %(default)s)",
     )
+    run.add_argument(
+        "--max-stuck",
+        type=int,
+        default=0,
+        help="attempts that may need attention before new work stops "
+        "(default: %(default)s; less than --max-running)",
+    )
     add_cluster_options(run)
     status = sub.add_parser(
         "status",
@@ -163,7 +170,11 @@ async def main() -> int:
         for signum in (signal.SIGTERM, signal.SIGINT):
             loop.add_signal_handler(signum, stop.set)
         rows = await run_queue(
-            args.root, args.max_running, stop=stop, cluster=read_cluster_options(args)
+            args.root,
+            args.max_running,
+            max_stuck=args.max_stuck,
+            stop=stop,
+            cluster=read_cluster_options(args),
         )
         print(
             json.dumps(

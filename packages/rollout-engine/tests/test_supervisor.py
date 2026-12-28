@@ -79,3 +79,28 @@ def test_an_unclean_attempt_stops_new_work(
     assert [row["status"] for row in rows] == ["needs_attention", "queued"]
     with pytest.raises(RuntimeError, match="reconciliation"):
         asyncio.run(run_queue(tmp_path))
+
+
+def test_stuck_attempts_take_a_place_until_there_are_too_many(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    started = running = most_after_stuck = 0
+
+    async def attempt(options: AttemptOptions) -> dict[str, Any]:
+        nonlocal started, running, most_after_stuck
+        started += 1
+        number = started
+        if number > 2:
+            running += 1
+            most_after_stuck = max(most_after_stuck, running)
+            await asyncio.sleep(0.02)
+            running -= 1
+        return finished(cleanup="failed" if number in {1, 5} else "complete")
+
+    monkeypatch.setattr("rollout_engine.supervisor.run_attempt", attempt)
+    Queue(tmp_path).submit(config(repeats=8))
+    rows = asyncio.run(run_queue(tmp_path, max_running=2, max_stuck=1))
+    statuses = [row["status"] for row in rows]
+    assert statuses[:5] == ["needs_attention", *["succeeded"] * 3, "needs_attention"]
+    assert set(statuses[5:]) == {"queued"}
+    assert most_after_stuck == 1

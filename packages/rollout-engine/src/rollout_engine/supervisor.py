@@ -91,20 +91,27 @@ class Controller:
         self,
         queue: Queue,
         max_running: int,
+        max_stuck: int,
         stop: asyncio.Event,
         cluster: ClusterSettings | None,
     ) -> None:
         self.queue = queue
         self.max_running = max_running
+        self.max_stuck = max_stuck
         self.stop = stop
         self.cluster = cluster
         self.owner = uuid.uuid4().hex
         self.running: list[RunningAttempt] = []
-        self.has_stuck_attempt = False
+        self.stuck_count = 0
 
     @property
     def stopping(self) -> bool:
-        return self.has_stuck_attempt or self.stop.is_set()
+        return self.stuck_count > self.max_stuck or self.stop.is_set()
+
+    @property
+    def has_room(self) -> bool:
+        """A stuck attempt may still hold its world, so it takes a place too."""
+        return len(self.running) + self.stuck_count < self.max_running
 
     async def run(self) -> None:
         await self.recover_lost_attempts()
@@ -122,12 +129,14 @@ class Controller:
 
     async def recover_lost_attempts(self) -> None:
         """Clean up what an engine that was killed left behind."""
-        if any(row["status"] == "needs_attention" for row in self.queue.rows()):
+        self.stuck_count = self.queue.count("needs_attention")
+        if self.stuck_count > self.max_stuck:
             raise RuntimeError("Unresolved resources require explicit reconciliation")
         for row in self.queue.running():
             result = await recover_attempt(self.queue.root, row)
             self.queue.interrupt(row["id"], row["token"], result)
-            if result["cleanup"]["status"] != "complete":
+            self.stuck_count = self.queue.count("needs_attention")
+            if self.stuck_count > self.max_stuck:
                 raise RuntimeError(
                     "Recovery needs operator attention; no replacement work started"
                 )
@@ -150,13 +159,11 @@ class Controller:
             record = self.queue.interrupt if self.stopping else self.queue.finish
             record(item.ident, item.token, result)
         # Ask the queue: a cancelled attempt can be stuck even after a clean result.
-        self.has_stuck_attempt = any(
-            row["status"] == "needs_attention" for row in self.queue.rows()
-        )
+        self.stuck_count = self.queue.count("needs_attention")
 
     def claim_attempts(self) -> None:
-        while not self.stopping and len(self.running) < self.max_running:
-            row = self.queue.claim(self.owner)
+        while not self.stopping and self.has_room:
+            row = self.queue.claim(self.owner, self.max_stuck)
             if row is None:
                 return
             execution = asyncio.create_task(
@@ -204,17 +211,23 @@ async def run_queue(
     root: Path,
     max_running: int = 1,
     *,
+    max_stuck: int = 0,
     stop: asyncio.Event | None = None,
     cluster: ClusterSettings | None = None,
 ) -> list[Message]:
-    """Run until the queue is empty, the engine is stopped or an attempt is stuck."""
+    """Run until the queue is empty, the engine is stopped or too many are stuck."""
     if type(max_running) is not int or not 1 <= max_running <= 16:
         raise ValueError("max_running must be between 1 and 16")
+    if type(max_stuck) is not int or not 0 <= max_stuck < max_running:
+        raise ValueError("max_stuck must be at least 0 and less than max_running")
     root = root.resolve()
     lock = SupervisorLock(root)
     try:
         queue = Queue(root)
-        await Controller(queue, max_running, stop or asyncio.Event(), cluster).run()
+        controller = Controller(
+            queue, max_running, max_stuck, stop or asyncio.Event(), cluster
+        )
+        await controller.run()
         return queue.rows()
     finally:
         lock.close()

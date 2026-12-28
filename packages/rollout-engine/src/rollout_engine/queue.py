@@ -78,11 +78,10 @@ class Queue:
                 )
         return job_id
 
-    def claim(self, owner: str) -> dict[str, Any] | None:
+    def claim(self, owner: str, max_stuck: int = 0) -> dict[str, Any] | None:
+        """Take the oldest queued attempt, unless too many others are stuck."""
         with self._transaction() as db:
-            if db.execute(
-                "SELECT 1 FROM attempts WHERE status='needs_attention' LIMIT 1"
-            ).fetchone():
+            if self._count(db, "needs_attention") > max_stuck:
                 return None
             row = db.execute(
                 "SELECT id FROM attempts WHERE status='queued' AND cancel_requested=0 ORDER BY created_at, rowid LIMIT 1"
@@ -213,6 +212,14 @@ class Queue:
             item["result"] = json.loads(raw) if raw is not None else None
             result.append(item)
         return result
+
+    def _count(self, db: sqlite3.Connection, status: str) -> int:
+        query = "SELECT COUNT(*) FROM attempts WHERE status=?"
+        return int(db.execute(query, (status,)).fetchone()[0])
+
+    def count(self, status: str) -> int:
+        with closing(self._connect()) as db:
+            return self._count(db, status)
 
     def rows(self, job_id: str | None = None) -> list[dict[str, Any]]:
         with closing(self._connect()) as db:
