@@ -53,7 +53,7 @@ import { Drafts, type OutgoingTab } from "./Drafts";
 import { DraftStatus, useDrafts } from "./useDrafts";
 import { useComposeDrafts } from "./useComposeDrafts";
 import { RichEditor } from "./RichEditor";
-import { hasRichContent, type RichBlocks } from "./rich-text";
+import { hasRichContent } from "./rich-text";
 import { ScheduleButton, scheduledTime, useScheduled } from "./Scheduling";
 import {
   MissingMessageTarget,
@@ -64,6 +64,7 @@ import { messageKey } from "./messageKey";
 import { SendConfirmation } from "./SendConfirmation";
 import { useAttachments } from "./useAttachments";
 import { useChannelManagement } from "./useChannelManagement";
+import { emptyComposer, useComposers } from "./useComposers";
 import { useForwarding } from "./useForwarding";
 import { useMessageEdits } from "./useMessageEdits";
 import { useReactions } from "./useReactions";
@@ -74,21 +75,6 @@ import {
   searchFromUrl,
   selectedFromUrl,
 } from "./urlState";
-
-type ComposeState = {
-  draft: string;
-  blocks: RichBlocks | null;
-  pending: boolean;
-  error: string;
-  confirmed: Message[];
-};
-const emptyComposer: ComposeState = {
-  draft: "",
-  blocks: null,
-  pending: false,
-  error: "",
-  confirmed: [],
-};
 
 export function App() {
   const drafts = useDrafts();
@@ -258,11 +244,10 @@ export function App() {
     if (generation === workspaceGeneration.current) setWorkspace(value);
     return value;
   }
-  const [composers, setComposers] = useState<Record<string, ComposeState>>({});
   const attachments = useAttachments();
-  const pending = useRef(new Set<string>());
   const reactions = useReactions(workspace);
   const edits = useMessageEdits();
+  const composers = useComposers({ drafts, attachments, edits });
   const [metadataEpoch, setMetadataEpoch] = useState<Record<string, number>>(
     {},
   );
@@ -669,69 +654,6 @@ export function App() {
     );
     setSelected(channel.id);
   }
-  function updateComposer(channel: string, patch: Partial<ComposeState>) {
-    setComposers((previous) => ({
-      ...previous,
-      [channel]: { ...(previous[channel] ?? emptyComposer), ...patch },
-    }));
-  }
-  async function send(channel: string, threadTs?: string) {
-    const key = threadTs ? messageKey(channel, threadTs) : channel;
-    const state = {
-      ...(composers[key] ?? emptyComposer),
-      draft: drafts.get(channel, threadTs).text,
-      blocks: drafts.get(channel, threadTs).blocks,
-    };
-    const pendingFiles = attachments.pendingFor(key);
-    const ready = pendingFiles.filter(
-      (item) => item.status === "ready" && item.file,
-    );
-    if (pendingFiles.some((item) => item.status === "uploading")) return;
-    if (
-      (!hasRichContent(state.draft, state.blocks) && !ready.length) ||
-      pending.current.has(key)
-    )
-      return;
-    pending.current.add(key);
-    updateComposer(key, { pending: true, error: "" });
-    try {
-      const posted = await drafts.send(
-        channel,
-        state.draft,
-        threadTs,
-        state.blocks,
-        ready.map((item) => item.file!.id),
-      );
-      if (ready.length) attachments.dropSent(key, ready);
-      if (threadTs) edits.countReply(channel, threadTs);
-      setComposers((previous) => {
-        const current = previous[key] ?? emptyComposer;
-        return {
-          ...previous,
-          [key]: {
-            ...current,
-            pending: false,
-            error: "",
-            draft: current.draft === state.draft ? "" : current.draft,
-            confirmed: [
-              ...current.confirmed.filter((m) => m.ts !== posted.ts),
-              posted,
-            ],
-          },
-        };
-      });
-    } catch (reason: unknown) {
-      const detail =
-        reason instanceof Error ? reason.message : "Connection interrupted.";
-      updateComposer(key, {
-        pending: false,
-        error: `Send not confirmed: ${detail}. Your draft is kept. ${threadTs ? "Reload or reopen this thread and check its replies" : "Check channel history"} before trying again; the message may already have been saved.`,
-      });
-    } finally {
-      pending.current.delete(key);
-    }
-  }
-
   async function scheduleMessage(
     channelId: string,
     thread: string,
@@ -743,10 +665,9 @@ export function App() {
       : thread
         ? messageKey(channelId, thread)
         : channelId;
-    if (pending.current.has(key))
-      throw new Error("Action already in progress.");
-    pending.current.add(key);
-    updateComposer(key, { pending: true, error: "" });
+    if (composers.isLocked(key)) throw new Error("Action already in progress.");
+    composers.lock(key);
+    composers.patch(key, { pending: true, error: "" });
     setScheduleNotice("");
     try {
       if (picker) {
@@ -792,8 +713,8 @@ export function App() {
         );
       throw reason;
     } finally {
-      pending.current.delete(key);
-      updateComposer(key, { pending: false });
+      composers.unlock(key);
+      composers.patch(key, { pending: false });
     }
   }
   function showScheduled() {
@@ -833,8 +754,8 @@ export function App() {
       ...composeDrafts.get(id).current,
       users: [...composeDrafts.get(id).current.users],
     };
-    if (pending.current.has(pickerKey)) return;
-    pending.current.add(pickerKey);
+    if (composers.isLocked(pickerKey)) return;
+    composers.lock(pickerKey);
     setDmPending(true);
     setDmError("");
     try {
@@ -881,7 +802,7 @@ export function App() {
           "Scheduled action not confirmed. Your text is kept; check Scheduled before trying again.",
         );
     } finally {
-      pending.current.delete(pickerKey);
+      composers.unlock(pickerKey);
       setDmPending(false);
     }
   }
@@ -937,7 +858,7 @@ export function App() {
     if (
       (!recipients.length && !pickerTarget) ||
       !hasRichContent(composeDraft.text, composeDraft.blocks) ||
-      pending.current.has(pickerKey) ||
+      composers.isLocked(pickerKey) ||
       dmUnknown ||
       composeEntry.error
     )
@@ -946,10 +867,10 @@ export function App() {
     const key = recipientKey.current;
     const navigation = navigationGeneration.current;
     const expected = { ...composeDraft, users: [...composeDraft.users] };
-    pending.current.add(pickerKey);
+    composers.lock(pickerKey);
     setDmPending(true);
     setDmError("");
-    updateComposer(pickerKey, { pending: true, error: "" });
+    composers.patch(pickerKey, { pending: true, error: "" });
     let sent: Message | undefined;
     try {
       const { channel: id, posted } = await composeDrafts.send(
@@ -958,22 +879,8 @@ export function App() {
       );
       sent = posted;
       if (expected.name.trim()) refreshMetadataHistory(id);
-      setComposers((previous) => ({
-        ...previous,
-        [pickerKey]: {
-          ...(previous[pickerKey] ?? emptyComposer),
-          pending: false,
-        },
-        [id]: {
-          ...(previous[id] ?? emptyComposer),
-          confirmed: [
-            ...(previous[id]?.confirmed ?? []).filter(
-              (message) => message.ts !== posted.ts,
-            ),
-            posted,
-          ],
-        },
-      }));
+      composers.patch(pickerKey, { pending: false });
+      composers.confirm(id, posted);
       await refreshWorkspace(new AbortController().signal);
       if (
         navigation !== navigationGeneration.current ||
@@ -1001,13 +908,7 @@ export function App() {
         return;
       if (sent) {
         const posted = sent;
-        setComposers((previous) => ({
-          ...previous,
-          [pickerKey]: {
-            ...(previous[pickerKey] ?? emptyComposer),
-            confirmed: [posted],
-          },
-        }));
+        composers.patch(pickerKey, { confirmed: [posted] });
       }
       setDmUnknown(true);
       setDmError(
@@ -1018,8 +919,8 @@ export function App() {
             : "Send outcome unknown. Reload and check history before trying again; the message and name may have been saved.",
       );
     } finally {
-      pending.current.delete(pickerKey);
-      updateComposer(pickerKey, { pending: false });
+      composers.unlock(pickerKey);
+      composers.patch(pickerKey, { pending: false });
       if (draftId === activeComposeId.current) setDmPending(false);
     }
   }
@@ -1194,16 +1095,16 @@ export function App() {
       : undefined;
   const composer = picking
     ? {
-        ...(composers[pickerKey] ?? emptyComposer),
-        pending: Boolean(composers[pickerKey]?.pending) || composeDraft.deleted,
+        ...composers.state(pickerKey),
+        pending: composers.state(pickerKey).pending || composeDraft.deleted,
         sendDisabled: Boolean(composeEntry.error),
         draft: composeDraft.text,
         blocks: composeDraft.blocks,
-        confirmed: channel ? (composers[channel.id]?.confirmed ?? []) : [],
+        confirmed: channel ? composers.state(channel.id).confirmed : [],
       }
     : channel
       ? {
-          ...(composers[channel.id] ?? emptyComposer),
+          ...composers.state(channel.id),
           ...attachments.composerFiles(channel.id),
           sendDisabled: Boolean(drafts.get(channel.id).error),
           draft: drafts.get(channel.id).text,
@@ -1782,7 +1683,7 @@ export function App() {
         ) : picking &&
           composeDraft.deleted &&
           !dmPending &&
-          !composers[pickerKey]?.confirmed.length ? (
+          !composers.state(pickerKey).confirmed.length ? (
           <div className="state-panel">
             <h1>Draft unavailable</h1>
             <p role="alert">This draft has already been sent or deleted.</p>
@@ -2015,7 +1916,7 @@ export function App() {
                     ? composeDraft.scheduled_id
                       ? editScheduledAction("update")
                       : sendPicker()
-                    : send(channel.id))
+                    : composers.send(channel.id))
                 }
                 scheduleAction={
                   !composeDraft.scheduled_id || !picking ? (
@@ -2101,7 +2002,7 @@ export function App() {
                     disabled={
                       !channel.is_member ||
                       channel.is_archived ||
-                      Boolean(composers[messageKey(channel.id, ts)]?.pending) ||
+                      composers.state(messageKey(channel.id, ts)).pending ||
                       Boolean(drafts.get(channel.id, ts).error) ||
                       !hasRichContent(
                         drafts.get(channel.id, ts).text,
@@ -2118,7 +2019,7 @@ export function App() {
                   edits.rememberParent(channel.id, parent)
                 }
                 threadComposer={(ts) => ({
-                  ...(composers[messageKey(channel.id, ts)] ?? emptyComposer),
+                  ...composers.state(messageKey(channel.id, ts)),
                   ...attachments.composerFiles(messageKey(channel.id, ts)),
                   sendDisabled: Boolean(drafts.get(channel.id, ts).error),
                   draft: drafts.get(channel.id, ts).text,
@@ -2135,7 +2036,7 @@ export function App() {
                 onThreadDraft={(ts, draft, blocks) =>
                   drafts.change(channel.id, draft, ts, blocks)
                 }
-                onThreadSend={(ts) => void send(channel.id, ts)}
+                onThreadSend={(ts) => void composers.send(channel.id, ts)}
               />
             ) : picking ? (
               <div className="new-message-empty">
