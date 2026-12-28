@@ -1,0 +1,173 @@
+import { getDiagnosis, getTrial } from "@/client/sdk.gen.ts";
+import type { Step } from "@/client/types.gen.ts";
+import {
+  ResizableHandle,
+  ResizablePanel,
+  ResizablePanelGroup,
+} from "@/components/ui/resizable";
+import {
+  HOME_HREF,
+  type RolloutFilter,
+  environmentHref,
+  taskHref,
+} from "@/lib/route.ts";
+import { useDocumentTitle } from "@/lib/useDocumentTitle.ts";
+import { useMediaQuery } from "@/lib/useMediaQuery.ts";
+import { useRequest } from "@/lib/useRequest.ts";
+import { Breadcrumbs } from "@/shared/Breadcrumbs.tsx";
+import { Notice, RequestNotice } from "@/shared/Notices.tsx";
+import { DiagnosisPanel } from "@/rollout/DiagnosisPanel.tsx";
+import { EvidenceTabs } from "@/rollout/EvidenceTabs.tsx";
+import { Timeline } from "@/rollout/Timeline.tsx";
+import { Transcript } from "@/rollout/Transcript.tsx";
+import { RolloutSwitcher } from "@/rollout/RolloutSwitcher.tsx";
+import { useAllSteps } from "@/rollout/useAllSteps.ts";
+import { useStepNavigation } from "@/rollout/useStepNavigation.ts";
+
+const NO_STEPS: Step[] = [];
+
+type RolloutPageProps = {
+  jobId: string;
+  trialName: string;
+  requestedStep: number;
+  filter: RolloutFilter;
+};
+
+export function RolloutPage({
+  jobId,
+  trialName,
+  requestedStep,
+  filter,
+}: RolloutPageProps) {
+  useDocumentTitle(trialName);
+  const isWide = useMediaQuery("(min-width: 1024px)");
+  const path = { job_id: jobId, trial_name: trialName };
+  const trialRequest = useRequest("trial", () => getTrial({ path }));
+  const diagnosisRequest = useRequest("diagnosis", () =>
+    getDiagnosis({ path }),
+  );
+  const stepsRequest = useAllSteps(jobId, trialName);
+  const steps = stepsRequest.body?.steps ?? NO_STEPS;
+  const navigation = useStepNavigation(steps);
+
+  const trial = trialRequest.body;
+  const task = splitTaskName(trial?.task);
+  const diagnosis = diagnosisRequest.body;
+  // The panel above takes height, so wait for it: the selected step stays in view.
+  const isDiagnosisSettled = !!diagnosis || !!diagnosisRequest.problem;
+  const selectedStep = Math.min(requestedStep, Math.max(steps.length, 1));
+  const isReady = trial && stepsRequest.body && isDiagnosisSettled;
+  const transcript = isReady && (
+    <Transcript
+      trial={trial}
+      steps={steps}
+      selectedStep={selectedStep}
+      onSelectStep={navigation.selectStep}
+    />
+  );
+  const evidence = isReady && (
+    <div className="flex h-full min-h-0 flex-col">
+      <div className="min-h-0 flex-1">
+        <EvidenceTabs
+          trial={trial}
+          diagnosis={diagnosis}
+          steps={steps}
+          step={steps[selectedStep - 1]}
+        />
+      </div>
+      {steps.length > 0 && (
+        <Timeline
+          jobId={jobId}
+          trialName={trialName}
+          steps={steps}
+          selectedStep={selectedStep}
+          navigation={navigation}
+        />
+      )}
+    </div>
+  );
+  return (
+    <main className="flex min-h-dvh flex-col lg:h-dvh lg:min-h-160">
+      <header className="flex min-h-11 shrink-0 flex-wrap items-center justify-between gap-4 border-b px-4">
+        <Breadcrumbs
+          parents={[
+            { label: "Environments", href: HOME_HREF },
+            ...(task
+              ? [
+                  {
+                    label: task.environment,
+                    href: environmentHref(task.environment),
+                  },
+                  {
+                    label: task.name,
+                    href: taskHref(task.environment, task.name, filter),
+                  },
+                ]
+              : []),
+          ]}
+          current={trialName.split("__").at(-1) ?? trialName}
+        />
+        {task && (
+          <RolloutSwitcher
+            task={task}
+            jobId={jobId}
+            trialName={trialName}
+            filter={filter}
+          />
+        )}
+      </header>
+      {[
+        { subject: "rollout", request: trialRequest },
+        { subject: "diagnosis", request: diagnosisRequest },
+        { subject: "steps", request: stepsRequest },
+      ].map(({ subject, request }) => (
+        <RequestNotice
+          key={subject}
+          subject={subject}
+          isLoaded={!!request.body}
+          problem={request.problem}
+          onRetry={request.reload}
+        />
+      ))}
+      {trial && diagnosis && (
+        <DiagnosisPanel
+          trial={trial}
+          diagnosis={diagnosis}
+          onSelectStep={navigation.selectStep}
+        />
+      )}
+      {stepsRequest.body?.has_unreadable_lines && (
+        <Notice>
+          Some lines of this trajectory could not be read, so steps may be
+          missing.
+        </Notice>
+      )}
+      {transcript &&
+        evidence &&
+        (isWide ? (
+          <ResizablePanelGroup className="min-h-0 flex-1">
+            <ResizablePanel defaultSize="38%" minSize="22%">
+              {transcript}
+            </ResizablePanel>
+            <ResizableHandle withHandle aria-label="Resize transcript" />
+            <ResizablePanel defaultSize="62%" minSize="35%">
+              {evidence}
+            </ResizablePanel>
+          </ResizablePanelGroup>
+        ) : (
+          <>
+            <div className="h-140">{evidence}</div>
+            <div className="h-[70dvh] border-t">{transcript}</div>
+          </>
+        ))}
+    </main>
+  );
+}
+
+/** An unfinished rollout has no "environment/task" name yet, so it has no parents. */
+function splitTaskName(
+  fullName: string | undefined,
+): { environment: string; name: string } | null {
+  const [environment, name] = fullName?.split("/") ?? [];
+  return environment && name ? { environment, name } : null;
+}

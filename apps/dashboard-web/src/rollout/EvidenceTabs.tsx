@@ -1,0 +1,102 @@
+import type { ReactNode } from "react";
+
+import type { Diagnosis, Step, TrialDetail } from "@/client/types.gen.ts";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { EmptyState, Notice } from "@/shared/Notices.tsx";
+
+import { GradeReport } from "./GradeReport.tsx";
+import { ScreenViewer } from "./ScreenViewer.tsx";
+import { StepDetail } from "./StepDetail.tsx";
+import { RolloutFileList } from "./RolloutFileList.tsx";
+import { WorldChangeList } from "./WorldChangeList.tsx";
+
+type EvidenceTabsProps = {
+  trial: TrialDetail;
+  diagnosis: Diagnosis | undefined;
+  steps: Step[];
+  step: Step | undefined;
+};
+
+/** The first two tabs follow the selected step; the others are about the whole run. */
+export function EvidenceTabs({
+  trial,
+  diagnosis,
+  steps,
+  step,
+}: EvidenceTabsProps) {
+  const hasScreens = trial.screenshots !== "none";
+  const changeCount = diagnosis?.world_changes?.length;
+  return (
+    <Tabs
+      defaultValue={hasScreens ? "screen" : step ? "step" : "grade"}
+      className="h-full min-h-0 gap-0"
+    >
+      <TabsList
+        variant="line"
+        className="w-full justify-start border-b px-2 *:flex-none"
+      >
+        {hasScreens && <TabsTrigger value="screen">Screen</TabsTrigger>}
+        <TabsTrigger value="step">Step detail</TabsTrigger>
+        <TabsTrigger value="world">
+          World changes{changeCount === undefined ? "" : ` ${changeCount}`}
+        </TabsTrigger>
+        <TabsTrigger value="grade">Grade</TabsTrigger>
+        <TabsTrigger value="files">Files {trial.files.length}</TabsTrigger>
+      </TabsList>
+      {hasScreens && (
+        <EvidenceTab name="screen">
+          {trial.screenshots === "missing" ? (
+            <Notice>
+              This run took screenshots, but they are not in the job folder.
+              Start the dashboard with --evidence and the folder that holds its
+              attempts to see them.
+            </Notice>
+          ) : (
+            step && (
+              <ScreenViewer
+                jobId={trial.job_id}
+                trialName={trial.name}
+                steps={steps}
+                step={step}
+              />
+            )
+          )}
+        </EvidenceTab>
+      )}
+      <EvidenceTab name="step">
+        {step ? (
+          <StepDetail step={step} />
+        ) : (
+          <EmptyState>This run saved no steps.</EmptyState>
+        )}
+      </EvidenceTab>
+      <EvidenceTab name="world">
+        {diagnosis && <WorldChangeList changes={diagnosis.world_changes} />}
+      </EvidenceTab>
+      <EvidenceTab name="grade">
+        <GradeReport
+          trial={trial}
+          differences={diagnosis?.grade_differences ?? []}
+          gradeGap={diagnosis?.grade_gap ?? null}
+        />
+      </EvidenceTab>
+      <EvidenceTab name="files">
+        <RolloutFileList trial={trial} />
+      </EvidenceTab>
+    </Tabs>
+  );
+}
+
+function EvidenceTab({
+  name,
+  children,
+}: {
+  name: string;
+  children: ReactNode;
+}) {
+  return (
+    <TabsContent value={name} className="min-h-0 overflow-y-auto p-3">
+      {children}
+    </TabsContent>
+  );
+}
