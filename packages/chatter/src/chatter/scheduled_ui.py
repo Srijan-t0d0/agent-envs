@@ -11,13 +11,10 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from chatter import compose_drafts, drafts
 from chatter.clock import lock_clock, world_seconds, world_us
-from chatter.conversations import (
-    chat_post_message,
-    conversations_open,
-    validate_post_message,
-)
+from chatter.conversations import conversations_open
 from chatter.forwarding import lock_channels, resolve_delivery_link
 from chatter.group_names import locked_group, update_group_name
+from chatter.messages import chat_post_message, validate_post_message
 from chatter.models import (
     Channel,
     ComposeDraft,

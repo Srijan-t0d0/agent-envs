@@ -12,8 +12,9 @@ from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from chatter.arguments import require
-from chatter.conversations import message_objects, mutation_target
 from chatter.drafts import send_draft
+from chatter.message_view import message_objects
+from chatter.messages import mutation_target
 from chatter.models import Member, Message, ReadMarker, ThreadSubscription, User
 from chatter.thread_follows import following, implicit_follows, set_following
 from chatter.ui_auth import current_user, json_body

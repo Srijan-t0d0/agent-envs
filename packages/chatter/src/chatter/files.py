@@ -18,7 +18,6 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from chatter.arguments import cursor_page, require, validate_text
 from chatter.clock import world_us
-from chatter.conversations import chat_post_message
 from chatter.file_store import (
     INLINE_IMAGES,
     base_url,
@@ -27,6 +26,7 @@ from chatter.file_store import (
     file_object,
     pending_files,
 )
+from chatter.messages import chat_post_message
 from chatter.models import File, FileContent, Member, User
 from chatter.ui_auth import find_user
 from chatter.wire import ApiError

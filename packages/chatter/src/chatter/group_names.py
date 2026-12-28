@@ -5,7 +5,7 @@ import unicodedata
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from chatter.conversations import add_metadata_event
+from chatter.channel_events import add_metadata_event
 from chatter.models import Channel, Member, User
 from chatter.wire import ApiError
 

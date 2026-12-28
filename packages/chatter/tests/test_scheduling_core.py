@@ -10,7 +10,7 @@ from sqlalchemy import create_engine
 from sqlmodel import Session, col, select
 
 from chatter.api import create_app
-from chatter.conversations import require_channel
+from chatter.channel_access import require_channel
 from chatter.models import (
     Channel,
     Member,

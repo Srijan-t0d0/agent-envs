@@ -14,32 +14,35 @@ from starlette.exceptions import HTTPException
 
 from chatter.apps import METHODS as APP_METHODS
 from chatter.arguments import validate_text
-from chatter.conversations import (
-    chat_delete,
-    chat_post_message,
-    chat_update,
+from chatter.channel_management import (
     conversations_archive,
     conversations_create,
-    conversations_history,
-    conversations_info,
     conversations_invite,
     conversations_join,
     conversations_leave,
-    conversations_list,
-    conversations_members,
-    conversations_open,
     conversations_rename,
-    conversations_replies,
     conversations_set_purpose,
     conversations_set_topic,
     conversations_unarchive,
-    reactions_add,
-    reactions_remove,
+)
+from chatter.conversations import (
+    conversations_info,
+    conversations_list,
+    conversations_members,
+    conversations_open,
 )
 from chatter.files import METHODS as FILE_METHODS
 from chatter.files import UploadedPart, register_routes
 from chatter.identity import METHODS as IDENTITY_METHODS
+from chatter.messages import (
+    chat_delete,
+    chat_post_message,
+    chat_update,
+    conversations_history,
+    conversations_replies,
+)
 from chatter.models import Bot, Token, User, WorldMeta
+from chatter.reactions import reactions_add, reactions_remove
 from chatter.saved import METHODS as SAVED_METHODS
 from chatter.scheduling import delete_scheduled, list_scheduled, schedule_message
 from chatter.scopes import check_scope, granted_scopes

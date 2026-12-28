@@ -10,7 +10,8 @@ from sqlmodel import Session, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from chatter import group_names, ui
-from chatter.conversations import chat_post_message, conversations_open
+from chatter.conversations import conversations_open
+from chatter.messages import chat_post_message
 from chatter.models import Channel, ComposeDraft, Draft, Member, Message, User
 from chatter.ui import create_ui_app
 from chatter.world import drop_world, fresh_world

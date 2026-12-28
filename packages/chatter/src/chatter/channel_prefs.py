@@ -14,8 +14,8 @@ from fastapi import FastAPI, Request
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from chatter.channel_access import visible_channel
 from chatter.clock import world_us
-from chatter.conversations import visible_channel
 from chatter.models import ChannelPref, User
 from chatter.ui_auth import current_user, json_body
 from chatter.wire import ApiError

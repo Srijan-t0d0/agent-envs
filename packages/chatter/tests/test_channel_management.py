@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 from sqlmodel import Session, create_engine, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from chatter import conversations
+from chatter import channel_events, channel_management
 from chatter.models import Channel, Member, Message, User
 
 
@@ -91,7 +91,7 @@ def test_metadata_event_failure_rolls_back(
     client: TestClient, world_url: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     channel = call(client, "create", name="rollback-test")["channel"]["id"]
-    original = conversations.add_metadata_event
+    original = channel_events.add_metadata_event
 
     async def fail_after_event(
         session: AsyncSession,
@@ -105,7 +105,7 @@ def test_metadata_event_failure_rolls_back(
         await session.flush()
         raise RuntimeError("injected event failure")
 
-    monkeypatch.setattr(conversations, "add_metadata_event", fail_after_event)
+    monkeypatch.setattr(channel_management, "add_metadata_event", fail_after_event)
     with pytest.raises(RuntimeError, match="injected event failure"):
         call(client, "rename", channel=channel, name="not-committed")
     with pytest.raises(RuntimeError, match="injected event failure"):

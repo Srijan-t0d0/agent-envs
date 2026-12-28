@@ -10,7 +10,7 @@ from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from chatter.arguments import validate_text
-from chatter.conversations import message_objects
+from chatter.message_view import message_objects
 from chatter.models import Member, Message, User
 from chatter.wire import ApiError, cursor_from, cursor_text, make_ts
 

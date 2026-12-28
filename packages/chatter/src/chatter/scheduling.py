@@ -10,13 +10,13 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from chatter import compose_drafts
 from chatter.arguments import page_cursor, page_limit, require, validate_text
 from chatter.clock import lock_clock
-from chatter.conversations import chat_post_message, validate_post_message
 from chatter.forwarding import (
     cached_link_projection,
     lock_channels,
     resolve_delivery_link,
 )
 from chatter.identity import expire_identity
+from chatter.messages import chat_post_message, validate_post_message
 from chatter.models import Channel, Member, MessageLink, ScheduledMessage, User
 from chatter.saved import deliver_reminders
 from chatter.wire import ApiError, cursor_from, cursor_text, make_ts

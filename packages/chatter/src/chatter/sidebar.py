@@ -9,7 +9,7 @@ from sqlalchemy import func
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from chatter.conversations import require_channel
+from chatter.channel_access import require_channel
 from chatter.models import ClosedConversation, Message, User
 from chatter.ui_auth import current_user, json_body
 from chatter.wire import ApiError

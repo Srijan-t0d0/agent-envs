@@ -17,15 +17,12 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from chatter import channel_prefs
 from chatter.arguments import cursor_page, timestamp_value, validate_text
+from chatter.channel_access import require_channel, visible_channel
 from chatter.clock import lock_clock, world_seconds, world_us
-from chatter.conversations import (
-    chat_post_message,
-    conversations_open,
-    message_objects,
-    require_channel,
-    visible_channel,
-)
+from chatter.conversations import conversations_open
 from chatter.links import permalink
+from chatter.message_view import message_objects
+from chatter.messages import chat_post_message
 from chatter.models import (
     Channel,
     ChannelPref,
@@ -551,27 +548,6 @@ async def pins_list(
             }
         )
     return {"items": items}
-
-
-async def display_marks(
-    session: AsyncSession, viewer: User, channel_id: str, page_ts: list[int]
-) -> tuple[dict[int, str], set[int]]:
-    """Pinner per pinned message ts and the viewer's saved ts on a page."""
-    pins = (
-        await session.exec(
-            select(Pin).where(Pin.channel_id == channel_id, col(Pin.ts).in_(page_ts))
-        )
-    ).all()
-    saved = (
-        await session.exec(
-            select(SavedItem.ts).where(
-                SavedItem.user_id == viewer.id,
-                SavedItem.channel_id == channel_id,
-                col(SavedItem.ts).in_(page_ts),
-            )
-        )
-    ).all()
-    return {pin.ts: pin.user_id for pin in pins}, set(saved)
 
 
 # Reminders -----------------------------------------------------------------

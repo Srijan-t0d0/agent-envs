@@ -7,16 +7,13 @@ from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from chatter.arguments import cursor_page, require, timestamp_value, validate_text
+from chatter.channel_access import management_channel
+from chatter.channel_events import next_message_ts
 from chatter.clock import world_seconds
-from chatter.conversations import (
-    bot_object,
-    conversations_list,
-    management_channel,
-    message_objects,
-    next_message_ts,
-    validate_post_message,
-)
+from chatter.conversations import conversations_list
 from chatter.links import permalink
+from chatter.message_view import bot_object, message_objects
+from chatter.messages import validate_post_message
 from chatter.models import (
     Bot,
     Channel,

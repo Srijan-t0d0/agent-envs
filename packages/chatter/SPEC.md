@@ -86,7 +86,8 @@ checked in this order:
 `chatter.models` defines SQLModel tables for users, tokens, channels, members,
 messages, reactions, emoji and `world_meta`; `chatter.world` re-exports them and owns
 database seeding and lifecycle. `chatter.api` owns HTTP dispatch,
-`chatter.conversations` owns message, thread and reaction handlers, and
+`chatter.conversations`, `chatter.channel_management`, `chatter.messages` and
+`chatter.reactions` own the handlers named after them, and
 `chatter.arguments` holds shared argument checks. Message timestamps and reply-parent
 references are integer microseconds (`BIGINT`); top-level parent references are
 NULL. Reactions retain insertion order, with uniqueness per message/name/user.

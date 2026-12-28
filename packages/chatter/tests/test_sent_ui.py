@@ -12,7 +12,7 @@ from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from chatter import seed
-from chatter.conversations import message_objects
+from chatter.message_view import message_objects
 from chatter.models import (
     Channel,
     ForwardSnapshot,

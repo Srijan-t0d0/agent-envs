@@ -7,9 +7,10 @@ from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from chatter.arguments import timestamp_value
+from chatter.channel_access import require_channel
 from chatter.clock import world_us
-from chatter.conversations import chat_post_message, require_channel
 from chatter.file_store import pending_files
+from chatter.messages import chat_post_message
 from chatter.models import Channel, ComposeDraft, Draft, Member, Message, User
 from chatter.rich_text import validate_blocks
 from chatter.wire import ApiError, make_ts
