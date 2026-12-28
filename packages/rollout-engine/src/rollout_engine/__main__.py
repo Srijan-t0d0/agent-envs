@@ -11,6 +11,7 @@ from rollout_engine.export import export_attempts
 from rollout_engine.queue import Queue
 from rollout_engine.recovery import recover_attempt
 from rollout_engine.settings import KINDS, AgentSettings, ClusterSettings
+from rollout_engine.summary import summarize
 from rollout_engine.supervisor import SupervisorLock, run_queue
 
 
@@ -97,6 +98,11 @@ def parser() -> argparse.ArgumentParser:
         description="Print queue attempt records as JSON.",
     )
     status.add_argument("--job", help="show only attempts for this job ID")
+    status.add_argument(
+        "--summary",
+        action="store_true",
+        help="count how the attempts of each task and agent ended",
+    )
     cancel = sub.add_parser(
         "cancel",
         help="request attempt cancellation",
@@ -193,6 +199,8 @@ async def main() -> int:
     queue = Queue(args.root)
     if args.command == "submit":
         print(json.dumps({"job_id": queue.submit(json.loads(args.config.read_text()))}))
+    elif args.command == "status" and args.summary:
+        print(json.dumps(summarize(queue.rows(args.job))))
     elif args.command == "status":
         print(
             json.dumps(
