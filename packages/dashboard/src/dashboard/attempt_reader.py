@@ -44,7 +44,8 @@ def read_attempt_summary(row: QueueRow, folder: Path) -> AttemptSummary:
         job_id=row.job_id,
         task=row.task_folder.name,
         agent=str(row.agent["kind"]),
-        model=text_or_none(row.agent.get("model")),
+        model=text_or_none(row.agent.get("model"))
+        or text_or_none(nested_value(row.agent, "model_server", "model")),
         script=_read_script_name(row),
         repeat_index=row.repeat_index,
         retry_of=row.retry_of,

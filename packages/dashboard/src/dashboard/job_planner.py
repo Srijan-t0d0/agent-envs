@@ -78,11 +78,12 @@ class JobPlanner:
         script_path = request.scripts.get(task_path)
         if script_path is None:
             raise InvalidJobError(f"Choose a script for {task_path}")
-        script = self._find_inside(script_path)
-        expected_suffix = Path(SCRIPT_PATTERNS[request.agent]).suffix
-        if not script.is_file() or script.suffix != expected_suffix:
+        # Only what the page offers: other files here can be what an agent once wrote.
+        script = self._relative(self._find_inside(script_path))
+        offered = self._list_scripts(Path(task_path).name)[request.agent]
+        if script not in offered:
             raise InvalidJobError(f"{script_path} is not a script for this agent")
-        return self._relative(script)
+        return script
 
     def _find_inside(self, path: str) -> Path:
         """Links are followed first, so one cannot lead out of the repository."""

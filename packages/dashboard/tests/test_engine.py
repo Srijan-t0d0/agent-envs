@@ -169,6 +169,7 @@ def test_a_job_uses_only_unpaid_agents_and_files_in_the_repository(
         {"scripts": {task: str(outside)}},
         {"scripts": {task: "../" * 20 + str(outside)}},
         {"scripts": {task: "evals/good/chatter/post-mcp.json"}},
+        {"scripts": {task: "packages/dashboard/src/dashboard/app.py"}},
         {"scripts": {}},
         {"repeats": 0},
         {"repeats": 101},
