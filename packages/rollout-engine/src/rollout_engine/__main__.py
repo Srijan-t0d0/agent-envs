@@ -11,6 +11,7 @@ from rollout_engine.export import export_attempts
 from rollout_engine.queue import Queue
 from rollout_engine.recovery import recover_attempt
 from rollout_engine.settings import KINDS, AgentSettings, ClusterSettings
+from rollout_engine.summary import summarize
 from rollout_engine.supervisor import SupervisorLock, run_queue
 
 
@@ -78,10 +79,18 @@ def parser() -> argparse.ArgumentParser:
         description="Run the queue supervisor and process pending attempts.",
     )
     run.add_argument(
-        "--slots",
+        "--max-running",
         type=int,
         default=1,
-        help="maximum concurrent attempts (default: %(default)s)",
+        help="attempts at once, up to 16 with Docker and 200 in a cluster "
+        "(default: %(default)s)",
+    )
+    run.add_argument(
+        "--max-stuck",
+        type=int,
+        default=0,
+        help="attempts that may need attention before new work stops "
+        "(default: %(default)s; less than --max-running)",
     )
     add_cluster_options(run)
     status = sub.add_parser(
@@ -90,6 +99,11 @@ def parser() -> argparse.ArgumentParser:
         description="Print queue attempt records as JSON.",
     )
     status.add_argument("--job", help="show only attempts for this job ID")
+    status.add_argument(
+        "--summary",
+        action="store_true",
+        help="count how the attempts of each task and agent ended",
+    )
     cancel = sub.add_parser(
         "cancel",
         help="request attempt cancellation",
@@ -163,7 +177,11 @@ async def main() -> int:
         for signum in (signal.SIGTERM, signal.SIGINT):
             loop.add_signal_handler(signum, stop.set)
         rows = await run_queue(
-            args.root, args.slots, stop=stop, cluster=read_cluster_options(args)
+            args.root,
+            args.max_running,
+            max_stuck=args.max_stuck,
+            stop=stop,
+            cluster=read_cluster_options(args),
         )
         print(
             json.dumps(
@@ -182,6 +200,8 @@ async def main() -> int:
     queue = Queue(args.root)
     if args.command == "submit":
         print(json.dumps({"job_id": queue.submit(json.loads(args.config.read_text()))}))
+    elif args.command == "status" and args.summary:
+        print(json.dumps(summarize(queue.rows(args.job))))
     elif args.command == "status":
         print(
             json.dumps(

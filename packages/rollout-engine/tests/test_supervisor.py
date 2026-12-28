@@ -10,6 +10,7 @@ import pytest
 
 from rollout_engine.attempt import AttemptOptions
 from rollout_engine.queue import Queue
+from rollout_engine.settings import ClusterSettings
 from rollout_engine.supervisor import SupervisorLock, run_queue
 
 TASK = str(Path(__file__).resolve().parents[3] / "tasks" / "refund-over-limit")
@@ -47,7 +48,7 @@ def test_only_one_supervisor_per_queue(tmp_path: Path) -> None:
         lock.close()
 
 
-def test_slots_limit_how_many_run_at_once(
+def test_max_running_limits_how_many_run_at_once(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     running = most = 0
@@ -62,7 +63,7 @@ def test_slots_limit_how_many_run_at_once(
 
     monkeypatch.setattr("rollout_engine.supervisor.run_attempt", attempt)
     Queue(tmp_path).submit(config(repeats=5))
-    rows = asyncio.run(run_queue(tmp_path, slots=2))
+    rows = asyncio.run(run_queue(tmp_path, max_running=2))
     assert most == 2
     assert {row["status"] for row in rows} == {"succeeded"}
 
@@ -79,3 +80,55 @@ def test_an_unclean_attempt_stops_new_work(
     assert [row["status"] for row in rows] == ["needs_attention", "queued"]
     with pytest.raises(RuntimeError, match="reconciliation"):
         asyncio.run(run_queue(tmp_path))
+
+
+def test_stuck_attempts_take_a_place_until_there_are_too_many(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    started = running = most_after_stuck = 0
+
+    async def attempt(options: AttemptOptions) -> dict[str, Any]:
+        nonlocal started, running, most_after_stuck
+        started += 1
+        number = started
+        if number > 2:
+            running += 1
+            most_after_stuck = max(most_after_stuck, running)
+            await asyncio.sleep(0.02)
+            running -= 1
+        return finished(cleanup="failed" if number in {1, 5} else "complete")
+
+    monkeypatch.setattr("rollout_engine.supervisor.run_attempt", attempt)
+    Queue(tmp_path).submit(config(repeats=8))
+    rows = asyncio.run(run_queue(tmp_path, max_running=2, max_stuck=1))
+    statuses = [row["status"] for row in rows]
+    assert statuses[:5] == ["needs_attention", *["succeeded"] * 3, "needs_attention"]
+    assert set(statuses[5:]) == {"queued"}
+    assert most_after_stuck == 1
+
+
+def test_a_stopped_engine_leaves_the_retry_waiting(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def stop_during_the_attempt() -> list[dict[str, Any]]:
+        stop = asyncio.Event()
+
+        async def attempt(options: AttemptOptions) -> dict[str, Any]:
+            stop.set()
+            await asyncio.sleep(60)
+            return finished()
+
+        monkeypatch.setattr("rollout_engine.supervisor.run_attempt", attempt)
+        return await run_queue(tmp_path, stop=stop)
+
+    Queue(tmp_path).submit(config() | {"retries": 3})
+    rows = asyncio.run(stop_during_the_attempt())
+    assert [row["status"] for row in rows] == ["interrupted", "queued"]
+    assert rows[1]["predecessor"] == rows[0]["id"]
+
+
+def test_only_a_cluster_may_run_more_than_sixteen(tmp_path: Path) -> None:
+    cluster = ClusterSettings(context="any", registry="any")
+    assert asyncio.run(run_queue(tmp_path, 200, cluster=cluster)) == []
+    with pytest.raises(ValueError, match="16"):
+        asyncio.run(run_queue(tmp_path, 17))
