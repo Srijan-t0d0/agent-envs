@@ -5,8 +5,8 @@ from typing import Any
 
 import pytest
 
-from harness.loop import Message, Provider
 from harness.openrouter import OpenRouterProvider
+from harness.provider import Message, Provider
 from harness.visual_cli import main, parser
 
 

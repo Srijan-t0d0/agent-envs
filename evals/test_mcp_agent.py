@@ -18,8 +18,8 @@ from test_environment import MockEnvironment
 from chatter.api import create_app
 from chatter.mcp_server import build_server
 from chatter.world import drop_world, fresh_world
-from harness.loop import ScriptedProvider
 from harness.openrouter import ProviderError
+from harness.provider import ScriptedProvider
 from harness.tools import run_tool_calls
 
 URL = "http://127.0.0.1:34567/mcp"

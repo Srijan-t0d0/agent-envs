@@ -12,7 +12,7 @@ import pytest
 
 from harness import browser_code
 from harness.code_container import CodeContainer, IsolationError
-from harness.loop import Message, ScriptedProvider
+from harness.provider import Message, ScriptedProvider
 
 
 def call(

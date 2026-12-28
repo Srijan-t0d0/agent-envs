@@ -24,10 +24,10 @@ from harbor.agents.base import BaseAgent
 from harbor.environments.base import BaseEnvironment
 from harbor.models.agent.context import AgentContext
 
-from harness.browser_protocol import strict_object
-from harness.loop import Message, ScriptedProvider
 from harness.openai import OpenAIProvider
 from harness.openrouter import OpenRouterProvider
+from harness.protocol import strict_object
+from harness.provider import Message, ScriptedProvider
 
 
 class BrowserAgent(BaseAgent):

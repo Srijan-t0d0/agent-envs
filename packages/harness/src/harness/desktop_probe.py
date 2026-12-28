@@ -18,12 +18,12 @@ from typing import Any
 
 import httpx
 
-from harness.browser_protocol import decision, decision_snapshot, strict_object
 from harness.desktop import HEIGHT, WIDTH
 from harness.desktop_agent import SYSTEM, TOOLS, to_pixels
 from harness.evidence import observation_message, sanitize, save
-from harness.loop import Message, Provider
 from harness.openrouter import OpenRouterProvider
+from harness.protocol import decision, decision_snapshot, strict_object
+from harness.provider import Message, Provider
 
 TARGETS = [(1000, 150), (200, 600)]
 REPEATS = 3

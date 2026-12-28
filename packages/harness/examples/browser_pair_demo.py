@@ -12,7 +12,7 @@ from typing import cast
 
 from harness.browser_code import run_browser_code
 from harness.evidence import reconstruct_input
-from harness.loop import Message, ScriptedProvider
+from harness.provider import Message, ScriptedProvider
 from harness.visual import run_visual
 
 TASK = "Enter Hello synthetic world and submit it."

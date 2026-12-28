@@ -16,7 +16,7 @@ from harness.code_container import (
     read_capped,
 )
 from harness.evidence import save
-from harness.loop import Message
+from harness.provider import Message
 from harness.sandbox import Sandbox
 
 # Check bridge connectivity before isolation tests.

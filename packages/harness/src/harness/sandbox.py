@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from harness.code_container import MAX_REPLY, MAX_TEXT, IsolationError, read_capped
-from harness.loop import Message
+from harness.provider import Message
 
 KIT = "docker.io/sbx/shell@sha256:13d250dc2795739484b6e99e1fab3d482b8d2dcf32268181b86e97bd44750ef5"
 

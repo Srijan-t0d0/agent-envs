@@ -2,37 +2,16 @@
 
 import json
 import time
-from copy import deepcopy
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Literal, Protocol
+from typing import Any, Literal
 
 import mcp
 import mcp.types
 
+from harness.provider import Message, Provider
 from harness.tools import run_tool_calls
-
-Message = dict[str, Any]
-
-
-# The shared interface lets real and scripted models drive any runner without coupling to transport.
-class Provider(Protocol):
-    async def complete(
-        self, messages: list[Message], tools: list[Message]
-    ) -> Message: ...
-
-
-# Offline tests supply fixed replies and capture copied inputs without making model API calls.
-class ScriptedProvider:
-    def __init__(self, replies: list[Message]) -> None:
-        self.replies = replies
-        self.seen: list[list[Message]] = []
-
-    async def complete(self, messages: list[Message], tools: list[Message]) -> Message:
-        reply = self.replies[len(self.seen)]
-        self.seen.append(deepcopy(messages))
-        return deepcopy(reply)
 
 
 # The original MCP runner returns its stop reason and full conversation in this result.

@@ -14,8 +14,8 @@ import zlib
 from typing import Any
 from urllib.parse import urlsplit
 
-from harness.browser_protocol import ProtocolError, strict_object
-from harness.loop import Message
+from harness.protocol import ProtocolError, strict_object
+from harness.provider import Message
 
 # Bound IPC, text, image and memory consumption before trusting any worker output.
 MAX_REPLY = 12 * 1024 * 1024  # Maximum reply bytes.

@@ -7,7 +7,7 @@ from typing import Any
 
 import httpx
 
-from harness.loop import Message
+from harness.provider import Message
 
 # Retry transient transport/server/rate-limit failures, not ordinary request errors.
 RETRYABLE = {408, 429, 500, 502, 503, 504}

@@ -18,7 +18,7 @@ from playwright.async_api import Page
 
 from harness import visual
 from harness.evidence import reconstruct_input
-from harness.loop import Message, ScriptedProvider
+from harness.provider import Message, ScriptedProvider
 
 
 def test_tool_schema_accepts_openai_object_root_without_weakening_actions() -> None:

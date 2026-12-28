@@ -9,7 +9,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import override
 
-from harness.loop import Message, ScriptedProvider
+from harness.provider import Message, ScriptedProvider
 from harness.visual import run_visual
 
 # A self-contained loopback form provides a predictable, disposable target.

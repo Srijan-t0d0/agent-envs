@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-from harness.loop import Message
+from harness.provider import Message
 
 
 def save(path: Path, value: Message) -> None:

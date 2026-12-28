@@ -13,7 +13,7 @@ from harness.desktop_runtime import Desktop
 from harness.desktop_session import run_on_desktop
 from harness.desktop_tasks import FILED, INVOICE
 from harness.evidence import save
-from harness.loop import ScriptedProvider
+from harness.provider import ScriptedProvider
 
 NOTE = "Synthetic desktop fixture.\nQuoted: \"hello\" and 'world'.\nUnicode: café — 日本語\n"
 # The graded task in words: exact NOTE bytes saved at /workspace/note.txt.

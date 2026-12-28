@@ -3,7 +3,7 @@
 import json
 from typing import Any
 
-from harness.loop import Message
+from harness.provider import Message
 
 
 # Signal a malformed provider message before any tool is dispatched.

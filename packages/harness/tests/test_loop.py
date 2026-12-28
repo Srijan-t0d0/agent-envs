@@ -7,7 +7,8 @@ import pytest
 from mcp import Client
 from mcp.server.mcpserver import MCPServer
 
-from harness.loop import Message, ScriptedProvider, run_episode, tool_specs
+from harness.loop import run_episode, tool_specs
+from harness.provider import Message, ScriptedProvider
 from harness.tools import run_tool_calls
 
 

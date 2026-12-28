@@ -11,12 +11,6 @@ from typing import Any, Literal, Protocol
 
 from pydantic import ValidationError
 
-from harness.browser_protocol import (
-    ProtocolError,
-    decision,
-    decision_snapshot,
-    strict_object,
-)
 from harness.desktop import (
     ACTION,
     HEIGHT,
@@ -35,7 +29,13 @@ from harness.desktop import (
 )
 from harness.desktop_files import Tree
 from harness.evidence import observation_message, sanitize, save
-from harness.loop import Message, Provider
+from harness.protocol import (
+    ProtocolError,
+    decision,
+    decision_snapshot,
+    strict_object,
+)
+from harness.provider import Message, Provider
 
 Frame = Literal["pixels", "relative_1000"]
 FRAMES: tuple[Frame, ...] = ("pixels", "relative_1000")

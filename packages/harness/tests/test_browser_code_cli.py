@@ -6,8 +6,8 @@ from typing import Any
 import pytest
 
 from harness import browser_code_cli
-from harness.loop import Message, Provider
 from harness.openrouter import OpenRouterProvider
+from harness.provider import Message, Provider
 
 
 def test_requires_explicit_image_target_model_and_cost_approval() -> None:

@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 
 from harness.evidence import observation_message, sanitize
-from harness.loop import Message
+from harness.provider import Message
 
 
 def test_structural_redaction_preserves_outgoing_data(

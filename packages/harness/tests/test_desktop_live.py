@@ -43,7 +43,7 @@ def test_desktop_agent_loop_scripted_provider(tmp_path: Path) -> None:
     from harness.desktop_isolation import isolation
     from harness.desktop_runtime import Desktop
     from harness.desktop_session import resource_audit
-    from harness.loop import ScriptedProvider
+    from harness.provider import ScriptedProvider
 
     steps = [
         {"kind": "click", "x": 200, "y": 180},

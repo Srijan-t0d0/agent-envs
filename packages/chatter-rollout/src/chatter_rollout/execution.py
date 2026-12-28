@@ -13,7 +13,7 @@ from playwright.async_api import Page
 from chatter_rollout.code_runtime import ChatterContainer
 from chatter_rollout.scenario import ACTOR, CHANNEL, TEXT, VERSION
 from harness.browser_code import run_browser_code
-from harness.loop import Message, ScriptedProvider
+from harness.provider import Message, ScriptedProvider
 from harness.visual import run_visual
 
 

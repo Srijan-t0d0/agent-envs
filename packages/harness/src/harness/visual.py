@@ -22,9 +22,9 @@ from pydantic import (
     field_validator,
 )
 
-from harness.browser_protocol import decision, decision_snapshot, strict_object
 from harness.evidence import observation_message, sanitize
-from harness.loop import Message, Provider
+from harness.protocol import decision, decision_snapshot, strict_object
+from harness.provider import Message, Provider
 
 WIDTH, HEIGHT = 1280, 720
 

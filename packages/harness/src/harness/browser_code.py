@@ -10,12 +10,6 @@ from collections.abc import Awaitable
 from datetime import UTC, datetime
 from pathlib import Path
 
-from harness.browser_protocol import (
-    ProtocolError,
-    decision,
-    decision_snapshot,
-    strict_object,
-)
 from harness.code_container import (
     MAX_IMAGE,
     MAX_REPLY,
@@ -27,7 +21,13 @@ from harness.code_container import (
     png_bytes,
 )
 from harness.evidence import observation_message, sanitize
-from harness.loop import Message, Provider
+from harness.protocol import (
+    ProtocolError,
+    decision,
+    decision_snapshot,
+    strict_object,
+)
+from harness.provider import Message, Provider
 
 # Separate budgets bound source, assistant replies and persisted evidence on the host.
 MAX_CODE = 64 * 1024

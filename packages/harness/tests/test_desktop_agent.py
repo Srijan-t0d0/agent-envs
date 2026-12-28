@@ -19,7 +19,7 @@ from harness import (
     visual,
 )
 from harness.desktop_check import INSTRUCTION, NOTE
-from harness.loop import Message, ScriptedProvider
+from harness.provider import Message, ScriptedProvider
 
 
 def action(arguments: dict[str, Any] | str, ident: str = "call") -> Message:

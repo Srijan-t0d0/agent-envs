@@ -16,7 +16,8 @@ from typing import Any
 import mcp
 from browser_agent import BrowserAgent
 
-from harness.loop import Message, Provider, run_episode
+from harness.loop import run_episode
+from harness.provider import Message, Provider
 
 
 class PhaseProvider:

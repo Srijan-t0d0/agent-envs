@@ -2,8 +2,8 @@
 
 from typing import override
 
-from harness.loop import Message
 from harness.openrouter import OpenRouterProvider
+from harness.provider import Message
 
 
 class OpenAIProvider(OpenRouterProvider):
