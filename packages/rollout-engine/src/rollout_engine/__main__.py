@@ -7,6 +7,7 @@ import signal
 from pathlib import Path
 
 from rollout_engine.attempt import AttemptOptions, run_attempt
+from rollout_engine.evidence.store import open_evidence_store
 from rollout_engine.export import export_attempts
 from rollout_engine.queue import Queue
 from rollout_engine.recovery import recover_attempt
@@ -38,6 +39,14 @@ def read_cluster_options(args: argparse.Namespace) -> ClusterSettings | None:
     )
 
 
+def add_evidence_option(command: argparse.ArgumentParser) -> None:
+    command.add_argument(
+        "--evidence-bucket",
+        metavar="BUCKET",
+        help="also keep every attempt's files in this S3 bucket",
+    )
+
+
 def parser() -> argparse.ArgumentParser:
     result = argparse.ArgumentParser(description=__doc__)
     result.add_argument(
@@ -66,6 +75,7 @@ def parser() -> argparse.ArgumentParser:
     )
     attempt.add_argument("--image", help="gateway image ID, for browser_code")
     add_cluster_options(attempt)
+    add_evidence_option(attempt)
     submit = sub.add_parser(
         "submit",
         help="enqueue a job",
@@ -84,6 +94,7 @@ def parser() -> argparse.ArgumentParser:
         help="maximum concurrent attempts (default: %(default)s)",
     )
     add_cluster_options(run)
+    add_evidence_option(run)
     status = sub.add_parser(
         "status",
         help="show attempt status",
@@ -144,6 +155,7 @@ async def main() -> int:
                     image=args.image,
                 ),
                 cluster=read_cluster_options(args),
+                evidence_store=open_evidence_store(args.evidence_bucket),
             )
         )
         print(json.dumps(result))
@@ -163,7 +175,11 @@ async def main() -> int:
         for signum in (signal.SIGTERM, signal.SIGINT):
             loop.add_signal_handler(signum, stop.set)
         rows = await run_queue(
-            args.root, args.slots, stop=stop, cluster=read_cluster_options(args)
+            args.root,
+            args.slots,
+            stop=stop,
+            cluster=read_cluster_options(args),
+            evidence_store=open_evidence_store(args.evidence_bucket),
         )
         print(
             json.dumps(

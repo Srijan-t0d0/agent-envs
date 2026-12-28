@@ -5,6 +5,9 @@ description = "A learning project: a small runner for the task folders Harbor ru
 requires-python = ">=3.12"
 dependencies = ["harness[browser,desktop]", "kubernetes==37.0.3"]
 
+[project.optional-dependencies]
+s3 = ["boto3==1.43.123"]
+
 [tool.uv.sources]
 harness = { workspace = true }
 

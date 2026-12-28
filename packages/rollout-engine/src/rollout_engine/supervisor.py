@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from rollout_engine.attempt import AttemptOptions, run_attempt
+from rollout_engine.evidence.store import EvidenceStore
 from rollout_engine.queue import Queue
 from rollout_engine.recovery import recover_attempt
 from rollout_engine.settings import AgentSettings, ClusterSettings
@@ -50,6 +51,7 @@ async def run_queue(
     *,
     stop: asyncio.Event | None = None,
     cluster: ClusterSettings | None = None,
+    evidence_store: EvidenceStore | None = None,
 ) -> list[Message]:
     if type(slots) is not int or not 1 <= slots <= 16:
         raise ValueError("Execution slots must be between 1 and 16")
@@ -83,6 +85,7 @@ async def run_queue(
                         agent=AgentSettings.read(row["agent"]),
                         attempt_id=row["id"],
                         cluster=cluster,
+                        evidence_store=evidence_store,
                     )
                 )
             except asyncio.CancelledError:

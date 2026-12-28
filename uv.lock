@@ -2853,11 +2853,18 @@ dependencies = [
     { name = "kubernetes" },
 ]
 
+[package.optional-dependencies]
+s3 = [
+    { name = "boto3" },
+]
+
 [package.metadata]
 requires-dist = [
+    { name = "boto3", marker = "extra == 's3'", specifier = "==1.43.123" },
     { name = "harness", extras = ["browser", "desktop"], editable = "packages/harness" },
     { name = "kubernetes", specifier = "==37.0.3" },
 ]
+provides-extras = ["s3"]
 
 [[package]]
 name = "rpds-py"
