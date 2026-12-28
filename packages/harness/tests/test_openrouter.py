@@ -48,10 +48,9 @@ def test_success(routing: dict[str, Any] | None) -> None:
             tools = [{"type": "function", "function": {"name": "echo"}}]
             for _ in range(2):
                 assert await provider.complete(messages, tools) == MESSAGE
-            assert (
-                provider.calls
-                == [{"provider": "test-provider", "usage": SUCCESS["usage"]}] * 2
-            )
+            assert [(call["provider"], call["usage"]) for call in provider.calls] == [
+                ("test-provider", SUCCESS["usage"])
+            ] * 2
             expected: dict[str, Any] = {
                 "model": "model",
                 "messages": messages,
@@ -358,3 +357,45 @@ def test_reply_without_a_message_is_a_provider_error(body: dict[str, Any]) -> No
             assert provider.calls == []
 
     asyncio.run(main())
+
+
+def test_every_try_is_kept_without_the_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    # A server that repeats the request's key in its error must not put it in a file.
+    key = "synthetic-server-key"
+    monkeypatch.setenv("TEST_API_KEY", key)
+    answers = [
+        httpx.Response(500, text=f"refused {key}"),
+        httpx.Response(
+            200,
+            json={
+                "id": "request-1",
+                "model": "model-that-answered",
+                "choices": [{"message": MESSAGE, "finish_reason": "stop"}],
+            },
+        ),
+        httpx.Response(401, text=f"refused {key}"),
+    ]
+
+    async def sleep(delay: float) -> None:
+        pass
+
+    async def main() -> OpenRouterProvider:
+        async with httpx.AsyncClient(
+            base_url="https://example.test",
+            transport=httpx.MockTransport(lambda _: answers.pop(0)),
+        ) as http:
+            provider = OpenRouterProvider(http, "model", sleep=sleep)
+            await provider.complete([], [])
+            with pytest.raises(ProviderError):
+                await provider.complete([], [])
+            return provider
+
+    provider = asyncio.run(main())
+    (call,), (failed,) = provider.calls, provider.failed_calls
+    assert call["request_id"] == "request-1"
+    assert call["model"] == "model-that-answered"
+    assert call["finish_reason"] == "stop"
+    assert [one["wait_seconds"] for one in call["tries"]] == [1.0, None]
+    assert "500" in call["tries"][0]["error"] and call["tries"][1]["error"] is None
+    assert "401" in failed["error"] and len(failed["tries"]) == 1
+    assert key not in json.dumps([call, failed])

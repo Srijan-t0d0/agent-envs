@@ -21,6 +21,7 @@ class ScriptedProvider:
         self.replies = replies
         self.seen: list[list[Message]] = []
         self.calls: list[Message] = []  # no call was made, so there is nothing to bill
+        self.failed_calls: list[Message] = []
 
     async def complete(self, messages: list[Message], tools: list[Message]) -> Message:
         reply = self.replies[len(self.seen)]

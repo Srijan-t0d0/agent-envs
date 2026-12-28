@@ -41,10 +41,15 @@ class ProviderCalls:
     def __init__(self, provider: Provider) -> None:
         self.provider = provider
         self.start = len(getattr(provider, "calls", []))
+        self.failed_start = len(getattr(provider, "failed_calls", []))
 
     def rows(self) -> list[Message]:
         return [
-            {"provider": call.get("provider"), "usage": call.get("usage") or None}
+            {
+                **call,
+                "provider": call.get("provider"),
+                "usage": call.get("usage") or None,
+            }
             for call in getattr(self.provider, "calls", [])[self.start :]
         ]
 
@@ -56,8 +61,16 @@ class ProviderCalls:
     def totals(self, decisions: int) -> Message:
         rows = self.rows()
         usages = [row["usage"] for row in rows]
+        # The decisions keep the tokens; thousands of them would bury a summary.
+        facts = [
+            {name: value for name, value in row.items() if name != "tokens"}
+            for row in rows
+        ]
         return {
-            "provider_calls": rows,
+            "provider_calls": facts,
+            "failed_provider_calls": getattr(self.provider, "failed_calls", [])[
+                self.failed_start :
+            ],
             "usage": usages or None,
             "cost_usd": total_cost(usages, decisions),
         }

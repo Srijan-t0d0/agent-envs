@@ -2,11 +2,13 @@
 
 import asyncio
 import math
+import time
 from collections.abc import Awaitable, Callable
 from typing import Any
 
 import httpx
 
+from harness.evidence import sanitize
 from harness.provider import Message
 
 # Retry transient transport/server/rate-limit failures, not ordinary request errors.
@@ -34,6 +36,11 @@ def retry_after(response: httpx.Response) -> float | None:
     return seconds if math.isfinite(seconds) and seconds >= 0 else None
 
 
+def saved_error(error: BaseException) -> str:
+    """An error as text that may be saved: a server can repeat the key it was sent."""
+    return str(sanitize(f"{type(error).__name__}: {error}"))
+
+
 # All agent modes reuse this adapter; it requests model decisions, not browser actions.
 class OpenRouterProvider:
     name = "OpenRouter"
@@ -58,9 +65,14 @@ class OpenRouterProvider:
         self.backoff = backoff
         self.routing = routing
         self.sleep = sleep
-        self.calls: list[dict[str, Any]] = []
+        self.calls: list[dict[str, Any]] = []  # one per reply that was returned
+        self.failed_calls: list[dict[str, Any]] = []  # gave up, refused or cancelled
 
     def request_options(self) -> dict[str, Any]:
+        return {}
+
+    def extra_facts(self, data: dict[str, Any]) -> dict[str, Any]:
+        """What else to keep from a reply; raise ProviderError if it is missing."""
         return {}
 
     async def complete(self, messages: list[Message], tools: list[Message]) -> Message:
@@ -73,25 +85,53 @@ class OpenRouterProvider:
         }
         if self.routing is not None:
             body["provider"] = self.routing
+        tries: list[dict[str, Any]] = []
+        try:
+            message, facts = self._accept(await self._request_with_retries(body, tries))
+        except BaseException as error:
+            self.failed_calls.append({"error": saved_error(error), "tries": tries})
+            raise
+        self.calls.append({**facts, "tries": tries})
+        return message
+
+    async def _request_with_retries(
+        self, body: dict[str, Any], tries: list[dict[str, Any]]
+    ) -> dict[str, Any]:
+        """The first successful response. Every try is added to tries as it ends."""
         problem = "no response"
         # These retries repeat only the model request, never an executed browser block.
         for attempt in range(1, self.attempts + 1):
             delay = self.backoff * 2 ** (attempt - 1)
             try:
-                return await self._request(body)
+                return await self._timed_request(body, tries)
             except TransientError as error:
                 problem = str(error)
                 # Respect server pacing when supplied; otherwise use exponential backoff.
                 if error.retry_after is not None:
                     delay = error.retry_after
             if attempt < self.attempts:
+                tries[-1]["wait_seconds"] = delay
                 await self.sleep(delay)
         raise ProviderError(
             f"{self.name} gave up after {self.attempts} attempts; last: {problem}"
         )
 
-    async def _request(self, body: dict[str, Any]) -> Message:
-        """One model request: its message, or TransientError if a retry may help."""
+    async def _timed_request(
+        self, body: dict[str, Any], tries: list[dict[str, Any]]
+    ) -> dict[str, Any]:
+        start = time.monotonic()
+        problem = None
+        try:
+            return await self._request(body)
+        except BaseException as error:
+            problem = saved_error(error)
+            raise
+        finally:
+            seconds = time.monotonic() - start
+            tries.append({"seconds": seconds, "error": problem, "wait_seconds": None})
+
+    async def _request(self, body: dict[str, Any]) -> dict[str, Any]:
+        """One model request: its response, or TransientError if a retry may help."""
         try:
             response = await self.http.post("/chat/completions", json=body)
         except httpx.TransportError as error:
@@ -111,22 +151,24 @@ class OpenRouterProvider:
                     code = error_code
                 detail = api_error.get("message", detail)
         elif response.is_success and isinstance(data, dict):
-            return self._accept(data)
+            return data
         problem = f"{code}: {detail}"
         if code not in RETRYABLE:
             raise ProviderError(f"{self.name} error {problem}")
         raise TransientError(problem, retry_after(response))
 
-    def _accept(self, data: dict[str, Any]) -> Message:
+    def _accept(self, data: dict[str, Any]) -> tuple[Message, dict[str, Any]]:
+        """The model's message, and the facts to keep about the call."""
         try:
-            message: Message = data["choices"][0]["message"]
+            choice = data["choices"][0]
+            message: Message = choice["message"]
         except (KeyError, IndexError, TypeError) as error:
             raise ProviderError(f"{self.name} reply has no message") from error
-        # Keep real provider/usage metadata for the runner's evidence and totals.
-        self.calls.append(
-            {
-                "provider": data.get("provider", self.default_provider),
-                "usage": data.get("usage", {}),
-            }
-        )
-        return message
+        return message, {
+            "provider": data.get("provider", self.default_provider),
+            "usage": data.get("usage", {}),
+            "request_id": data.get("id"),
+            "model": data.get("model"),  # the one that answered, not the one asked for
+            "finish_reason": choice.get("finish_reason"),
+            **self.extra_facts(data),
+        }
