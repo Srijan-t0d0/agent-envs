@@ -1,0 +1,1727 @@
+## start
+url /?channel=C0000GEN
+requests
+  GET /ui/drafts
+  GET /ui/scheduled
+  GET /ui/compose-drafts
+  GET /api/conversations.list?limit=100&exclude_archived=false&types=public_channel%2Cprivate_channel%2Cim%2Cmpim&cursor=
+  GET /api/auth.test
+  GET /ui/bootstrap
+  GET /ui/updates
+  GET /ui/drafts
+  GET /ui/scheduled
+  GET /ui/compose-drafts
+  GET /api/conversations.list?limit=100&exclude_archived=false&types=public_channel%2Cprivate_channel%2Cim%2Cmpim&cursor=
+  GET /api/auth.test
+  GET /ui/bootstrap
+  GET /ui/updates
+  GET /ui/sidebar
+  GET /ui/saved?state=in_progress&kind=saved
+  GET /ui/channel-prefs?channel=C0000GEN
+  GET /api/conversations.info?channel=C0000GEN
+  GET /api/conversations.members?channel=C0000GEN&limit=100&cursor=
+  GET /api/pins.list?channel=C0000GEN
+  GET /ui/history?channel=C0000GEN&limit=100&cursor=
+  GET /ui/channel-prefs?channel=C0000GEN
+  GET /api/conversations.info?channel=C0000GEN
+  GET /api/conversations.members?channel=C0000GEN&limit=100&cursor=
+  GET /api/pins.list?channel=C0000GEN
+  GET /ui/history?channel=C0000GEN&limit=100&cursor=
+  POST /api/conversations.mark {"channel":"C0000GEN","ts":"1793446200.000500"}
+  GET /ui/updates
+page
+@ line 1
++ div id="root"
++   div class="workspace-shell"
++     a class="skip-link" href="#channel-main"
++       "Skip to channel"
++     header class="topbar"
++       div aria-label="History controls" class="history-tools" role="group"
++         button aria-keyshortcuts="Alt+ArrowLeft Meta+BracketLeft" aria-label="Back in history" class="history-button" disabled="" title="Back"
++           svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
++         button aria-keyshortcuts="Alt+ArrowRight Meta+BracketRight" aria-label="Forward in history" class="history-button" disabled="" title="Forward"
++           svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
++         button aria-expanded="false" aria-haspopup="menu" aria-label="History" class="history-button" title="History"
++           svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
++       div class="search-box" role="search"
++         svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
++         button aria-haspopup="dialog" aria-label="Search Chatter" class="search-trigger" type="button"
++           span class="search-placeholder"
++             "Search Chatter"
++       button aria-expanded="false" aria-haspopup="dialog" aria-label="Help" class="help-button" title="Help"
++         svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
++     nav aria-label="Workspace applications" class="app-rail"
++       div aria-hidden="true" class="workspace-badge"
++         "C"
++       div aria-label="Workspace tabs" aria-orientation="vertical" class="rail-tabs" role="tablist"
++         button aria-controls="channel-main" aria-label="Home" aria-selected="true" class="rail-item rail-button is-active" id="rail-tab-home" role="tab" tabindex="0"
++           svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
++           span
++             "Home"
++         button aria-controls="channel-main" aria-label="DMs" aria-selected="false" class="rail-item rail-button" id="rail-tab-dms" role="tab" tabindex="-1"
++           svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
++           span
++             "DMs"
++         button aria-controls="channel-main" aria-label="Activity" aria-selected="false" class="rail-item rail-button" id="rail-tab-activity" role="tab" tabindex="-1"
++           svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
++           span
++             "Activity"
++         button aria-controls="channel-main" aria-label="Files" aria-selected="false" class="rail-item rail-button" id="rail-tab-files" role="tab" tabindex="-1"
++           svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
++           span
++             "Files"
++         button aria-controls="channel-main" aria-label="To-dos" aria-selected="false" class="rail-item rail-button" id="rail-tab-later" role="tab" tabindex="-1"
++           svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
++           span
++             "To-dos"
++         button aria-controls="channel-main" aria-label="Agents & tools" aria-selected="false" class="rail-item rail-button" id="rail-tab-agents" role="tab" tabindex="-1"
++           svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
++           span
++             "Agents & tools"
++       div class="rail-bottom"
++         button aria-expanded="false" aria-haspopup="menu" aria-label="Create new" class="rail-create" title="Create new"
++           svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
++         button aria-label="Turn on focus mode" aria-pressed="false" class="rail-focus" title="Turn on focus mode"
++           svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
++         div class="self-menu"
++           button aria-expanded="false" aria-haspopup="menu" aria-label="Ana Silva, active" class="self-avatar" title="Ana Silva"
++             "AS"
++             span aria-hidden="true" class="presence-dot"
++     div aria-label="Resize sidebar" aria-orientation="vertical" aria-valuemax="600" aria-valuemin="220" aria-valuenow="260" class="sidebar-resizer" role="separator" tabindex="0" title="Drag to resize · double-click to reset"
++     aside aria-label="Channel sidebar" class="sidebar"
++       header class="sidebar-header"
++         button aria-expanded="false" aria-haspopup="menu" aria-label="Chatter workspace menu" class="workspace-name"
++           strong
++             "Chatter"
++           svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
++         button aria-haspopup="menu" aria-label="Manage my sidebar" class="sidebar-manage"
++           svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
++         button aria-label="New message"
++           svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
++       div class="sidebar-content"
++         button aria-keyshortcuts="Control+K Meta+K" class="find-conversation"
++           svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
++           "Find a conversation…"
++         nav aria-label="Sidebar views" class="sidebar-shortcuts"
++           button aria-keyshortcuts="Control+Shift+T Meta+Shift+T"
++             svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
++             "Threads"
++           button aria-label="Huddles (not available)" class="unavailable " disabled="" title="Huddles is not available in this slice" type="button"
++             svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
++             "Huddles"
++           button aria-description="0 saved drafts" aria-label="Drafts & sent"
++             svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
++             "Drafts & sent "
++           button
++             svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
++             "Directories"
++         nav aria-label="Starred" class="channel-list sidebar-starred"
++           h2 class="sidebar-section-header"
++             button aria-expanded="true" class="sidebar-section-toggle"
++               svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
++               span class="sidebar-section-name"
++                 "Starred"
++             button aria-haspopup="menu" aria-label="Starred section options" class="sidebar-section-options"
++               svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
++           p class="starred-empty"
++             "Drag and drop important stuff here"
++         nav aria-label="Channels" class="channel-list"
++           h2 class="sidebar-section-header"
++             button aria-expanded="true" class="sidebar-section-toggle"
++               svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
++               span class="sidebar-section-name"
++                 "Channels"
++             button aria-haspopup="menu" aria-label="Channels section options" class="sidebar-section-options"
++               svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
++           a aria-label="#engineering" href="?channel=C0000ENG"
++             svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
++             span
++               "engineering"
++           a aria-current="page" aria-label="#general" href="?channel=C0000GEN"
++             svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
++             span
++               "general"
++           a aria-label="#leads" href="?channel=C0000LDS"
++             svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
++             span
++               "leads"
++         button aria-haspopup="menu" class="sidebar-add"
++           svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
++           "Add channels"
++         nav aria-label="Direct messages" class="channel-list"
++           h2 class="sidebar-section-header"
++             button aria-expanded="true" class="sidebar-section-toggle"
++               svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
++               span class="sidebar-section-name"
++                 "Direct messages"
++             button aria-haspopup="menu" aria-label="Direct messages section options" class="sidebar-section-options"
++               svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
++           a href="?channel=D000ANA0"
++             svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
++             span
++               "Ana Silva"
++               span class="sidebar-you"
++                 " (you)"
++           a href="?channel=D0ANACHO"
++             svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
++             span
++               "Cho Min-jun"
++           a aria-description="unread" class="is-unread" href="?channel=G0ACHDIA"
++             svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
++             span
++               "Cho Min-jun, Dia Kapoor"
++             span aria-label="1 unread" class="unread-badge"
++               "1"
++           button
++             "New direct message"
++           button class="sidebar-invite"
++             svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
++             "Invite people"
++       div class="scope-note"
++         "Local test workspace · Limited slice"
++     main class="channel-main" id="channel-main"
++       header class="channel-header"
++         button aria-label="Star channel" aria-pressed="false" class="star-toggle  " title="Star channel" type="button"
++           svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
++         h1
++           button aria-label="Details for general" class="channel-title-button"
++             svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
++             "general"
++         div class="channel-header-tools"
++           button aria-label="View all 4 members. Includes you." class="member-count"
++             svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
++             "4"
++           button aria-label="Huddle (not available)" class="unavailable " disabled="" title="Huddle is not available in this slice" type="button"
++             svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
++             span
++               "Huddle"
++           div class="channel-popup"
++             button aria-expanded="false" aria-haspopup="menu" aria-label="Edit notifications (Just mentions)" class="header-icon-button" title="Edit notifications" type="button"
++               svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
++           button aria-label="Search in #general" class="header-icon-button" title="Search in channel" type="button"
++             svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
++           div class="channel-popup"
++             button aria-expanded="false" aria-haspopup="menu" aria-label="More channel actions" class="header-icon-button" title="More channel actions" type="button"
++               svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
++       div class="channel-tabs"
++         span class="messages-tab"
++           svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
++           "Messages"
++         button aria-label="Add canvas (not available)" class="unavailable " disabled="" title="Add canvas is not available in this slice" type="button"
++           svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
++           "Add canvas"
++         div class="channel-popup"
++           button aria-expanded="false" aria-haspopup="menu" aria-label="Add a tab" class="header-icon-button" title="Add a tab" type="button"
++             svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
++       div class="channel-body"
++         div class="channel-column"
++           section aria-busy="false" aria-label="Messages in #general" class="timeline"
++             div class="empty-channel"
++               div
++                 h2
++                   svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
++                   "general"
++               p
++                 "You created this channel on October 1, 2026. This is the very beginning of the "
++                 strong
++                   "#general"
++                 " channel."
++               div class="channel-intro-cards"
++                 button type="button"
++                   svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
++                   " Add people to channel"
++                 button type="button"
++                   svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
++                   " Add channel description"
++             div class="unread-banner" role="status"
++               span
++                 "2 new messages"
++               button
++                 "Mark as read"
++             ol class="message-list"
++               li class="message-item"
++                 div class="day-divider"
++                   span
++                     "October 31, 2026"
++                 article aria-label="Message from Ana Silva, 10:00 AM." class="message-row" data-message-ts="1793440800.000100" tabindex="0"
++                   button aria-hidden="true" class="avatar avatar-0 author-avatar" tabindex="-1" type="button"
++                     "AS"
++                   div class="message-meta"
++                     strong
++                       button class="author-name" type="button"
++                         "Ana Silva"
++                     time datetime="2026-10-31T10:00:00.000Z" title="October 31, 2026 at 10:00 AM"
++                       "10:00 AM"
++                   div class="message-lifecycle"
++                     div class="message-text"
++                       div class="message-body-text"
++                         span class="rich-legacy"
++                           "Welcome to Chatter! Say hi in this channel."
++                     div aria-label="Message actions" class="message-actions" role="group"
++                       button aria-expanded="false" aria-haspopup="dialog" aria-label="Add reaction"
++                         svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
++                       button aria-label="Reply in thread" class="thread-action" title="Reply in thread"
++                         svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
++                       button aria-label="Forward message…" class="thread-action" title="Forward message…" type="button"
++                         svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
++                       button aria-label="Add to-do" class="thread-action" title="Add to-do" type="button"
++                         svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
++                       span class="message-menu"
++                         button aria-expanded="false" aria-haspopup="menu" aria-label="More actions" class="thread-action" title="More actions" type="button"
++                           svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
++                   div class="reaction-chips"
++                     button aria-label=":wave: 2" aria-pressed="false" class="reaction-chip" title=":wave:"
++                       span aria-hidden="true"
++                         "👋"
++                       " 2"
++                     button aria-label=":tada: 1" aria-pressed="false" class="reaction-chip" title=":tada:"
++                       span aria-hidden="true"
++                         "🎉"
++                       " 1"
++               li class="message-item"
++                 div aria-label="New messages" class="new-messages-divider" role="separator"
++                   span
++                     "New messages"
++                 article aria-label="Message from Ben Okafor, 11:00 AM." class="message-row" data-message-ts="1793444400.000200" tabindex="0"
++                   button aria-hidden="true" class="avatar avatar-1 author-avatar" tabindex="-1" type="button"
++                     "BO"
++                   div class="message-meta"
++                     strong
++                       button class="author-name" type="button"
++                         "Ben Okafor"
++                     time datetime="2026-10-31T11:00:00.000Z" title="October 31, 2026 at 11:00 AM"
++                       "11:00 AM"
++                   div class="message-lifecycle"
++                     div class="message-text"
++                       div class="message-body-text"
++                         span class="rich-legacy"
++                           "Standup moves to 10:30 tomorrow."
++                     div aria-label="Message actions" class="message-actions" role="group"
++                       button aria-expanded="false" aria-haspopup="dialog" aria-label="Add reaction"
++                         svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
++                       button aria-label="Reply in thread" class="thread-action" title="Reply in thread"
++                         svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
++                       button aria-label="Forward message…" class="thread-action" title="Forward message…" type="button"
++                         svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
++                       button aria-label="Add to-do" class="thread-action" title="Add to-do" type="button"
++                         svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
++                       span class="message-menu"
++                         button aria-expanded="false" aria-haspopup="menu" aria-label="More actions" class="thread-action" title="More actions" type="button"
++                           svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
++                   div class="reaction-chips"
++                     button aria-label=":thumbsup: 1" aria-pressed="true" class="reaction-chip" title=":thumbsup:"
++                       span aria-hidden="true"
++                         "👍"
++                       " 1"
++                   button class="reply-count"
++                     "2 replies"
++                     span class="reply-last"
++                       " · Last reply today at 11:02 AM"
++               li class="message-item"
++                 article aria-label="Message from Dia Kapoor, 11:30 AM." class="message-row" data-message-ts="1793446200.000500" tabindex="0"
++                   button aria-hidden="true" class="avatar avatar-3 author-avatar" tabindex="-1" type="button"
++                     "DK"
++                   div class="message-meta"
++                     strong
++                       button class="author-name" type="button"
++                         "Dia Kapoor"
++                     time datetime="2026-10-31T11:30:00.000Z" title="October 31, 2026 at 11:30 AM"
++                       "11:30 AM"
++                   div class="message-lifecycle"
++                     div class="message-text"
++                       div class="message-body-text"
++                         span class="rich-legacy"
++                           "Lunch order closes at noon."
++                     div aria-label="Message actions" class="message-actions" role="group"
++                       button aria-expanded="false" aria-haspopup="dialog" aria-label="Add reaction"
++                         svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
++                       button aria-label="Reply in thread" class="thread-action" title="Reply in thread"
++                         svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
++                       button aria-label="Forward message…" class="thread-action" title="Forward message…" type="button"
++                         svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
++                       button aria-label="Add to-do" class="thread-action" title="Add to-do" type="button"
++                         svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
++                       span class="message-menu"
++                         button aria-expanded="false" aria-haspopup="menu" aria-label="More actions" class="thread-action" title="More actions" type="button"
++                           svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
++           div class="composer-area"
++             form class="composer"
++               div class="rich-editor rich-editor--compose"
++                 div aria-label="Formatting" class="rich-toolbar" role="toolbar"
++                   button aria-label="Bold" aria-pressed="false" title="Bold" type="button"
++                     strong
++                       "B"
++                   button aria-label="Italic" aria-pressed="false" title="Italic" type="button"
++                     em
++                       "I"
++                   button aria-label="Underline" aria-pressed="false" title="Underline" type="button"
++                     u
++                       "U"
++                   button aria-label="Strikethrough" aria-pressed="false" title="Strikethrough" type="button"
++                     s
++                       "S"
++                   button aria-expanded="false" aria-haspopup="menu" aria-label="Paragraph" title="Paragraph" type="button"
++                     "¶"
++                     span aria-hidden="true"
++                       "⌄"
++                   button aria-label="Link" title="Link" type="button"
++                     "↗"
++                   button aria-label="Ordered list" aria-pressed="false" title="Ordered list" type="button"
++                     "1."
++                   button aria-label="Bulleted list" aria-pressed="false" title="Bulleted list" type="button"
++                     "•"
++                   button aria-label="Blockquote" aria-pressed="false" title="Blockquote" type="button"
++                     "❝"
++                   button aria-label="Code" aria-pressed="false" title="Code" type="button"
++                     "</>"
++                   button aria-label="Code block" aria-pressed="false" title="Code block" type="button"
++                     "{ }"
++                   button aria-label="Divider" title="Divider" type="button"
++                     "―"
++                 div
++                   div aria-describedby="composer-help" aria-disabled="false" aria-label="Message #general" aria-multiline="true" class="tiptap ProseMirror rich-editable" contenteditable="true" data-empty="true" data-placeholder="Message #general" role="textbox" tabindex="0" translate="no"
++                     p
++                       br class="ProseMirror-trailingBreak"
++                 div class="rich-actions composer-actions"
++                   span class="attach-control"
++                     button aria-expanded="false" aria-haspopup="menu" aria-label="Attach" class="attach-button" title="Attach" type="button"
++                       "+"
++                     input aria-label="Choose files to attach" hidden="" multiple="" type="file" current=""
++                     dialog aria-label="Attach a file" class="snippet-dialog attach-files-dialog"
++                     dialog aria-label="Create snippet" class="snippet-dialog"
++                   button aria-label="Show formatting" aria-pressed="true" title="Hide formatting" type="button"
++                     "Aa"
++                   button aria-expanded="false" aria-haspopup="dialog" aria-label="Emoji" title="Emoji" type="button"
++                     svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
++                   button aria-label="Mention someone" title="Mention someone" type="button"
++                     "@"
++                   button aria-label="Run shortcut" title="Run shortcut" type="button"
++                     "/"
++                   span class="rich-actions-end"
++                     button aria-label="Send now" class="send-button" disabled="" type="submit"
++                       svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
++                     button aria-expanded="false" aria-haspopup="menu" aria-label="Schedule for later" class="schedule-chevron" disabled="" type="button"
++                       svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
++                 dialog aria-labelledby="_r_0_" class="rich-link-dialog"
++                   div class="rich-dialog-head"
++                     h2 id="_r_0_"
++                       "Add link"
++                     button aria-label="Close" type="button"
++                       "×"
++                   label
++                     "Text"
++                     input value="" current=""
++                   label
++                     "Link"
++                     input value="" current=""
++                   div
++                     button type="button"
++                       "Cancel"
++                     button disabled="" type="button"
++                       "Save"
++             p class="composer-help" id="composer-help"
++               strong
++                 "Enter"
++               " to send · "
++               strong
++                 "Shift + Enter"
++               " for a new line"
+
+## details
+url /?channel=C0000GEN
+requests
+  GET /ui/channel-prefs?channel=C0000GEN
+  GET /api/conversations.info?channel=C0000GEN
+  GET /api/conversations.members?channel=C0000GEN&limit=100&cursor=
+  GET /ui/channel-prefs?channel=C0000GEN
+  GET /api/conversations.info?channel=C0000GEN
+  GET /api/conversations.members?channel=C0000GEN&limit=100&cursor=
+page
+@ line 396
++     dialog aria-labelledby="details-title" class="details-dialog" open=""
++       header
++         h2 id="details-title"
++           "# general"
++         button aria-label="Close details" (focused)
++           "×"
++       div class="details-group-actions"
++         button aria-label="Star channel" aria-pressed="false" class="star-toggle  " title="Star channel" type="button"
++           svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
++         div class="channel-popup"
++           button aria-expanded="false" aria-haspopup="menu" aria-label="Notifications: Just mentions" class="details-notifications" type="button"
++             svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
++             " Just mentions "
++             svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
++         button aria-label="Huddle (not available)" class="unavailable " disabled="" title="Huddle is not available in this slice" type="button"
++           svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
++           " Huddle"
++       div aria-label="Conversation details" class="details-tabs" role="tablist"
++         button aria-controls="details-panel-about" aria-selected="true" id="details-tab-about" role="tab" tabindex="0"
++           "About"
++         button aria-controls="details-panel-members" aria-selected="false" id="details-tab-members" role="tab" tabindex="-1"
++           "Members 4"
++         button aria-controls="details-panel-apps" aria-selected="false" id="details-tab-apps" role="tab" tabindex="-1"
++           "Agents & apps 1"
++         button aria-controls="details-panel-tabs" aria-selected="false" id="details-tab-tabs" role="tab" tabindex="-1"
++           "Tabs"
++         button aria-controls="details-panel-settings" aria-selected="false" id="details-tab-settings" role="tab" tabindex="-1"
++           "Settings"
++         button aria-label="Automations (not available)" class="unavailable " disabled="" title="Automations is not available in this slice" type="button"
++           "Automations"
++       div aria-labelledby="details-tab-about" id="details-panel-about" role="tabpanel" tabindex="0"
++         div class="details-content"
++           div class="details-group"
++             div class="detail-section"
++               strong
++                 "Channel name"
++               button aria-label="Edit Channel name" class="detail-edit"
++                 "Edit"
++               p
++                 "general"
++             div class="detail-section"
++               strong
++                 "Topic"
++               button aria-label="Edit Topic" class="detail-edit"
++                 "Edit"
++               p
++                 "Add a topic"
++             div class="detail-section"
++               strong
++                 "Description"
++               button aria-label="Edit Description" class="detail-edit"
++                 "Edit"
++               p
++                 "Add a description"
++           div class="detail-section detail-created has-leave"
++             strong
++               "Created by"
++             p
++               "Ana Silva · October 1, 2026"
++           div class="detail-section detail-leave"
++             button
++               "Leave channel"
++           p class="details-channel-id"
++             "Channel ID: C0000GEN "
++             button type="button"
++               svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
++               " Copy channel ID"
++       div aria-labelledby="details-tab-members" hidden="" id="details-panel-members" role="tabpanel"
++       div aria-labelledby="details-tab-apps" hidden="" id="details-panel-apps" role="tabpanel"
++       div aria-labelledby="details-tab-tabs" hidden="" id="details-panel-tabs" role="tabpanel"
++       div aria-labelledby="details-tab-settings" hidden="" id="details-panel-settings" role="tabpanel"
+
+## members
+url /?channel=C0000GEN
+requests
+page
+@ line 400
+-         button aria-label="Close details" (focused)
++         button aria-label="Close details"
+@ line 414
+-         button aria-controls="details-panel-about" aria-selected="true" id="details-tab-about" role="tab" tabindex="0"
++         button aria-controls="details-panel-about" aria-selected="false" id="details-tab-about" role="tab" tabindex="-1"
+@ line 416
+-         button aria-controls="details-panel-members" aria-selected="false" id="details-tab-members" role="tab" tabindex="-1"
++         button aria-controls="details-panel-members" aria-selected="true" id="details-tab-members" role="tab" tabindex="0" (focused)
+@ line 426
+-       div aria-labelledby="details-tab-about" id="details-panel-about" role="tabpanel" tabindex="0"
++       div aria-labelledby="details-tab-members" id="details-panel-members" role="tabpanel" tabindex="0"
+@ line 428
+-           div class="details-group"
+-             div class="detail-section"
+-               strong
+-                 "Channel name"
+-               button aria-label="Edit Channel name" class="detail-edit"
+-                 "Edit"
+-               p
+-                 "general"
+-             div class="detail-section"
+-               strong
+-                 "Topic"
+-               button aria-label="Edit Topic" class="detail-edit"
+-                 "Edit"
+-               p
+-                 "Add a topic"
+-             div class="detail-section"
+-               strong
+-                 "Description"
+-               button aria-label="Edit Description" class="detail-edit"
+-                 "Edit"
+-               p
+-                 "Add a description"
+-           div class="detail-section detail-created has-leave"
+-             strong
+-               "Created by"
+-             p
+-               "Ana Silva · October 1, 2026"
+-           div class="detail-section detail-leave"
+-             button
+-               "Leave channel"
+-           p class="details-channel-id"
+-             "Channel ID: C0000GEN "
+-             button type="button"
+-               svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
+-               " Copy channel ID"
+-       div aria-labelledby="details-tab-members" hidden="" id="details-panel-members" role="tabpanel"
++           label
++             span class="sr-only"
++               "Find people"
++             input placeholder="Find people" type="search" value="" current=""
++           button class="members-add"
++             "Add people"
++           ul class="members-list"
++             li
++               button data-member-id="U0000ANA"
++                 span aria-hidden="true" class="member-avatar"
++                   "A"
++                 "Ana Silva"
++             li
++               button data-member-id="U0000BEN"
++                 span aria-hidden="true" class="member-avatar"
++                   "B"
++                 "Ben Okafor"
++             li
++               button data-member-id="U0000CHO"
++                 span aria-hidden="true" class="member-avatar"
++                   "C"
++                 "Cho Min-jun"
++             li
++               button data-member-id="U0000DIA"
++                 span aria-hidden="true" class="member-avatar"
++                   "D"
++                 "Dia Kapoor"
++       div aria-labelledby="details-tab-about" hidden="" id="details-panel-about" role="tabpanel"
+
+## close details
+url /?channel=C0000GEN
+requests
+page
+@ line 396
+-     dialog aria-labelledby="details-title" class="details-dialog" open=""
+-       header
+-         h2 id="details-title"
+-           "# general"
+-         button aria-label="Close details"
+-           "×"
+-       div class="details-group-actions"
+-         button aria-label="Star channel" aria-pressed="false" class="star-toggle  " title="Star channel" type="button"
+-           svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
+-         div class="channel-popup"
+-           button aria-expanded="false" aria-haspopup="menu" aria-label="Notifications: Just mentions" class="details-notifications" type="button"
+-             svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
+-             " Just mentions "
+-             svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
+-         button aria-label="Huddle (not available)" class="unavailable " disabled="" title="Huddle is not available in this slice" type="button"
+-           svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
+-           " Huddle"
+-       div aria-label="Conversation details" class="details-tabs" role="tablist"
+-         button aria-controls="details-panel-about" aria-selected="false" id="details-tab-about" role="tab" tabindex="-1"
+-           "About"
+-         button aria-controls="details-panel-members" aria-selected="true" id="details-tab-members" role="tab" tabindex="0" (focused)
+-           "Members 4"
+-         button aria-controls="details-panel-apps" aria-selected="false" id="details-tab-apps" role="tab" tabindex="-1"
+-           "Agents & apps 1"
+-         button aria-controls="details-panel-tabs" aria-selected="false" id="details-tab-tabs" role="tab" tabindex="-1"
+-           "Tabs"
+-         button aria-controls="details-panel-settings" aria-selected="false" id="details-tab-settings" role="tab" tabindex="-1"
+-           "Settings"
+-         button aria-label="Automations (not available)" class="unavailable " disabled="" title="Automations is not available in this slice" type="button"
+-           "Automations"
+-       div aria-labelledby="details-tab-members" id="details-panel-members" role="tabpanel" tabindex="0"
+-         div class="details-content"
+-           label
+-             span class="sr-only"
+-               "Find people"
+-             input placeholder="Find people" type="search" value="" current=""
+-           button class="members-add"
+-             "Add people"
+-           ul class="members-list"
+-             li
+-               button data-member-id="U0000ANA"
+-                 span aria-hidden="true" class="member-avatar"
+-                   "A"
+-                 "Ana Silva"
+-             li
+-               button data-member-id="U0000BEN"
+-                 span aria-hidden="true" class="member-avatar"
+-                   "B"
+-                 "Ben Okafor"
+-             li
+-               button data-member-id="U0000CHO"
+-                 span aria-hidden="true" class="member-avatar"
+-                   "C"
+-                 "Cho Min-jun"
+-             li
+-               button data-member-id="U0000DIA"
+-                 span aria-hidden="true" class="member-avatar"
+-                   "D"
+-                 "Dia Kapoor"
+-       div aria-labelledby="details-tab-about" hidden="" id="details-panel-about" role="tabpanel"
+-       div aria-labelledby="details-tab-apps" hidden="" id="details-panel-apps" role="tabpanel"
+-       div aria-labelledby="details-tab-tabs" hidden="" id="details-panel-tabs" role="tabpanel"
+-       div aria-labelledby="details-tab-settings" hidden="" id="details-panel-settings" role="tabpanel"
+
+## create menu
+url /?channel=C0000GEN
+requests
+page
+@ line 49
+-         button aria-expanded="false" aria-haspopup="menu" aria-label="Create new" class="rail-create" title="Create new"
++         button aria-expanded="true" aria-haspopup="menu" aria-label="Create new" class="rail-create" title="Create new"
+@ line 57
++       div aria-label="Create new" class="sidebar-menu" role="menu"
++         button role="menuitem" tabindex="-1" (focused)
++           span
++             "Message"
++         button role="menuitem" tabindex="-1"
++           span
++             "Channel"
++         button aria-disabled="true" role="menuitem" tabindex="-1" title="Not available in this workspace"
++           span
++             "Huddle"
++         div class="menu-separator" role="separator"
++         button aria-disabled="true" role="menuitem" tabindex="-1" title="Available on paid plans"
++           span
++             "Canvas"
++         button aria-disabled="true" role="menuitem" tabindex="-1" title="Available on paid plans"
++           span
++             "List"
++         div class="menu-separator" role="separator"
++         button aria-disabled="true" role="menuitem" tabindex="-1" title="Not available in this workspace"
++           span
++             "Invite people"
+
+## create form
+url /?channel=C0000GEN
+requests
+  GET /ui/updates
+page
+@ line 49
+-         button aria-expanded="true" aria-haspopup="menu" aria-label="Create new" class="rail-create" title="Create new"
++         button aria-expanded="false" aria-haspopup="menu" aria-label="Create new" class="rail-create" title="Create new"
+@ line 57
+-       div aria-label="Create new" class="sidebar-menu" role="menu"
+-         button role="menuitem" tabindex="-1" (focused)
+-           span
+-             "Message"
+-         button role="menuitem" tabindex="-1"
+-           span
+-             "Channel"
+-         button aria-disabled="true" role="menuitem" tabindex="-1" title="Not available in this workspace"
+-           span
+-             "Huddle"
+-         div class="menu-separator" role="separator"
+-         button aria-disabled="true" role="menuitem" tabindex="-1" title="Available on paid plans"
+-           span
+-             "Canvas"
+-         button aria-disabled="true" role="menuitem" tabindex="-1" title="Available on paid plans"
+-           span
+-             "List"
+-         div class="menu-separator" role="separator"
+-         button aria-disabled="true" role="menuitem" tabindex="-1" title="Not available in this workspace"
+-           span
+-             "Invite people"
+@ line 107
+-           a aria-current="page" aria-label="#general" href="?channel=C0000GEN"
++           a aria-label="#general" href="?channel=C0000GEN"
+@ line 150
+-       header class="channel-header"
+-         button aria-label="Star channel" aria-pressed="false" class="star-toggle  " title="Star channel" type="button"
+-           svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
+-         h1
+-           button aria-label="Details for general" class="channel-title-button"
+-             svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
+-             "general"
+-         div class="channel-header-tools"
+-           button aria-label="View all 4 members. Includes you." class="member-count"
+-             svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
+-             "4"
+-           button aria-label="Huddle (not available)" class="unavailable " disabled="" title="Huddle is not available in this slice" type="button"
+-             svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
+-             span
+-               "Huddle"
+-           div class="channel-popup"
+-             button aria-expanded="false" aria-haspopup="menu" aria-label="Edit notifications (Just mentions)" class="header-icon-button" title="Edit notifications" type="button"
+-               svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
+-           button aria-label="Search in #general" class="header-icon-button" title="Search in channel" type="button"
+-             svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
+-           div class="channel-popup"
+-             button aria-expanded="false" aria-haspopup="menu" aria-label="More channel actions" class="header-icon-button" title="More channel actions" type="button"
+-               svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
+-       div class="channel-tabs"
+-         span class="messages-tab"
+-           svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
+-           "Messages"
+-         button aria-label="Add canvas (not available)" class="unavailable " disabled="" title="Add canvas is not available in this slice" type="button"
+-           svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
+-           "Add canvas"
+-         div class="channel-popup"
+-           button aria-expanded="false" aria-haspopup="menu" aria-label="Add a tab" class="header-icon-button" title="Add a tab" type="button"
+-             svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
+-       div class="channel-body"
+-         div class="channel-column"
+-           section aria-busy="false" aria-label="Messages in #general" class="timeline"
+-             div class="empty-channel"
+-               div
+-                 h2
+-                   svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
+-                   "general"
+-               p
+-                 "You created this channel on October 1, 2026. This is the very beginning of the "
+-                 strong
+-                   "#general"
+-                 " channel."
+-               div class="channel-intro-cards"
+-                 button type="button"
+-                   svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
+-                   " Add people to channel"
+-                 button type="button"
+-                   svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
+-                   " Add channel description"
+-             div class="unread-banner" role="status"
++       div class="people-view"
++         header
++           h1
++             "Directories"
++           div aria-label="Directories" class="directory-tabs" role="tablist"
++             button aria-selected="false" role="tab" type="button"
++               "People"
++             button aria-selected="true" class="people-tab" role="tab" type="button"
++               "Channels"
++             button aria-selected="false" role="tab" type="button"
++               "External"
++             button aria-selected="false" role="tab" type="button"
++               "Invitations"
++         div class="people-search"
++           label
++             "Search channels"
++             input type="search" value="" current=""
++           button
++             "Create Channel"
++         dialog aria-labelledby="create-channel-title" class="create-channel-dialog" open=""
++           form
++             header
++               h2 id="create-channel-title"
++                 "Create a channel"
++               button aria-label="Close" type="button"
++                 "×"
++             label for="create-channel-name"
++               "Name"
++             div class="create-name-input"
++               span aria-hidden="true"
++                 "#"
++               input aria-invalid="false" aria-label="Channel name" id="create-channel-name" maxlength="80" placeholder="e.g. plan-budget" value="" current="" (focused)
+@ line 183
+-                 "2 new messages"
+-               button
+-                 "Mark as read"
+-             ol class="message-list"
+-               li class="message-item"
+-                 div class="day-divider"
+-                   span
+-                     "October 31, 2026"
+-                 article aria-label="Message from Ana Silva, 10:00 AM." class="message-row" data-message-ts="1793440800.000100" tabindex="0"
+-                   button aria-hidden="true" class="avatar avatar-0 author-avatar" tabindex="-1" type="button"
+-                     "AS"
+-                   div class="message-meta"
+-                     strong
+-                       button class="author-name" type="button"
+-                         "Ana Silva"
+-                     time datetime="2026-10-31T10:00:00.000Z" title="October 31, 2026 at 10:00 AM"
+-                       "10:00 AM"
+-                   div class="message-lifecycle"
+-                     div class="message-text"
+-                       div class="message-body-text"
+-                         span class="rich-legacy"
+-                           "Welcome to Chatter! Say hi in this channel."
+-                     div aria-label="Message actions" class="message-actions" role="group"
+-                       button aria-expanded="false" aria-haspopup="dialog" aria-label="Add reaction"
+-                         svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
+-                       button aria-label="Reply in thread" class="thread-action" title="Reply in thread"
+-                         svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
+-                       button aria-label="Forward message…" class="thread-action" title="Forward message…" type="button"
+-                         svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
+-                       button aria-label="Add to-do" class="thread-action" title="Add to-do" type="button"
+-                         svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
+-                       span class="message-menu"
+-                         button aria-expanded="false" aria-haspopup="menu" aria-label="More actions" class="thread-action" title="More actions" type="button"
+-                           svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
+-                   div class="reaction-chips"
+-                     button aria-label=":wave: 2" aria-pressed="false" class="reaction-chip" title=":wave:"
+-                       span aria-hidden="true"
+-                         "👋"
+-                       " 2"
+-                     button aria-label=":tada: 1" aria-pressed="false" class="reaction-chip" title=":tada:"
+-                       span aria-hidden="true"
+-                         "🎉"
+-                       " 1"
+-               li class="message-item"
+-                 div aria-label="New messages" class="new-messages-divider" role="separator"
+-                   span
+-                     "New messages"
+-                 article aria-label="Message from Ben Okafor, 11:00 AM." class="message-row" data-message-ts="1793444400.000200" tabindex="0"
+-                   button aria-hidden="true" class="avatar avatar-1 author-avatar" tabindex="-1" type="button"
+-                     "BO"
+-                   div class="message-meta"
+-                     strong
+-                       button class="author-name" type="button"
+-                         "Ben Okafor"
+-                     time datetime="2026-10-31T11:00:00.000Z" title="October 31, 2026 at 11:00 AM"
+-                       "11:00 AM"
+-                   div class="message-lifecycle"
+-                     div class="message-text"
+-                       div class="message-body-text"
+-                         span class="rich-legacy"
+-                           "Standup moves to 10:30 tomorrow."
+-                     div aria-label="Message actions" class="message-actions" role="group"
+-                       button aria-expanded="false" aria-haspopup="dialog" aria-label="Add reaction"
+-                         svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
+-                       button aria-label="Reply in thread" class="thread-action" title="Reply in thread"
+-                         svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
+-                       button aria-label="Forward message…" class="thread-action" title="Forward message…" type="button"
+-                         svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
+-                       button aria-label="Add to-do" class="thread-action" title="Add to-do" type="button"
+-                         svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
+-                       span class="message-menu"
+-                         button aria-expanded="false" aria-haspopup="menu" aria-label="More actions" class="thread-action" title="More actions" type="button"
+-                           svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
+-                   div class="reaction-chips"
+-                     button aria-label=":thumbsup: 1" aria-pressed="true" class="reaction-chip" title=":thumbsup:"
+-                       span aria-hidden="true"
+-                         "👍"
+-                       " 1"
+-                   button class="reply-count"
+-                     "2 replies"
+-                     span class="reply-last"
+-                       " · Last reply today at 11:02 AM"
+-               li class="message-item"
+-                 article aria-label="Message from Dia Kapoor, 11:30 AM." class="message-row" data-message-ts="1793446200.000500" tabindex="0"
+-                   button aria-hidden="true" class="avatar avatar-3 author-avatar" tabindex="-1" type="button"
+-                     "DK"
+-                   div class="message-meta"
+-                     strong
+-                       button class="author-name" type="button"
+-                         "Dia Kapoor"
+-                     time datetime="2026-10-31T11:30:00.000Z" title="October 31, 2026 at 11:30 AM"
+-                       "11:30 AM"
+-                   div class="message-lifecycle"
+-                     div class="message-text"
+-                       div class="message-body-text"
+-                         span class="rich-legacy"
+-                           "Lunch order closes at noon."
+-                     div aria-label="Message actions" class="message-actions" role="group"
+-                       button aria-expanded="false" aria-haspopup="dialog" aria-label="Add reaction"
+-                         svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
+-                       button aria-label="Reply in thread" class="thread-action" title="Reply in thread"
+-                         svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
+-                       button aria-label="Forward message…" class="thread-action" title="Forward message…" type="button"
+-                         svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
+-                       button aria-label="Add to-do" class="thread-action" title="Add to-do" type="button"
+-                         svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
+-                       span class="message-menu"
+-                         button aria-expanded="false" aria-haspopup="menu" aria-label="More actions" class="thread-action" title="More actions" type="button"
+-                           svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
+-           div class="composer-area"
+-             form class="composer"
+-               div class="rich-editor rich-editor--compose"
+-                 div aria-label="Formatting" class="rich-toolbar" role="toolbar"
+-                   button aria-label="Bold" aria-pressed="false" title="Bold" type="button"
+-                     strong
+-                       "B"
+-                   button aria-label="Italic" aria-pressed="false" title="Italic" type="button"
+-                     em
+-                       "I"
+-                   button aria-label="Underline" aria-pressed="false" title="Underline" type="button"
+-                     u
+-                       "U"
+-                   button aria-label="Strikethrough" aria-pressed="false" title="Strikethrough" type="button"
+-                     s
+-                       "S"
+-                   button aria-expanded="false" aria-haspopup="menu" aria-label="Paragraph" title="Paragraph" type="button"
+-                     "¶"
+-                     span aria-hidden="true"
+-                       "⌄"
+-                   button aria-label="Link" title="Link" type="button"
+-                     "↗"
+-                   button aria-label="Ordered list" aria-pressed="false" title="Ordered list" type="button"
+-                     "1."
+-                   button aria-label="Bulleted list" aria-pressed="false" title="Bulleted list" type="button"
+-                     "•"
+-                   button aria-label="Blockquote" aria-pressed="false" title="Blockquote" type="button"
+-                     "❝"
+-                   button aria-label="Code" aria-pressed="false" title="Code" type="button"
+-                     "</>"
+-                   button aria-label="Code block" aria-pressed="false" title="Code block" type="button"
+-                     "{ }"
+-                   button aria-label="Divider" title="Divider" type="button"
+-                     "―"
+-                 div
+-                   div aria-describedby="composer-help" aria-disabled="false" aria-label="Message #general" aria-multiline="true" class="tiptap ProseMirror rich-editable" contenteditable="true" data-empty="true" data-placeholder="Message #general" role="textbox" tabindex="0" translate="no"
+-                     p
+-                       br class="ProseMirror-trailingBreak"
+-                 div class="rich-actions composer-actions"
+-                   span class="attach-control"
+-                     button aria-expanded="false" aria-haspopup="menu" aria-label="Attach" class="attach-button" title="Attach" type="button"
+-                       "+"
+-                     input aria-label="Choose files to attach" hidden="" multiple="" type="file" current=""
+-                     dialog aria-label="Attach a file" class="snippet-dialog attach-files-dialog"
+-                     dialog aria-label="Create snippet" class="snippet-dialog"
+-                   button aria-label="Show formatting" aria-pressed="true" title="Hide formatting" type="button"
+-                     "Aa"
+-                   button aria-expanded="false" aria-haspopup="dialog" aria-label="Emoji" title="Emoji" type="button"
+-                     svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
+-                   button aria-label="Mention someone" title="Mention someone" type="button"
+-                     "@"
+-                   button aria-label="Run shortcut" title="Run shortcut" type="button"
+-                     "/"
+-                   span class="rich-actions-end"
+-                     button aria-label="Send now" class="send-button" disabled="" type="submit"
+-                       svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
+-                     button aria-expanded="false" aria-haspopup="menu" aria-label="Schedule for later" class="schedule-chevron" disabled="" type="button"
+-                       svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
+-                 dialog aria-labelledby="_r_0_" class="rich-link-dialog"
+-                   div class="rich-dialog-head"
+-                     h2 id="_r_0_"
+-                       "Add link"
+-                     button aria-label="Close" type="button"
+-                       "×"
+-                   label
+-                     "Text"
+-                     input value="" current=""
+-                   label
+-                     "Link"
+-                     input value="" current=""
+-                   div
+-                     button type="button"
+-                       "Cancel"
+-                     button disabled="" type="button"
+-                       "Save"
+-             p class="composer-help" id="composer-help"
+-               strong
+-                 "Enter"
+-               " to send · "
+-               strong
+-                 "Shift + Enter"
+-               " for a new line"
++                 "80"
++             p class="create-help"
++               "Channels are where conversations happen around a topic. Use a name that is easy to find and understand."
++             footer
++               span
++                 "Step 1 of 2"
++               div
++                 button class="create-primary" disabled="" type="submit"
++                   "Next"
++         div class="channel-browser-filters"
++           label
++             span class="sr-only"
++               "Filter channels"
++             select aria-label="Filter channels" current="all"
++               option value="all"
++                 "All channels"
++               option value="joined"
++                 "Channels you've joined"
++               option value="other"
++                 "Other channels"
++           label
++             span class="sr-only"
++               "Filter by channel type"
++             select aria-label="Filter by channel type" current="all"
++               option value="all"
++                 "Any channel type"
++               option value="public"
++                 "Public"
++               option value="private"
++                 "Private"
++               option value="archived"
++                 "Archived"
++               option value="external"
++                 "External"
++           label
++             "Sort "
++             select current="recommended"
++               option value="recommended"
++                 "Most recommended"
++               option value="az"
++                 "A to Z"
++               option value="za"
++                 "Z to A"
++               option value="newest"
++                 "Newest channel"
++               option value="oldest"
++                 "Oldest channel"
++               option value="most"
++                 "Most members"
++               option value="fewest"
++                 "Fewest members"
++         nav aria-label="Browse channels" class="channel-directory"
++           div class="channel-browser-row"
++             a href="?channel=C0000GEN"
++               "# general"
++               small
++                 "Joined · 5 members"
++             div class="channel-browser-actions"
++               button type="button"
++                 "View"
++           div class="channel-browser-row"
++             a href="?channel=C0000ENG"
++               "# engineering"
++               small
++                 "Joined · 3 members"
++             div class="channel-browser-actions"
++               button type="button"
++                 "View"
++               button type="button"
++                 "Leave"
++           div class="channel-browser-row"
++             a href="?channel=C0000LDS"
++               "🔒 leads"
++               small
++                 "Joined · 2 members"
++             div class="channel-browser-actions"
++               button type="button"
++                 "View"
++               button type="button"
++                 "Leave"
++           div class="channel-browser-row"
++             a href="?channel=C0000RND"
++               "# random"
++               small
++                 "2 members"
++             div class="channel-browser-actions"
++               button type="button"
++                 "View"
++               button class="primary" type="button"
++                 "Join"
+
+## name
+url /?channel=C0000GEN
+requests
+page
+@ line 181
+-               input aria-invalid="false" aria-label="Channel name" id="create-channel-name" maxlength="80" placeholder="e.g. plan-budget" value="" current="" (focused)
++               input aria-invalid="false" aria-label="Channel name" id="create-channel-name" maxlength="80" placeholder="e.g. plan-budget" value="plans" current="plans" (focused)
+@ line 183
+-                 "80"
++                 "75"
+@ line 190
+-                 button class="create-primary" disabled="" type="submit"
++                 button class="create-primary" type="submit"
+
+## continue
+url /?channel=C0000GEN
+requests
+page
+@ line 176
+-             label for="create-channel-name"
+-               "Name"
+-             div class="create-name-input"
+-               span aria-hidden="true"
+-                 "#"
+-               input aria-invalid="false" aria-label="Channel name" id="create-channel-name" maxlength="80" placeholder="e.g. plan-budget" value="plans" current="plans" (focused)
+-               span
+-                 "75"
+-             p class="create-help"
+-               "Channels are where conversations happen around a topic. Use a name that is easy to find and understand."
++             p class="create-channel-name"
++               "# plans"
++             fieldset
++               legend
++                 "Visibility"
++               label
++                 input checked="" name="visibility" type="radio" current="on" (focused)
++                 span
++                   "Public — anyone in "
++                   strong
++                     "Chatter"
++               label
++                 input name="visibility" type="radio" current="on"
++                 span
++                   "Private — only specific people"
++                   small
++                     "Can only be viewed or joined by invitation"
+@ line 195
+-                 "Step 1 of 2"
++                 "Step 2 of 2"
+@ line 197
++                 button type="button"
++                   "Back"
+@ line 200
+-                   "Next"
++                   "Create"
+
+## private
+url /?channel=C0000GEN
+requests
+page
+@ line 182
+-                 input checked="" name="visibility" type="radio" current="on" (focused)
++                 input checked="" name="visibility" type="radio" current="on"
+@ line 188
+-                 input name="visibility" type="radio" current="on"
++                 input name="visibility" type="radio" current="on" (focused)
+
+## create
+url /?channel=<id 1>
+requests
+  POST /api/conversations.create {"name":"plans","is_private":true}
+  GET /api/conversations.list?limit=100&exclude_archived=false&types=public_channel%2Cprivate_channel%2Cim%2Cmpim&cursor=
+  GET /api/auth.test
+  GET /ui/bootstrap
+  GET /ui/channel-prefs?channel=<id 1>
+  GET /api/conversations.info?channel=<id 1>
+  GET /api/conversations.members?channel=<id 1>&limit=100&cursor=
+  GET /api/pins.list?channel=<id 1>
+  GET /ui/history?channel=<id 1>&limit=100&cursor=
+  GET /api/conversations.info?channel=<id 1>
+  GET /api/conversations.members?channel=<id 1>&limit=100&cursor=
+  GET /ui/updates
+  GET /ui/channel-prefs?channel=<id 1>
+  GET /api/conversations.info?channel=<id 1>
+  GET /api/conversations.members?channel=<id 1>&limit=100&cursor=
+  GET /api/pins.list?channel=<id 1>
+  GET /ui/history?channel=<id 1>&limit=100&cursor=
+  GET /api/conversations.info?channel=<id 1>
+  GET /api/conversations.members?channel=<id 1>&limit=100&cursor=
+page
+@ line 7
+-         button aria-keyshortcuts="Alt+ArrowLeft Meta+BracketLeft" aria-label="Back in history" class="history-button" disabled="" title="Back"
++         button aria-keyshortcuts="Alt+ArrowLeft Meta+BracketLeft" aria-label="Back in history" class="history-button" title="Back"
+@ line 115
++           a aria-current="page" aria-label="#plans" href="?channel=<id 1>"
++             svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
++             span
++               "plans"
+@ line 154
+-       div class="people-view"
+-         header
+-           h1
+-             "Directories"
+-           div aria-label="Directories" class="directory-tabs" role="tablist"
+-             button aria-selected="false" role="tab" type="button"
+-               "People"
+-             button aria-selected="true" class="people-tab" role="tab" type="button"
+-               "Channels"
+-             button aria-selected="false" role="tab" type="button"
+-               "External"
+-             button aria-selected="false" role="tab" type="button"
+-               "Invitations"
+-         div class="people-search"
+-           label
+-             "Search channels"
+-             input type="search" value="" current=""
+-           button
+-             "Create Channel"
+-         dialog aria-labelledby="create-channel-title" class="create-channel-dialog" open=""
+-           form
+-             header
+-               h2 id="create-channel-title"
+-                 "Create a channel"
+-               button aria-label="Close" type="button"
+-                 "×"
+-             p class="create-channel-name"
+-               "# plans"
+-             fieldset
+-               legend
+-                 "Visibility"
+-               label
+-                 input checked="" name="visibility" type="radio" current="on"
+-                 span
+-                   "Public — anyone in "
+-                   strong
+-                     "Chatter"
+-               label
+-                 input name="visibility" type="radio" current="on" (focused)
+-                 span
+-                   "Private — only specific people"
+-                   small
+-                     "Can only be viewed or joined by invitation"
+-             footer
+-               span
+-                 "Step 2 of 2"
++       header class="channel-header"
++         button aria-label="Star channel" aria-pressed="false" class="star-toggle  " title="Star channel" type="button"
++           svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
++         h1
++           button aria-label="Details for plans" class="channel-title-button"
++             svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
++             "plans"
++         div class="channel-header-tools"
++           button aria-label="View 1 member. Includes you." class="member-count"
++             svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
++             "1"
++           button aria-label="Huddle (not available)" class="unavailable " disabled="" title="Huddle is not available in this slice" type="button"
++             svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
++             span
++               "Huddle"
++           div class="channel-popup"
++             button aria-expanded="false" aria-haspopup="menu" aria-label="Edit notifications (Just mentions)" class="header-icon-button" title="Edit notifications" type="button"
++               svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
++           button aria-label="Search in #plans" class="header-icon-button" title="Search in channel" type="button"
++             svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
++           div class="channel-popup"
++             button aria-expanded="false" aria-haspopup="menu" aria-label="More channel actions" class="header-icon-button" title="More channel actions" type="button"
++               svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
++       div class="channel-tabs"
++         span class="messages-tab"
++           svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
++           "Messages"
++         button aria-label="Add canvas (not available)" class="unavailable " disabled="" title="Add canvas is not available in this slice" type="button"
++           svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
++           "Add canvas"
++         div class="channel-popup"
++           button aria-expanded="false" aria-haspopup="menu" aria-label="Add a tab" class="header-icon-button" title="Add a tab" type="button"
++             svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
++       div class="channel-body"
++         div class="channel-column"
++           section aria-busy="false" aria-label="Messages in #plans" class="timeline"
++             div class="empty-channel"
+@ line 192
++                 h2
++                   svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
++                   "plans"
++               p
++                 "You created this channel today. This is the very beginning of the "
++                 strong
++                   "#plans"
++                 " channel."
++               div class="channel-intro-cards"
+@ line 202
+-                   "Back"
+-                 button class="create-primary" type="submit"
+-                   "Create"
+-         div class="channel-browser-filters"
+-           label
+-             span class="sr-only"
+-               "Filter channels"
+-             select aria-label="Filter channels" current="all"
+-               option value="all"
+-                 "All channels"
+-               option value="joined"
+-                 "Channels you've joined"
+-               option value="other"
+-                 "Other channels"
+-           label
+-             span class="sr-only"
+-               "Filter by channel type"
+-             select aria-label="Filter by channel type" current="all"
+-               option value="all"
+-                 "Any channel type"
+-               option value="public"
+-                 "Public"
+-               option value="private"
+-                 "Private"
+-               option value="archived"
+-                 "Archived"
+-               option value="external"
+-                 "External"
+-           label
+-             "Sort "
+-             select current="recommended"
+-               option value="recommended"
+-                 "Most recommended"
+-               option value="az"
+-                 "A to Z"
+-               option value="za"
+-                 "Z to A"
+-               option value="newest"
+-                 "Newest channel"
+-               option value="oldest"
+-                 "Oldest channel"
+-               option value="most"
+-                 "Most members"
+-               option value="fewest"
+-                 "Fewest members"
+-         nav aria-label="Browse channels" class="channel-directory"
+-           div class="channel-browser-row"
+-             a href="?channel=C0000GEN"
+-               "# general"
+-               small
+-                 "Joined · 5 members"
+-             div class="channel-browser-actions"
+-               button type="button"
+-                 "View"
+-           div class="channel-browser-row"
+-             a href="?channel=C0000ENG"
+-               "# engineering"
+-               small
+-                 "Joined · 3 members"
+-             div class="channel-browser-actions"
+-               button type="button"
+-                 "View"
+-               button type="button"
+-                 "Leave"
+-           div class="channel-browser-row"
+-             a href="?channel=C0000LDS"
+-               "🔒 leads"
+-               small
+-                 "Joined · 2 members"
+-             div class="channel-browser-actions"
+-               button type="button"
+-                 "View"
+-               button type="button"
+-                 "Leave"
+-           div class="channel-browser-row"
+-             a href="?channel=C0000RND"
+-               "# random"
+-               small
+-                 "2 members"
+-             div class="channel-browser-actions"
+-               button type="button"
+-                 "View"
+-               button class="primary" type="button"
+-                 "Join"
++                   svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
++                   " Add people to channel"
++                 button type="button"
++                   svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
++                   " Add channel description"
++           div class="composer-area"
++             form class="composer"
++               div class="rich-editor rich-editor--compose"
++                 div aria-label="Formatting" class="rich-toolbar" role="toolbar"
++                   button aria-label="Bold" aria-pressed="false" title="Bold" type="button"
++                     strong
++                       "B"
++                   button aria-label="Italic" aria-pressed="false" title="Italic" type="button"
++                     em
++                       "I"
++                   button aria-label="Underline" aria-pressed="false" title="Underline" type="button"
++                     u
++                       "U"
++                   button aria-label="Strikethrough" aria-pressed="false" title="Strikethrough" type="button"
++                     s
++                       "S"
++                   button aria-expanded="false" aria-haspopup="menu" aria-label="Paragraph" title="Paragraph" type="button"
++                     "¶"
++                     span aria-hidden="true"
++                       "⌄"
++                   button aria-label="Link" title="Link" type="button"
++                     "↗"
++                   button aria-label="Ordered list" aria-pressed="false" title="Ordered list" type="button"
++                     "1."
++                   button aria-label="Bulleted list" aria-pressed="false" title="Bulleted list" type="button"
++                     "•"
++                   button aria-label="Blockquote" aria-pressed="false" title="Blockquote" type="button"
++                     "❝"
++                   button aria-label="Code" aria-pressed="false" title="Code" type="button"
++                     "</>"
++                   button aria-label="Code block" aria-pressed="false" title="Code block" type="button"
++                     "{ }"
++                   button aria-label="Divider" title="Divider" type="button"
++                     "―"
++                 div
++                   div aria-describedby="composer-help" aria-disabled="false" aria-label="Message #plans" aria-multiline="true" class="tiptap ProseMirror rich-editable" contenteditable="true" data-empty="true" data-placeholder="Message #plans" role="textbox" tabindex="0" translate="no"
++                     p
++                       br class="ProseMirror-trailingBreak"
++                 div class="rich-actions composer-actions"
++                   span class="attach-control"
++                     button aria-expanded="false" aria-haspopup="menu" aria-label="Attach" class="attach-button" title="Attach" type="button"
++                       "+"
++                     input aria-label="Choose files to attach" hidden="" multiple="" type="file" current=""
++                     dialog aria-label="Attach a file" class="snippet-dialog attach-files-dialog"
++                     dialog aria-label="Create snippet" class="snippet-dialog"
++                   button aria-label="Show formatting" aria-pressed="true" title="Hide formatting" type="button"
++                     "Aa"
++                   button aria-expanded="false" aria-haspopup="dialog" aria-label="Emoji" title="Emoji" type="button"
++                     svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
++                   button aria-label="Mention someone" title="Mention someone" type="button"
++                     "@"
++                   button aria-label="Run shortcut" title="Run shortcut" type="button"
++                     "/"
++                   span class="rich-actions-end"
++                     button aria-label="Send now" class="send-button" disabled="" type="submit"
++                       svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
++                     button aria-expanded="false" aria-haspopup="menu" aria-label="Schedule for later" class="schedule-chevron" disabled="" type="button"
++                       svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
++                 dialog aria-labelledby="_r_1_" class="rich-link-dialog"
++                   div class="rich-dialog-head"
++                     h2 id="_r_1_"
++                       "Add link"
++                     button aria-label="Close" type="button"
++                       "×"
++                   label
++                     "Text"
++                     input value="" current=""
++                   label
++                     "Link"
++                     input value="" current=""
++                   div
++                     button type="button"
++                       "Cancel"
++                     button disabled="" type="button"
++                       "Save"
++             p class="composer-help" id="composer-help"
++               strong
++                 "Enter"
++               " to send · "
++               strong
++                 "Shift + Enter"
++               " for a new line"
++     dialog aria-labelledby="invite-title" class="invite-dialog" open=""
++       header
++         div
++           h2 id="invite-title"
++             "Add people to channel"
++           small
++             "Add people to 🔒plans"
++         button aria-label="Close" type="button"
++           "×"
++       div class="invite-body"
++         p class="invite-label"
++           "Add specific people"
++         div class="invite-input"
++           input aria-activedescendant="invite-U0000BEN" aria-controls="invite-suggestions" aria-expanded="true" aria-label="Coworkers" autocomplete="off" placeholder="Enter a name or email" role="combobox" value="" current="" (focused)
++         p class="invite-label"
++           "Suggestions"
++         div aria-label="Suggestions" class="invite-suggestions" id="invite-suggestions" role="listbox"
++           div aria-selected="true" class="invite-option active" id="invite-U0000BEN" role="option"
++             span aria-hidden="true" class="invite-avatar"
++               "B"
++             span
++               "Ben Okafor"
++             span aria-hidden="true" class="invite-plus"
++               "+"
++           div aria-selected="false" class="invite-option" id="invite-U0000CHO" role="option"
++             span aria-hidden="true" class="invite-avatar"
++               "C"
++             span
++               "Cho Min-jun"
++             span aria-hidden="true" class="invite-plus"
++               "+"
++           div aria-selected="false" class="invite-option" id="invite-U0000DIA" role="option"
++             span aria-hidden="true" class="invite-avatar"
++               "D"
++             span
++               "Dia Kapoor"
++             span aria-hidden="true" class="invite-plus"
++               "+"
++           div aria-selected="false" class="invite-option" id="invite-U000BOT1" role="option"
++             span aria-hidden="true" class="invite-avatar"
++               "O"
++             span
++               "Ops Bot"
++             span aria-hidden="true" class="invite-plus"
++               "+"
++         footer
++           button type="button"
++             "Back"
++           button class="invite-add" type="button"
++             "Skip for Now"
+
+## skip people
+url /?channel=<id 1>
+requests
+page
+@ line 291
+-         div
+-           h2 id="invite-title"
+-             "Add people to channel"
+-           small
+-             "Add people to 🔒plans"
+-         button aria-label="Close" type="button"
+-           "×"
+-       div class="invite-body"
+-         p class="invite-label"
+-           "Add specific people"
+-         div class="invite-input"
+-           input aria-activedescendant="invite-U0000BEN" aria-controls="invite-suggestions" aria-expanded="true" aria-label="Coworkers" autocomplete="off" placeholder="Enter a name or email" role="combobox" value="" current="" (focused)
+-         p class="invite-label"
+-           "Suggestions"
+-         div aria-label="Suggestions" class="invite-suggestions" id="invite-suggestions" role="listbox"
+-           div aria-selected="true" class="invite-option active" id="invite-U0000BEN" role="option"
+-             span aria-hidden="true" class="invite-avatar"
+-               "B"
+-             span
+-               "Ben Okafor"
+-             span aria-hidden="true" class="invite-plus"
+-               "+"
+-           div aria-selected="false" class="invite-option" id="invite-U0000CHO" role="option"
+-             span aria-hidden="true" class="invite-avatar"
+-               "C"
+-             span
+-               "Cho Min-jun"
+-             span aria-hidden="true" class="invite-plus"
+-               "+"
+-           div aria-selected="false" class="invite-option" id="invite-U0000DIA" role="option"
+-             span aria-hidden="true" class="invite-avatar"
+-               "D"
+-             span
+-               "Dia Kapoor"
+-             span aria-hidden="true" class="invite-plus"
+-               "+"
+-           div aria-selected="false" class="invite-option" id="invite-U000BOT1" role="option"
+-             span aria-hidden="true" class="invite-avatar"
+-               "O"
+-             span
+-               "Ops Bot"
+-             span aria-hidden="true" class="invite-plus"
+-               "+"
+-         footer
+-           button type="button"
+-             "Back"
+-           button class="invite-add" type="button"
+-             "Skip for Now"
++         h2 id="invite-title"
++           "Skip without inviting?"
++       p
++         "You can add members later, but channels are best with at least a few teammates together."
++       footer
++         button type="button" (focused)
++           "Back"
++         button class="invite-add" type="button"
++           "Skip for Now"
+
+## confirm skip
+url /?channel=<id 1>
+requests
+page
+@ line 289
+-     dialog aria-labelledby="invite-title" class="invite-dialog" open=""
+-       header
+-         h2 id="invite-title"
+-           "Skip without inviting?"
+-       p
+-         "You can add members later, but channels are best with at least a few teammates together."
+-       footer
+-         button type="button" (focused)
+-           "Back"
+-         button class="invite-add" type="button"
+-           "Skip for Now"
+
+## leave for threads
+url /?channel=<id 1>&view=threads
+requests
+  GET /ui/saved?state=in_progress&kind=saved
+  GET /ui/threads
+  GET /ui/updates
+  GET /ui/threads
+page
+@ line 73
+-           button aria-keyshortcuts="Control+Shift+T Meta+Shift+T"
++           button aria-current="page" aria-keyshortcuts="Control+Shift+T Meta+Shift+T" (focused)
+@ line 115
+-           a aria-current="page" aria-label="#plans" href="?channel=<id 1>"
++           a aria-label="#plans" href="?channel=<id 1>"
+@ line 154
+-       header class="channel-header"
+-         button aria-label="Star channel" aria-pressed="false" class="star-toggle  " title="Star channel" type="button"
+-           svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
+-         h1
+-           button aria-label="Details for plans" class="channel-title-button"
+-             svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
+-             "plans"
+-         div class="channel-header-tools"
+-           button aria-label="View 1 member. Includes you." class="member-count"
+-             svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
+-             "1"
+-           button aria-label="Huddle (not available)" class="unavailable " disabled="" title="Huddle is not available in this slice" type="button"
+-             svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
+-             span
+-               "Huddle"
+-           div class="channel-popup"
+-             button aria-expanded="false" aria-haspopup="menu" aria-label="Edit notifications (Just mentions)" class="header-icon-button" title="Edit notifications" type="button"
+-               svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
+-           button aria-label="Search in #plans" class="header-icon-button" title="Search in channel" type="button"
+-             svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
+-           div class="channel-popup"
+-             button aria-expanded="false" aria-haspopup="menu" aria-label="More channel actions" class="header-icon-button" title="More channel actions" type="button"
+-               svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
+-       div class="channel-tabs"
+-         span class="messages-tab"
+-           svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
+-           "Messages"
+-         button aria-label="Add canvas (not available)" class="unavailable " disabled="" title="Add canvas is not available in this slice" type="button"
+-           svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
+-           "Add canvas"
+-         div class="channel-popup"
+-           button aria-expanded="false" aria-haspopup="menu" aria-label="Add a tab" class="header-icon-button" title="Add a tab" type="button"
+-             svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
+-       div class="channel-body"
+-         div class="channel-column"
+-           section aria-busy="false" aria-label="Messages in #plans" class="timeline"
+-             div class="empty-channel"
++       section aria-label="Threads" class="threads-view"
++         header
++           h1
++             "Threads"
++         ol aria-label="Followed threads" class="threads-list"
++           li aria-label="Thread in # engineering" class="threads-card"
++             header
++               strong
++                 "# engineering"
++               button type="button"
++                 "Open in channel"
++               button type="button"
++                 "View thread"
++             div class="threads-message" data-thread-ts="1793445000.000200"
++               div aria-hidden="true" class="thread-avatar"
++                 "BO"
+@ line 171
+-                 h2
+-                   svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
+-                   "plans"
+-               p
+-                 "You created this channel today. This is the very beginning of the "
+@ line 172
+-                   "#plans"
+-                 " channel."
+-               div class="channel-intro-cards"
+-                 button type="button"
+-                   svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
+-                   " Add people to channel"
+-                 button type="button"
+-                   svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
+-                   " Add channel description"
+-           div class="composer-area"
+-             form class="composer"
++                   "Ben Okafor"
++                 time
++                   "11:10 AM"
++                 div
++                   span class="rich-legacy"
++                     "Error rate on /checkout is up since 412."
++             div class="threads-message" data-thread-ts="1793445060.000300"
++               div aria-hidden="true" class="thread-avatar"
++                 "AS"
++               div
++                 strong
++                   "Ana Silva"
++                 time
++                   "11:11 AM"
++                 div
++                   span class="rich-legacy"
++                     "Rolling back now."
++             form class="composer thread-composer"
+@ line 223
+-                   div aria-describedby="composer-help" aria-disabled="false" aria-label="Message #plans" aria-multiline="true" class="tiptap ProseMirror rich-editable" contenteditable="true" data-empty="true" data-placeholder="Message #plans" role="textbox" tabindex="0" translate="no"
++                   div aria-describedby="" aria-disabled="false" aria-label="Reply to thread in # engineering" aria-multiline="true" class="tiptap ProseMirror rich-editable" contenteditable="true" data-empty="true" data-placeholder="Reply…" role="textbox" tabindex="0" translate="no"
+@ line 226
++                 label class="thread-broadcast"
++                   input type="checkbox" current="on"
++                   " Also send to #engineering"
+@ line 230
+-                   span class="attach-control"
+-                     button aria-expanded="false" aria-haspopup="menu" aria-label="Attach" class="attach-button" title="Attach" type="button"
+-                       "+"
+-                     input aria-label="Choose files to attach" hidden="" multiple="" type="file" current=""
+-                     dialog aria-label="Attach a file" class="snippet-dialog attach-files-dialog"
+-                     dialog aria-label="Create snippet" class="snippet-dialog"
++                   button aria-label="Attach (not available)" class="unavailable " disabled="" title="Attach is not available in this slice" type="button"
++                     svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
+@ line 243
+-                     button aria-expanded="false" aria-haspopup="menu" aria-label="Schedule for later" class="schedule-chevron" disabled="" type="button"
+-                       svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"
+-                 dialog aria-labelledby="_r_1_" class="rich-link-dialog"
++                 dialog aria-labelledby="_r_2_" class="rich-link-dialog"
+@ line 245
+-                     h2 id="_r_1_"
++                     h2 id="_r_2_"
+@ line 260
+-             p class="composer-help" id="composer-help"
+-               strong
+-                 "Enter"
+-               " to send · "
+-               strong
+-                 "Shift + Enter"
+-               " for a new line"

@@ -3,6 +3,7 @@ import { origin } from "./dev-config";
 
 export default defineConfig({
   testDir: "./tests",
+  snapshotPathTemplate: "{testDir}/recordings/{arg}{ext}",
   workers: 1,
   retries: 0,
   use: { baseURL: origin },
