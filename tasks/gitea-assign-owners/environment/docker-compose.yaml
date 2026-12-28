@@ -5,7 +5,7 @@ services:
       mcp-server:
         condition: service_healthy
   mcp-server:
-    image: gitea-world-tools:local
+    image: gitea-world-tools:storefront
     networks: [default, world]
     depends_on:
       gitea:
@@ -16,7 +16,7 @@ services:
       timeout: 5s
       retries: 30
   gitea:
-    image: gitea-world:local
+    image: gitea-world:storefront
     networks: [world]
     healthcheck:
       test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost:3000/api/healthz"]

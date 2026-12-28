@@ -1,0 +1,28 @@
+# The agent's container reaches the tools but not Gitea itself.
+services:
+  main:
+    depends_on:
+      mcp-server:
+        condition: service_healthy
+  mcp-server:
+    image: gitea-world-tools:weekly-review
+    networks: [default, world]
+    depends_on:
+      gitea:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('localhost', 8000))"]
+      interval: 1s
+      timeout: 5s
+      retries: 30
+  gitea:
+    image: gitea-world:weekly-review
+    networks: [world]
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost:3000/api/healthz"]
+      interval: 1s
+      timeout: 5s
+      retries: 30
+networks:
+  world:
+    internal: true

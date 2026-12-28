@@ -1,0 +1,17 @@
+# Run from the repository root, with OPENROUTER_API_KEY set:
+#   PYTHONPATH=evals .venv/bin/harbor run -c evals/jobs/gitea-weekly-review-qwen.yaml \
+#     --plugin run_recorder:RunRecorder
+# Paid: 5 attempts. The review needs about 40 edits and reads, so 100 turns leaves
+# room even for one call at a time: running out would say nothing about the rules.
+jobs_dir: runs/gitea/model-jobs
+n_attempts: 5
+n_concurrent_trials: 5
+retry:
+  max_retries: 0
+tasks:
+  - path: tasks/gitea-weekly-review
+agents:
+  - import_path: harness_agent:HarnessAgent
+    model_name: qwen/qwen4-35b-a3b
+    kwargs:
+      max_turns: 100

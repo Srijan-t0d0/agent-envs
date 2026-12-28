@@ -1,2 +1,2 @@
-FROM gitea-world-tools:local
+FROM gitea-world-tools:storefront
 COPY . /tests/

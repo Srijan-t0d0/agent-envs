@@ -6,7 +6,7 @@ from contextlib import closing
 from datetime import datetime, timedelta
 
 from gitea_world.model import WRITTEN_COMMENT, Issue, World
-from gitea_world.tasks import build_world
+from gitea_world.tasks import WORLDS
 
 
 def to_unix(moment: datetime) -> int:
@@ -64,9 +64,9 @@ def set_seeded_dates(db: sqlite3.Connection, world: World) -> None:
 
 
 def main() -> None:
-    (database,) = sys.argv[1:]
+    database, world_name = sys.argv[1:]
     with closing(sqlite3.connect(database)) as db:
-        set_seeded_dates(db, build_world())
+        set_seeded_dates(db, WORLDS[world_name])
 
 
 if __name__ == "__main__":

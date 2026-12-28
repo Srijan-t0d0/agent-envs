@@ -7,7 +7,10 @@ from datetime import UTC, datetime, timedelta
 NOW = datetime(2026, 10, 15, 9, 0, tzinfo=UTC)
 ORG = "harbourline"
 REPO = "storefront"
-WRITTEN_COMMENT = 0  # Gitea's comment type for written ones; other types are events
+# Gitea keeps an issue's comments and events in one table, told apart by a type.
+WRITTEN_COMMENT = 0
+MENTIONED_ELSEWHERE = (3, 5)  # added to an issue when text on another one names it
+AGENT_LOGIN = "mara"  # the maintainer whose token the agent's tools use
 
 
 def days_ago(days: float) -> datetime:

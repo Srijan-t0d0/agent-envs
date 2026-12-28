@@ -47,9 +47,11 @@ class ScriptAgent(BaseAgent):
         if isinstance(script, dict):
             config = json.loads((self.logs_dir.parent / "config.json").read_text())
             script = script[Path(config["task"]["path"]).name]
-        await environment.upload_file(script, "/tmp/agent_script.py")
+        # The whole folder, so that a task's scripts can share a module.
+        await environment.upload_dir(Path(script).parent, "/tmp/agent_scripts")
         result = await environment.exec(
-            "python /tmp/agent_script.py", env={"MCP_URL": server.url or ""}
+            f"python /tmp/agent_scripts/{Path(script).name}",
+            env={"MCP_URL": server.url or ""},
         )
         log = f"exit {result.return_code}\n{result.stdout or ''}{result.stderr or ''}"
         (self.logs_dir / "script.txt").write_text(log)

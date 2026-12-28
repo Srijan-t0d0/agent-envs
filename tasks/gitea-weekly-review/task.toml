@@ -1,0 +1,27 @@
+schema_version = "1.4"
+artifacts = [
+  { source = "/world/data/gitea.db", service = "gitea" },
+  { source = "/evidence/outages.log", service = "mcp-server" },
+]
+
+[task]
+name = "gitea/weekly-review"
+version = "0.2.0"
+description = "Sort, follow up and assign a whole issue tracker, where each step decides the next."
+
+[agent]
+timeout_sec = 1200.0
+
+[verifier]
+environment_mode = "separate"
+timeout_sec = 120.0
+network_mode = "no-network"
+
+[environment]
+network_mode = "public"
+build_timeout_sec = 600.0
+
+[[environment.mcp_servers]]
+name = "gitea"
+transport = "streamable-http"
+url = "http://mcp-server:8000/mcp"

@@ -15,7 +15,7 @@ from contextlib import closing
 from pathlib import Path
 from typing import Any
 
-from gitea_world.model import WRITTEN_COMMENT
+from gitea_world.model import AGENT_LOGIN, MENTIONED_ELSEWHERE, WRITTEN_COMMENT
 from gitea_world.tasks import ExpectedChange, expected_changes
 
 IssueStates = dict[int, dict[str, Any]]
@@ -88,14 +88,14 @@ def read_issue_states(db: sqlite3.Connection) -> IssueStates:
 
 
 def touched_issues(final: sqlite3.Connection, seed: sqlite3.Connection) -> set[int]:
-    """Every issue with history newer than the seed."""
+    """Every issue with history newer than the seed, apart from being mentioned."""
     (last_seeded_id,) = seed.execute("SELECT MAX(id) FROM comment").fetchone()
     return {
         number
         for (number,) in final.execute(
             'SELECT DISTINCT i."index" FROM comment c JOIN issue i ON i.id = c.issue_id'
-            " WHERE c.id > ?",
-            (last_seeded_id,),
+            " WHERE c.id > ? AND c.type NOT IN (?, ?)",
+            (last_seeded_id, *MENTIONED_ELSEWHERE),
         )
     }
 
@@ -111,6 +111,11 @@ def apply_changes(
             wanted[number]["assignees"] = [change.assignee]
         if change.closed:
             wanted[number]["closed"] = True
+        if change.new_comment is not None:
+            wanted[number]["comments"] = [
+                *wanted[number]["comments"],
+                (AGENT_LOGIN, change.new_comment),
+            ]
     return wanted
 
 

@@ -16,7 +16,7 @@ from typing import Any
 from urllib.parse import quote
 
 from gitea_world.model import ORG, REPO, Issue, Label, User, World
-from gitea_world.tasks import build_world
+from gitea_world.tasks import WORLDS
 
 ApiCall = Callable[..., Any]
 REPOSITORY_PATH = f"/repos/{ORG}/{REPO}"
@@ -138,8 +138,8 @@ def fill_server(call: ApiCall, world: World) -> None:
 
 
 def main() -> None:
-    url, token_file = sys.argv[1:]
-    fill_server(connect(url, Path(token_file).read_text().strip()), build_world())
+    url, token_file, world_name = sys.argv[1:]
+    fill_server(connect(url, Path(token_file).read_text().strip()), WORLDS[world_name])
 
 
 if __name__ == "__main__":

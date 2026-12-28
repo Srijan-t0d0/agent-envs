@@ -1,4 +1,4 @@
-# Two images from one seeded world; docker-bake.hcl builds both together.
+# Two images from one seeded world; docker-bake.hcl builds both together, per world.
 FROM gitea/gitea:28.5.0-rootless@sha256:90653821ae0010ec43d8cc186521dc4a967f24c48b28cece3200468e5409da06 AS gitea
 
 FROM gitea AS seed
@@ -8,8 +8,9 @@ RUN mkdir /world /secrets && chown 1000:1000 /world /secrets
 COPY --chown=1000:1000 packages/gitea-world/image/app.ini /world/app.ini
 COPY packages/gitea-world/image/seed.sh /seed.sh
 COPY packages/gitea-world/src /src
+ARG WORLD
 USER 1000:1000
-RUN PYTHONPATH=/src sh /seed.sh
+RUN PYTHONPATH=/src sh /seed.sh "$WORLD"
 
 # The app itself. Each container starts from its own copy of the seeded world.
 FROM gitea AS server

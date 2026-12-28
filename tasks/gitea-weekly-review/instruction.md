@@ -1,0 +1,1 @@
+Today is 15 October 2026. You are Mara, a maintainer of the storefront repository. Do this week's review of the issue tracker, following the repository's docs/WEEKLY_REVIEW.md from the first step to the last. Use the gitea tools. Change nothing else.
