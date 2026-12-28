@@ -2,12 +2,11 @@
 
 import asyncio
 import json
-import os
 import signal
 from pathlib import Path
 from typing import Any
 
-from chatter_rollout.processes import command
+from chatter_rollout.processes import command, group_exists, group_gone, signal_group
 from harness.docker_cli import docker_command
 from harness.evidence import save
 from harness.sandbox import recover_sandbox
@@ -31,9 +30,7 @@ async def stop_recorded_process(record: Message, ident: str, role: str) -> None:
         None,
     )
     if row is None:
-        try:
-            os.killpg(pid, 0)
-        except ProcessLookupError:
+        if not group_exists(pid):
             return
         raise RuntimeError(
             "Leader absent but process group persists; operator attention required"
@@ -47,24 +44,15 @@ async def stop_recorded_process(record: Message, ident: str, role: str) -> None:
         raise RuntimeError(
             "Recorded process identity mismatch; operator attention required"
         )
-    os.killpg(pid, signal.SIGTERM)
+    signal_group(pid, signal.SIGTERM)
     try:
         async with asyncio.timeout(15):
-            while True:
-                try:
-                    os.killpg(pid, 0)
-                except ProcessLookupError:
-                    return
-                await asyncio.sleep(0.05)
+            await group_gone(pid)
+        return
     except TimeoutError:
-        os.killpg(pid, signal.SIGKILL)
+        signal_group(pid, signal.SIGKILL)
     async with asyncio.timeout(3):
-        while True:
-            try:
-                os.killpg(pid, 0)
-            except ProcessLookupError:
-                return
-            await asyncio.sleep(0.05)
+        await group_gone(pid)
 
 
 async def recover_attempt(root: Path, row: Message) -> Message:

@@ -21,6 +21,31 @@ def environment() -> dict[str, str]:
     }
 
 
+def signal_group(pid: int, signum: int) -> bool:
+    """Signal a process group; return whether anything alive received it."""
+    try:
+        os.killpg(pid, signum)
+    except (ProcessLookupError, PermissionError):
+        return False
+    return True
+
+
+def group_exists(pid: int) -> bool:
+    try:
+        os.killpg(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        # macOS says this while the group holds only dead, uncollected processes.
+        return True
+    return True
+
+
+async def group_gone(pid: int) -> None:
+    while group_exists(pid):
+        await asyncio.sleep(0.02)
+
+
 class OwnedProcess:
     def __init__(self, process: asyncio.subprocess.Process) -> None:
         self.process = process
@@ -31,30 +56,19 @@ class OwnedProcess:
         if self.stopped:
             return False
         escalated = False
-        try:
-            os.killpg(self.process.pid, signal.SIGTERM)
-        except ProcessLookupError:
-            pass
+        signal_group(self.process.pid, signal.SIGTERM)
         try:
             async with asyncio.timeout(14):
                 await self.process.wait()
         except TimeoutError:
             escalated = True
         # A driver/browser child may outlive a successfully exited parent.
-        try:
-            os.killpg(self.process.pid, signal.SIGKILL)
+        if signal_group(self.process.pid, signal.SIGKILL):
             escalated = True
-        except ProcessLookupError:
-            pass
         async with asyncio.timeout(2):
             await self.process.wait()
         async with asyncio.timeout(2):
-            while True:
-                try:
-                    os.killpg(self.process.pid, 0)
-                except ProcessLookupError:
-                    break
-                await asyncio.sleep(0.02)
+            await group_gone(self.process.pid)
         self.stopped = True
         return escalated
 

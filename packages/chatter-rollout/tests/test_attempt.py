@@ -13,7 +13,7 @@ import pytest
 
 from chatter_rollout.attempt import run_attempt
 from chatter_rollout.options import AttemptOptions
-from chatter_rollout.processes import spawn
+from chatter_rollout.processes import command, group_gone, spawn
 from chatter_rollout.scenario import grade
 from chatter_rollout.verify import verify
 from harness import evidence
@@ -114,6 +114,23 @@ signal.pause()
             if owned.process.returncode is None:
                 os.killpg(owned.process.pid, signal.SIGKILL)
                 await owned.process.wait()
+
+    run(check())
+
+
+def test_a_dead_process_is_waited_for_until_it_is_collected() -> None:
+    child = subprocess.Popen([sys.executable, "-c", ""], start_new_session=True)
+
+    async def check() -> None:
+        # Dead but not collected (state Z) is when macOS denies the signal.
+        async with asyncio.timeout(5):
+            while b"Z" not in await command("ps", "-p", str(child.pid), "-o", "stat="):
+                await asyncio.sleep(0.02)
+        waiting = asyncio.create_task(group_gone(child.pid))
+        await asyncio.sleep(0.1)
+        assert not waiting.done()
+        child.wait()
+        await asyncio.wait_for(waiting, 5)
 
     run(check())
 
