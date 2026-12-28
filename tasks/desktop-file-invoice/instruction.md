@@ -1,0 +1,1 @@
+The Work folder (/workspace) has an Inbox of scanned documents and an Archive. Find the invoice from Northwind Traders dated October 2026. Move it from Inbox to Archive and rename it to 2026-10-northwind-INV-2041.txt. Do not change its contents, and leave every other file as it is.

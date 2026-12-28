@@ -20,29 +20,20 @@ the environment writes it for them, and runs them in visual mode.
 
 import asyncio
 import json
-import os
 import re
 import shutil
-import signal
 import sys
 from pathlib import Path
+from typing import Any
 
 from browser_agent import trial_attempt_id
-from harbor.environments.base import BaseEnvironment, ExecResult
 from harbor.models.trial.config import TrialConfig
+from host_environment import HostEnvironment
 
 from chatter_rollout.attempt import run_attempt
 from chatter_rollout.scenario import BY_TASK
 
 MODES = {"visual", "browser_code", "mcp"}
-SOLVE = "/solution/solve.sh"
-ORACLE_LOG = "/logs/agent/oracle.txt"
-ORACLE_CHMOD = f"chmod +x {SOLVE}"
-ORACLE_RUN = f"({SOLVE}) > {ORACLE_LOG} 2>&1"
-TEST_CHMOD = "chmod +x /tests/test.sh"
-TEST_RUN = "(/tests/test.sh) > /logs/verifier/test-stdout.txt 2>&1"
-REWARD_CLEAR = "rm -f -- /logs/verifier/reward.txt /logs/verifier/reward.json"
-SCRIPT_TIMEOUT = 120
 AGENT_MODES = {
     "browser_agent:VisualAgent": "visual",
     "browser_agent:BrowserCodeAgent": "browser_code",
@@ -52,10 +43,8 @@ AGENT_MODES = {
 }
 
 
-class ChatterEnvironment(BaseEnvironment):
+class ChatterEnvironment(HostEnvironment):
     manifest_served = False  # an agent was given the URL
-    solution: bytes | None = None  # the task's verified solve.sh
-    verifier: bytes | None = None  # the task's verified test.sh
     oracle_exit: int | None = None
 
     def __init__(
@@ -78,10 +67,7 @@ class ChatterEnvironment(BaseEnvironment):
         self.runtime_root = Path(runtime_root)
         self.mode = mode
         self.code_image = code_image
-        self.ready = asyncio.Event()
-        self.release = asyncio.Event()
         self.url = None
-        self.attempt = None
         super().__init__(*args, **kwargs)
         self.attempt_id = attempt_id or trial_attempt_id(
             self.trial_paths.trial_dir.name
@@ -94,9 +80,6 @@ class ChatterEnvironment(BaseEnvironment):
     @staticmethod
     def type() -> str:
         return "chatter-post"
-
-    def _validate_definition(self):
-        pass
 
     def _validate_journals(self) -> None:
         prefix = f"rollout-{self.attempt_id}-code"
@@ -118,16 +101,8 @@ class ChatterEnvironment(BaseEnvironment):
         self.url = url
         self.ready.set()
         try:
-            await self.release.wait()
+            await self.wait_released()
         finally:
-            # The owned deadline cannot stop Harbor's separate agent task. Harbor
-            # releases us only after that task has ended (verification or teardown).
-            released = asyncio.create_task(self.release.wait())
-            while not released.done():
-                try:
-                    await asyncio.shield(released)
-                except asyncio.CancelledError:
-                    pass
             source = self.trial_paths.agent_dir
             for name in ("browser", "mcp"):
                 if (source / name).is_dir():
@@ -178,59 +153,6 @@ class ChatterEnvironment(BaseEnvironment):
             raise ValueError(f"mode {self.mode!r} does not match the agent ({derived})")
         return self.mode or derived or "visual"
 
-    def _task_script(self, source_dir: str, relative: str) -> bytes:
-        """The task's own script, if the uploaded copy matches it byte for byte."""
-        expected = (self.environment_dir.parent / relative).read_bytes()
-        name = Path(relative).name
-        if (Path(source_dir) / name).read_bytes() != expected:
-            raise ValueError(f"{name} does not match the task's {relative}")
-        return expected
-
-    async def _run_script(
-        self,
-        source: bytes,
-        work: Path,
-        env: dict[str, str],
-        log: Path,
-        timeout_sec: int | None,
-    ) -> int:
-        """Run a verified task script with /bin/sh; return its exit code (124 on timeout)."""
-        work = work.resolve()  # the script runs with cwd=work
-        work.mkdir(parents=True, exist_ok=True)
-        script = work / "script.sh"
-        script.write_bytes(source)
-        process = await asyncio.create_subprocess_exec(
-            "/bin/sh",
-            str(script),
-            cwd=work,
-            env={"PATH": "/usr/bin:/bin", **env},
-            stdin=asyncio.subprocess.DEVNULL,
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.STDOUT,
-            start_new_session=True,
-        )
-        output = b""
-        try:
-            async with asyncio.timeout(
-                min(timeout_sec or SCRIPT_TIMEOUT, SCRIPT_TIMEOUT)
-            ):
-                output, _ = await process.communicate()
-            code = process.returncode
-            assert code is not None
-        except TimeoutError:
-            code = 124
-        finally:
-            if process.returncode is None:
-                os.killpg(process.pid, signal.SIGKILL)
-                await process.wait()
-            log.write_bytes(output)
-        return code
-
-    @property
-    def verifier_out(self) -> Path:
-        """Where test.sh writes; download_dir hands it to Harbor."""
-        return self.trial_paths.trial_dir / "chatter-verifier"
-
     async def start(self, force_build: bool) -> None:
         self.mode = self._agent_mode()
         self.attempt = asyncio.create_task(
@@ -246,118 +168,39 @@ class ChatterEnvironment(BaseEnvironment):
                 external_agent=self._agent,
             )
         )
-        ready = asyncio.create_task(self.ready.wait())
-        try:
-            done, _ = await asyncio.wait(
-                (ready, self.attempt), return_when=asyncio.FIRST_COMPLETED
-            )
-            if self.attempt in done:
-                result = await self.attempt
-                raise RuntimeError(f"Chatter setup failed: {result.get('primary')}")
-        finally:
-            ready.cancel()
-            await asyncio.gather(ready, return_exceptions=True)
-
-    async def stop(self, delete: bool) -> None:
-        if self.attempt is not None:
-            self.release.set()
-            if not self.attempt.done() and not self.ready.is_set():
-                self.attempt.cancel()
-            cancelled = False
-            while not self.attempt.done():
-                try:
-                    await asyncio.shield(self.attempt)
-                except asyncio.CancelledError:
-                    cancelled = True
-            if not self.attempt.cancelled():
-                self.attempt.result()
-            task = asyncio.current_task()
-            if cancelled and task is not None and task.cancelling():
-                raise asyncio.CancelledError
-
-    async def upload_file(self, source_path, target_path) -> None:
-        raise ValueError("unsupported upload")
-
-    async def upload_dir(self, source_dir, target_dir):
-        if target_dir == "/solution":
-            self.solution = self._task_script(source_dir, "solution/solve.sh")
-        elif target_dir == "/tests":
-            self.verifier = self._task_script(source_dir, "tests/test.sh")
-        else:
-            raise ValueError("unsupported upload")
+        if not await self.wait_ready():
+            result = await self.attempt
+            raise RuntimeError(f"Chatter setup failed: {result.get('primary')}")
 
     async def download_file(self, source_path, target_path):
         manifest = (
             "/tmp/mcp-task.json" if self.mode == "mcp" else "/tmp/browser-task.json"
         )
-        if source_path == ORACLE_LOG:
-            log = self.trial_paths.agent_dir / "oracle.txt"
-            if Path(target_path).resolve() != log.resolve():
-                shutil.copyfile(log, target_path)
-            return
         if source_path != manifest or self.url is None:
-            raise ValueError("unsupported download")
+            await super().download_file(source_path, target_path)
+            return
         self.manifest_served = True
         Path(target_path).write_text(json.dumps({"url": self.url}))
 
-    async def download_dir(self, source_dir, target_dir):
-        target = Path(target_dir)
-        target.mkdir(parents=True, exist_ok=True)
-        if source_dir == "/logs/agent":
-            return  # Host-side browser agent has already written its own logs.
-        if source_dir == "/logs/verifier":
-            for name in ("reward.txt", "test-stdout.txt"):
-                if (self.verifier_out / name).is_file():
-                    shutil.copyfile(self.verifier_out / name, target / name)
-            return
-        raise ValueError("unsupported download")
+    async def run_solution(self, timeout_sec: int | None) -> int:
+        if self.url is None:
+            raise RuntimeError("environment not ready")
+        assert self.solution is not None
+        self.oracle_exit = await self._run_script(
+            self.solution,
+            self.trial_paths.agent_dir / "oracle",
+            {"CHATTER_API": self.url.rstrip("/")},
+            self.trial_paths.agent_dir / "oracle.txt",
+            timeout_sec,
+        )
+        return self.oracle_exit
 
-    async def exec(
-        self,
-        command: str,
-        cwd: str | None = None,
-        env: dict[str, str] | None = None,
-        timeout_sec: int | None = None,
-        user: str | int | None = None,
-    ) -> ExecResult:
-        if command == REWARD_CLEAR:
-            (self.verifier_out / "reward.txt").unlink(missing_ok=True)
-        elif (command == TEST_CHMOD and self.verifier is not None) or (
-            command == ORACLE_CHMOD and self.solution is not None
-        ):
-            pass
-        elif command == ORACLE_RUN and self.solution is not None:
-            if self.url is None:
-                raise RuntimeError("environment not ready")
-            code = await self._run_script(
-                self.solution,
-                self.trial_paths.agent_dir / "oracle",
-                {"CHATTER_API": self.url.rstrip("/")},
-                self.trial_paths.agent_dir / "oracle.txt",
-                timeout_sec,
-            )
-            self.oracle_exit = code
-            return ExecResult(return_code=code, stdout="", stderr="")
-        elif command == TEST_RUN and self.verifier is not None:
-            if self.attempt is None:
-                raise RuntimeError("environment not started")
-            self._validate_journals()
-            self.release.set()
-            # Writers stopped, snapshots saved and cleanup done before grading.
-            result = await asyncio.shield(self.attempt)
-            self.verifier_out.mkdir(parents=True, exist_ok=True)
-            code = await self._run_script(
-                self.verifier,
-                self.verifier_out / "work",
-                {
-                    "CHATTER_PYTHON": sys.executable,
-                    "CHATTER_ATTEMPT": str(Path(result["artifacts"]).resolve()),
-                    "CHATTER_REWARD": str((self.verifier_out / "reward.txt").resolve()),
-                },
-                self.verifier_out / "test-stdout.txt",
-                timeout_sec,
-            )
-            return ExecResult(return_code=code, stdout="", stderr="")
-        else:
-            raise ValueError("unsupported Chatter environment command")
-        return ExecResult(return_code=0, stdout="", stderr="")
+    def check_before_grading(self) -> None:
+        self._validate_journals()
+
+    def grading_env(self, result: dict[str, Any], reward: Path) -> dict[str, str]:
+        return {
+            "CHATTER_PYTHON": sys.executable,
+            "CHATTER_ATTEMPT": str(Path(result["artifacts"]).resolve()),
+            "CHATTER_REWARD": str(reward),
+        }

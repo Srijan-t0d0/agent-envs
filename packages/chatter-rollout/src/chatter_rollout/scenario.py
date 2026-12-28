@@ -441,11 +441,13 @@ def grade_handoff(
 @dataclass(frozen=True)
 class Scenario:
     name: str
-    task: str | None  # Harbor task directory; None runs only on the desktop
+    task: str  # Harbor task directory
     instruction: str
     target: dict[str, Any]
     grade: Callable[[dict[str, Any], dict[str, Any] | None], bool | None]
     setup: str | None = None  # a key of SETUPS
+    # Also graded from the desktop's files: a key of harness FILE_TASKS.
+    file_task: str | None = None
 
 
 SCENARIOS = {
@@ -502,7 +504,7 @@ SCENARIOS = {
         ),
         Scenario(
             "invoice-handoff-v1",
-            None,
+            "desktop-invoice-handoff",
             "You are Ana. In Chatter, open in the web browser, Dia has asked in "
             "#general for one invoice to be filed. The scanned documents are in the "
             "Inbox of the Work folder (/workspace). Open them to find that invoice, "
@@ -516,11 +518,8 @@ SCENARIOS = {
             {"channel": CHANNEL, "text": HANDOFF_TEXT},
             grade_handoff,
             HANDOFF_SETUP,
+            "invoice",
         ),
     )
 }
-BY_TASK = {
-    scenario.task: scenario
-    for scenario in SCENARIOS.values()
-    if scenario.task is not None
-}
+BY_TASK = {scenario.task: scenario for scenario in SCENARIOS.values()}

@@ -3,6 +3,7 @@
 The attempt stops every writer, then saves baseline.json and final-state.json
 from independent SQL reads; this only compares them. The reward is 1 when the
 scenario's grader accepts the change and the attempt's cleanup completed, else 0.
+A scenario with a file task also needs the desktop's saved files to be right.
 An unknown state (a snapshot missing, or a grade of None) writes no reward and
 exits 1, so Harbor reports a verifier error, not a failing grade.
 
@@ -31,7 +32,23 @@ def verify(scenario: str, attempt: Path) -> tuple[int | None, str]:
         return None, "grader could not compare these snapshots"
     cleanup = receipt.get("cleanup", {}).get("status")
     reward = int(grade is True and cleanup == "complete")
-    return reward, f"grade={grade} cleanup={cleanup}"
+    reason = f"grade={grade} cleanup={cleanup}"
+    file_task = SCENARIOS[scenario].file_task
+    if file_task is None:
+        return reward, reason
+    files, files_reason = verify_desktop(attempt, file_task)
+    return None if files is None else reward * files, f"{reason} {files_reason}"
+
+
+def verify_desktop(attempt: Path, file_task: str) -> tuple[int | None, str]:
+    """Grade the files of the one desktop this attempt ran."""
+    from harness.desktop_tasks import FILE_TASKS
+    from harness.desktop_verify import verify_files
+
+    desktops = [receipt.parent for receipt in attempt.glob("agent/*/attempt.json")]
+    if len(desktops) != 1:
+        return None, f"expected one desktop, found {len(desktops)}"
+    return verify_files(desktops[0], FILE_TASKS[file_task].expected)
 
 
 def main() -> None:

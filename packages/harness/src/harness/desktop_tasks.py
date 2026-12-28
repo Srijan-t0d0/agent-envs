@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 
-from harness.desktop import Tree
+from harness.desktop_files import Tree
 
 
 @dataclass(frozen=True)
@@ -60,3 +60,4 @@ INVOICE = FileTask(
     START,
     EXPECTED,
 )
+FILE_TASKS = {task.name: task for task in (INVOICE,)}

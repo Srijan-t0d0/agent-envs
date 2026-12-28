@@ -1,0 +1,2 @@
+You are Ana. In Chatter, open in the web browser, Dia has asked in #general for one invoice to be filed. The scanned documents are in the Inbox of the Work folder (/workspace). Open them to find that invoice, move it from Inbox to Archive, and rename it to follow the name of the file already in Archive (year-month-vendor-number.txt, using the invoice's own date). Then post one new message in #general in exactly this form, with the invoice's number and total: Filed INV-7644, total $198.00
+Do not change any file's contents, any other file, or anything else in Chatter.

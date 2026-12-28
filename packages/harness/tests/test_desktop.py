@@ -10,7 +10,7 @@ from typing import Any
 import pytest
 from pydantic import ValidationError
 
-from harness import desktop, desktop_runtime
+from harness import desktop, desktop_files, desktop_runtime
 from harness.code_container import WorkerProtocolError
 
 
@@ -96,15 +96,15 @@ def test_invalid_actions(value: dict[str, Any]) -> None:
 
 def test_grade_exact_bytes_and_utf8() -> None:
     data = archive([("note.txt", "雪\n".encode(), tarfile.REGTYPE)])
-    assert desktop.grade_archive(data, "雪\n".encode()) == {
+    assert desktop_files.grade_archive(data, "雪\n".encode()) == {
         "pass": True,
         "source": "independent_host_bytes",
         "bytes": 4,
         "content_utf8": "雪\n",
     }
-    assert desktop.grade_archive(data, "雪".encode())["pass"] is False
+    assert desktop_files.grade_archive(data, "雪".encode())["pass"] is False
     with pytest.raises(UnicodeDecodeError):
-        desktop.grade_archive(
+        desktop_files.grade_archive(
             archive([("note.txt", b"\xff", tarfile.REGTYPE)]), b"\xff"
         )
 
@@ -117,18 +117,18 @@ def test_grade_exact_bytes_and_utf8() -> None:
         [("note.txt", b"", tarfile.SYMTYPE)],
         [("../note.txt", b"ok", tarfile.REGTYPE)],
         [("/note.txt", b"ok", tarfile.REGTYPE)],
-        [("note.txt", b"x" * (desktop.MAX_FILE + 1), tarfile.REGTYPE)],
+        [("note.txt", b"x" * (desktop_files.MAX_FILE + 1), tarfile.REGTYPE)],
         [("note.txt", b"ok", tarfile.REGTYPE), ("other", b"", tarfile.REGTYPE)],
     ],
 )
 def test_grade_rejects_unsafe_archives(entries: list[tuple[str, bytes, bytes]]) -> None:
     with pytest.raises(ValueError):
-        desktop.grade_archive(archive(entries), b"ok")
+        desktop_files.grade_archive(archive(entries), b"ok")
 
 
 def test_grade_rejects_oversize_archive() -> None:
     with pytest.raises(ValueError):
-        desktop.grade_archive(b"x" * 65537, b"")
+        desktop_files.grade_archive(b"x" * 65537, b"")
 
 
 def test_capture_geometry_and_evidence(
@@ -343,8 +343,8 @@ def test_recover_refuses_wrong_resource_identity(
                 "Name": "desktop" if kind == "container" else "network",
                 "Id": "wrong-id",
                 "Image": "image",
-                "Config": {"Labels": {desktop_runtime.LABEL: ident}},
-                "Labels": {desktop_runtime.LABEL: ident},
+                "Config": {"Labels": {desktop.LABEL: ident}},
+                "Labels": {desktop.LABEL: ident},
             }
             return json.dumps([detail]).encode()
         removed.append(args)
@@ -361,23 +361,23 @@ TREE = {"in": None, "in/a.txt": b"a", "out": None}
 
 
 def test_grade_tree_names_every_difference() -> None:
-    start = desktop.tree_archive(TREE)
-    assert desktop.grade_tree(start, TREE)["pass"] is True
+    start = desktop_files.tree_archive(TREE)
+    assert desktop_files.grade_tree(start, TREE)["pass"] is True
     moved = {"in": None, "out": None, "out/b.txt": b"a"}
-    grade = desktop.grade_tree(start, moved)
+    grade = desktop_files.grade_tree(start, moved)
     assert (grade["pass"], grade["missing"], grade["unexpected"]) == (
         False,
         ["out/b.txt"],
         ["in/a.txt"],
     )
-    assert desktop.grade_tree(start, {**TREE, "in/a.txt": b"b"})["changed"] == [
+    assert desktop_files.grade_tree(start, {**TREE, "in/a.txt": b"b"})["changed"] == [
         "in/a.txt"
     ]
     # An empty file where a folder belongs is a change, not a match.
-    assert desktop.grade_tree(start, {**TREE, "out": b""})["changed"] == ["out"]
+    assert desktop_files.grade_tree(start, {**TREE, "out": b""})["changed"] == ["out"]
 
 
 def test_grade_tree_never_accepts_a_link() -> None:
     linked = archive([("in", b"", tarfile.DIRTYPE), ("in/a.txt", b"", tarfile.SYMTYPE)])
-    grade = desktop.grade_tree(linked, {"in": None, "in/a.txt": b""})
+    grade = desktop_files.grade_tree(linked, {"in": None, "in/a.txt": b""})
     assert grade["pass"] is False and grade["unexpected"] == ["in/a.txt"]

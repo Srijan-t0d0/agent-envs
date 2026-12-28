@@ -112,12 +112,17 @@ class BrowserAgent(BaseAgent):
         config = json.loads((self.logs_dir.parent / "config.json").read_text())
         return Path(config["task"]["path"]).name
 
+    def choose_script(self) -> None:
+        """Pick this trial's script when the job gave one per task."""
+        if self.scripts is None:
+            return
+        task = self.trial_task()
+        if task not in self.scripts:
+            raise ValueError(f"no script for task {task!r}")
+        self.script = self.scripts[task]
+
     async def setup(self, environment: BaseEnvironment) -> None:
-        if self.scripts is not None:
-            task = self.trial_task()
-            if task not in self.scripts:
-                raise ValueError(f"no script for task {task!r}")
-            self.script = self.scripts[task]
+        self.choose_script()
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "task.json"
             try:

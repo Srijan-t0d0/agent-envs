@@ -12,14 +12,15 @@ from harness.desktop_check import (
     INSTRUCTION,
     NOTE,
     acceptance,
-    isolation,
-    resource_audit,
     scripted,
     xfce_acceptance,
     xfce_scripted,
 )
 from harness.desktop_faults import failure_checks
-from harness.desktop_runtime import OPENBOX, XFCE, Desktop, recover
+from harness.desktop_isolation import isolation
+from harness.desktop_profiles import OPENBOX, XFCE
+from harness.desktop_runtime import Desktop, recover
+from harness.desktop_session import resource_audit
 from harness.desktop_tasks import INVOICE
 from harness.evidence import save
 
@@ -55,7 +56,7 @@ def parser() -> argparse.ArgumentParser:
     )
     model.add_argument("--only", help="pin an OpenRouter provider with no fallback")
     model.add_argument("--action-limit", type=int, default=30)
-    model.add_argument("--timeout", type=float, default=240)
+    model.add_argument("--timeout", type=float, default=900)
     model.add_argument("--provider-timeout", type=float, default=60)
     for name in ("observe", "recover"):
         cmd = sub.add_parser(name)

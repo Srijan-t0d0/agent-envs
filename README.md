@@ -36,6 +36,7 @@ All paid runs used `qwen/qwen4-35b-a3b` on OpenRouter. Sample sizes are small
 | Harder Chatter tasks (join then reply, DM, busy channel) | 41/45. Only join-then-reply separated the modes: MCP 5/5, screenshots 4/5, browser code 2/5. | [calibrated tasks](evals/reports/chatter-calibrated-tasks.md) |
 | Same task after fixing a silent disabled reply box | Screenshots 5/5 with fewer steps, browser code 4/5. The remaining failure was the model typing into the wrong box. | [rerun section](evals/reports/chatter-calibrated-tasks.md#rerun-after-fixing-the-disabled-reply-box) |
 | Model on the desktop: save a note in a native editor | 6/6 passed, 6–12 actions, $0.0062 total. A probe showed the model clicks in pixels, not the 0–1000 units its family documents. | [desktop](packages/harness/DESKTOP.md#model-driven-results-2026-121213) |
+| Model on the XFCE desktop: file an invoice, alone and with Chatter | File task 8/9, chat and files 2/9. Six of the seven chat failures ran out of steps. Provider timeouts are rerun, not graded. | [desktop tasks](evals/reports/desktop-qwen.md) |
 | Desktop executor lifecycle (scripted, no model) | Acceptance and fault cases pass: deadlines, crashes and hard kills still freeze, grade and clean up. | [executor report](packages/harness/reports/desktop-executor.md) |
 | Rollout lifecycle (scripted) | Concurrency, cancellation and crash recovery leave no containers or sandboxes behind. | [Harbor check](evals/reports/chatter-operational-check.md), [custom queue](evals/reports/custom-rollout-operational-check.md) |
 

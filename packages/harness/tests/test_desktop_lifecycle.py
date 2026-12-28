@@ -11,7 +11,7 @@ import httpx
 import pytest
 from test_desktop import png
 
-from harness import desktop, desktop_runtime
+from harness import desktop, desktop_firewall, desktop_profiles, desktop_runtime
 
 READY = {
     "display": "1280 720",
@@ -135,8 +135,8 @@ def unsettled() -> dict[str, Any]:
 def test_readiness_contract_is_enforced_before_ready(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, bad: dict[str, Any]
 ) -> None:
-    with pytest.raises(desktop_runtime.ReadinessMismatch):
-        desktop_runtime.check_readiness(bad)
+    with pytest.raises(desktop_profiles.ReadinessMismatch):
+        desktop_profiles.check_readiness(bad)
     # A settling layout is retried; the desktop only becomes ready once it matches.
     runtime, roles, _ = fake_start(
         tmp_path, monkeypatch, [json.dumps(bad).encode(), json.dumps(READY).encode()]
@@ -342,7 +342,7 @@ def test_recover_pending_creation_then_labeled_match(
                         "Name": "/desktop-name",
                         "Id": "resource-id",
                         "Image": IMAGE,
-                        "Config": {"Labels": {desktop_runtime.LABEL: ident}},
+                        "Config": {"Labels": {desktop.LABEL: ident}},
                     }
                 ]
             ).encode()
@@ -564,12 +564,12 @@ def test_spawn_and_output_share_one_deadline(monkeypatch: pytest.MonkeyPatch) ->
 
 
 def test_app_rules_open_one_port_and_keep_the_default_deny() -> None:
-    assert desktop_runtime.firewall_rules() == desktop_runtime.FIREWALL
-    rules = desktop_runtime.firewall_rules(("192.168.65.254", 50123))
+    assert desktop_firewall.firewall_rules() == desktop_firewall.FIREWALL
+    rules = desktop_firewall.firewall_rules(("192.168.65.254", 50123))
     assert rules.count("policy drop;") == 3
     assert rules.count("  counter drop\n }") == 2
     leaving = [line for line in rules.splitlines() if "ip daddr 192.168.65.254" in line]
     assert len(leaving) == 1 and "meta mark 114514" in leaving[0]
     for host, port in (("0.0.0.0/0", 50123), ("192.168.65.254", 5900)):
         with pytest.raises(ValueError):
-            desktop_runtime.firewall_rules((host, port))
+            desktop_firewall.firewall_rules((host, port))

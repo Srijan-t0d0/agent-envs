@@ -29,10 +29,10 @@ from harness.desktop import (
     Press,
     RightClick,
     Scroll,
-    Tree,
     Type,
     Wait,
 )
+from harness.desktop_files import Tree
 from harness.evidence import observation_message, sanitize, save
 from harness.loop import Message, Provider
 
@@ -171,6 +171,12 @@ def to_pixels(frame: Frame, x: int, y: int) -> tuple[int, int]:
     raise ValueError(f"unknown coordinate frame {frame!r}")
 
 
+# What the model itself can cause. Every other stop (time ran out, the provider or
+# the desktop failed) says nothing about the model, so it is not a model failure.
+# Steps are the model's budget; the time limit only catches slow infrastructure.
+MODEL_STOPS = {"done", "action_limit", "protocol_error"}
+
+
 class Rejected(ValueError):
     """A model action refused before dispatch; the message is returned to the model."""
 
@@ -231,8 +237,8 @@ async def run_desktop_agent(
     frame: Frame,
     surface: Surface = BASIC,
     action_limit: int = 30,
-    timeout: float = 240,
-    provider_timeout: float = 30,
+    timeout: float = 900,
+    provider_timeout: float = 60,
 ) -> Message:
     """Drive one attempt, then always freeze, grade and close through the runtime.
 
@@ -265,6 +271,7 @@ async def run_desktop_agent(
         "decisions": 0,
         "rejected_actions": 0,
         "stop_reason": None,
+        "infrastructure_failure": None,
         "error": None,
         "grade": None,
         "grade_error": None,
@@ -498,6 +505,11 @@ async def run_desktop_agent(
                 cancelled = True
                 summary["stop_reason"] = "cancelled"
         summary["duration_seconds"] = time.monotonic() - start
+        # A cancelled attempt was stopped by its caller: neither kind of failure.
+        if summary["stop_reason"] != "cancelled":
+            summary["infrastructure_failure"] = (
+                summary["stop_reason"] not in MODEL_STOPS
+            )
         if path.exists():
             try:
                 record({"event": "agent_terminal", "summary": summary})

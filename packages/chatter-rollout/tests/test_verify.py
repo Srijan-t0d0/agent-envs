@@ -11,7 +11,9 @@ from fastapi.testclient import TestClient
 from chatter.ui import create_ui_app
 from chatter.world import drop_world, fresh_world
 from chatter_rollout.scenario import snapshot
-from chatter_rollout.verify import verify
+from chatter_rollout.verify import verify, verify_desktop
+from harness.desktop_files import tree_archive
+from harness.desktop_tasks import INVOICE
 
 
 @pytest.fixture
@@ -51,3 +53,15 @@ def test_cli_writes_reward_or_exits_1(attempt, tmp_path: Path) -> None:
     (path / "final-state.json").unlink()
     assert subprocess.run(command, check=False).returncode == 1
     assert not reward.exists()
+
+
+def test_a_file_task_needs_right_files_too(tmp_path: Path) -> None:
+    assert verify_desktop(tmp_path, "invoice")[0] is None  # no desktop was saved
+    desktop = tmp_path / "agent" / "one"
+    desktop.mkdir(parents=True)
+    (desktop / "attempt.json").write_text(json.dumps(
+        {"writers_stopped": True, "final_state_captured": True,
+         "cleanup": {"removal_verified": True}}))
+    for files, reward in ((INVOICE.expected, 1), (INVOICE.start, 0)):
+        (desktop / "final-file.tar").write_bytes(tree_archive(files))
+        assert verify_desktop(tmp_path, "invoice")[0] == reward

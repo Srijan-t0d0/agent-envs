@@ -1,0 +1,17 @@
+schema_version = "1.4"
+
+[task]
+name = "desktop/invoice-handoff"
+version = "0.1.0"
+description = "Read a request in Chatter, file the invoice, then post its total."
+
+[agent]
+# The agent is limited by steps; this only catches a hung attempt.
+timeout_sec = 1200.0
+
+[verifier]
+timeout_sec = 120.0
+
+[environment]
+network_mode = "no-network"
+build_timeout_sec = 240.0

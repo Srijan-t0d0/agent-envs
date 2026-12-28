@@ -156,16 +156,15 @@ async def run_attempt(
         raise ValueError("Build the frontend into an owned directory first")
     if execution_timeout is None:
         execution_timeout = 300 if mode == "browser_code" else 50
-    if any(
+    # A desktop attempt is bounded by its steps, so its time limit is a wide net.
+    if not 0 < execution_timeout <= (1800 if mode == "desktop" else 300) or any(
         not 0 < bound <= 300
-        for bound in (
-            setup_timeout,
-            execution_timeout,
-            verification_timeout,
-            cleanup_timeout,
-        )
+        for bound in (setup_timeout, verification_timeout, cleanup_timeout)
     ):
-        raise ValueError("Phase deadlines must be positive and at most 300 seconds")
+        raise ValueError(
+            "Phase deadlines must be positive and at most 300 seconds "
+            "(1800 for desktop execution)"
+        )
     ident = attempt_id or uuid.uuid4().hex
     path = root / ident
     path.mkdir(parents=True, exist_ok=False)

@@ -9,6 +9,24 @@ adapter. A fixed scripted driver uses native X11 input to write and save a note
 in Mousepad. No provider/model calls occur. Chatter and rollout queues are not
 involved. Engineering evidence stays in this repository.
 
+## Modules
+
+All in `src/harness/`. Each imports only from those above it, except the two
+desktops' entry points at the end.
+
+| Module | Job |
+| --- | --- |
+| `desktop.py` | the actions, and the executor that performs and records them |
+| `desktop_files.py` | seed, read and grade the workspace |
+| `desktop_firewall.py`, `desktop_observer.py`, `desktop_profiles.py` | network rules; the password-protected view; each desktop's limits and ready check |
+| `desktop_runtime.py` | `Desktop`: create, freeze, grade and remove the containers |
+| `desktop_isolation.py` | prove a started desktop is confined |
+| `desktop_tasks.py` | starting files and the exact expected result |
+| `desktop_agent.py` | the model loop |
+| `desktop_session.py` | own one XFCE attempt from start to removal; audit what is left |
+| `desktop_verify.py` | turn a finished attempt's saved evidence into a reward |
+| `desktop_check.py`, `desktop_faults.py`, `desktop_probe.py`, `desktop_cli.py` | acceptance, fault cases, coordinate probe, commands |
+
 ## Boundary
 
 The host owns Docker administration, action validation, evidence and grading.
@@ -245,6 +263,11 @@ limit, deadline, provider/protocol/executor error or cancellation. Invalid
 actions are rejected before dispatch and returned to the model as the tool
 result; a timed-out input stops the executor and is never repeated.
 
+The model's budget is its steps. The time limit (15 minutes by default) only
+catches slow infrastructure. So a model fails by finishing wrong, using up its
+steps or sending malformed replies. Any other stop sets `infrastructure_failure`
+in `summary.json`: rerun that attempt instead of counting it.
+
 The prompt and tool are the same in every coordinate frame. The run declares
 how it reads the model's numbers: `pixels` (identity) or `relative_1000`
 (`round(x/1000*1280)`, `round(y/1000*720)`). `desktop_agent.to_pixels` is the
@@ -302,7 +325,7 @@ A full desktop: application menu, launchers, one taskbar button per window, a
 file manager (Thunar), a text editor (Mousepad), an image viewer, a calculator
 and Firefox. Same pinned base, Debian snapshot, read-only root, dropped
 capabilities, firewall sidecar, view-only observer and freeze-then-grade
-lifecycle as above. What differs is one `Profile` in `desktop_runtime.py`:
+lifecycle as above. What differs is one `Profile` in `desktop_profiles.py`:
 
 | | Openbox | XFCE |
 | --- | --- | --- |
@@ -342,9 +365,10 @@ XFCE=$(docker image inspect agent-desktop-xfce:local --format '{{.Id}}')
   --image "$XFCE" --firewall-image "$FIREWALL" --artifacts runs/desktop-xfce-new
 ```
 
-`scripted`, `start` and `model` take `--task invoice` too. Run one check at a
-time: the final audit counts every desktop container on the machine. The failure
-matrix runs only for `note`, because both desktops share that lifecycle code.
+`scripted`, `start` and `model` take `--task invoice` too. The final audit covers
+only the attempts under `--artifacts`, so other desktops may run beside it. The
+failure matrix runs only for `note`, because both desktops share that lifecycle
+code.
 
 ### Chatter and files in one task
 
@@ -353,12 +377,11 @@ in #general; the agent finds it in the files, files it, and posts its total.
 Files are graded from the frozen desktop and Chatter from SQL snapshots, and the
 attempt passes only if both do.
 
+It runs as a Harbor job; see
+[the adapter guide](../../evals/README.md#desktop-tasks). Build its frontend first:
+
 ```sh
 (cd apps/chatter-web && npx vite build --outDir ../../runs/desktop-frontend)
-POSTGRES=$(docker image inspect postgres:18.6 --format '{{.Id}}')
-"$PY" -m chatter_rollout.desktop scripted --desktop-approved \
-  --image "$XFCE" --firewall-image "$FIREWALL" --postgres-image "$POSTGRES" \
-  --frontend runs/desktop-frontend --artifacts runs/desktop-handoff-new
 ```
 
 The browser reaches Chatter and nothing else. The app listens on the Mac's
@@ -368,7 +391,12 @@ and port. Setting a mark needs `NET_ADMIN`, which the desktop does not have. The
 isolation check proves that the app is reachable, and that the same host address
 is not, either directly or on another port.
 
-### XFCE model results (2026-12-28)
+Model results: [desktop report](../../evals/reports/desktop-qwen.md).
+
+### First XFCE model runs (2026-12-28)
+
+These ran outside Harbor with a 210–240 s time limit, before slow infrastructure
+was told apart from model failures.
 
 `qwen/qwen4-35b-a3b`, `--frame pixels`, up to 50 actions, two attempts at a time.
 About $0.02 in total; calls that timed out reported no cost.

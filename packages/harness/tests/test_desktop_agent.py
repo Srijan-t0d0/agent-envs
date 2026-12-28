@@ -10,7 +10,14 @@ from typing import Any
 import pytest
 from test_desktop import png
 
-from harness import desktop, desktop_agent, desktop_probe, evidence, visual
+from harness import (
+    desktop,
+    desktop_agent,
+    desktop_files,
+    desktop_probe,
+    evidence,
+    visual,
+)
 from harness.desktop_check import INSTRUCTION, NOTE
 from harness.loop import Message, ScriptedProvider
 
@@ -62,7 +69,9 @@ class FakeDesktop:
             raise RuntimeError("Desktop is not ready and isolation-verified")
         return self.executor
 
-    async def freeze_and_grade(self, expected: bytes | desktop.Tree) -> dict[str, Any]:
+    async def freeze_and_grade(
+        self, expected: bytes | desktop_files.Tree
+    ) -> dict[str, Any]:
         self.events.append("freeze_and_grade")
         self.executor.stopped = True
         self.receipt["writers_stopped"] = True
@@ -197,6 +206,7 @@ def test_action_limit_freezes_grades_and_closes(tmp_path: Path) -> None:
     provider = ScriptedProvider([action({"kind": "wait", "ms": 0})] * 3)
     summary = run(provider, fake, action_limit=3)
     assert summary["stop_reason"] == "action_limit"
+    assert summary["infrastructure_failure"] is False
     assert summary["decisions"] == 3
     assert fake.events == ["freeze_and_grade", "close"]
 
@@ -216,6 +226,7 @@ def test_deadline_freezes_grades_and_closes(tmp_path: Path) -> None:
     fake = FakeDesktop(tmp_path / "attempt")
     summary = run(SlowProvider([]), fake, timeout=0.2, provider_timeout=10)
     assert summary["stop_reason"] == "deadline"
+    assert summary["infrastructure_failure"] is True
     assert fake.events == ["freeze_and_grade", "close"]
     assert fake.rows("agent_decision")[0]["terminal_error"]["phase"] == "provider"
 
@@ -224,6 +235,7 @@ def test_provider_error_freezes_grades_and_closes(tmp_path: Path) -> None:
     fake = FakeDesktop(tmp_path / "attempt")
     summary = run(FailingProvider([]), fake)
     assert summary["stop_reason"] == "provider_error"
+    assert summary["infrastructure_failure"] is True
     assert summary["error"] == {"phase": "provider", "type": "RuntimeError"}
     assert fake.events == ["freeze_and_grade", "close"]
 
@@ -246,6 +258,7 @@ def test_cancellation_freezes_grades_closes_and_reraises(tmp_path: Path) -> None
     assert fake.events == ["freeze_and_grade", "close"]
     saved = json.loads((fake.path / "summary.json").read_text())
     assert saved["stop_reason"] == "cancelled"
+    assert saved["infrastructure_failure"] is None
 
 
 def test_timed_out_input_is_not_repeated(tmp_path: Path) -> None:

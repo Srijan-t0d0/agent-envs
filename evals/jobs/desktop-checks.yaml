@@ -1,0 +1,42 @@
+# Run from the repository root:
+#   PYTHONPATH=evals .venv/bin/harbor run -c evals/jobs/desktop-checks.yaml
+# Images are local and immutable (packages/harness/desktop_image/README.md); build
+# the Chatter frontend into runs/desktop-frontend first.
+# Offline checks, no model calls. Expected rewards on both tasks: good script 1,
+# near miss 0, oracle (solution/solve.sh) 1, nop 0.
+jobs_dir: runs/desktop-harbor/jobs
+n_attempts: 1
+n_concurrent_trials: 2
+retry:
+  max_retries: 0
+environment:
+  import_path: desktop_environment:DesktopEnvironment
+  kwargs:
+    image: sha256:065a525e1f59ecfb99008508a2c3332974e8136d8e99eaa6c4577f8059380a38
+    firewall_image: sha256:35aaec4785f8399ad2a62017d4382dd253c4f38c925c9cd6ae30e396eb1a50f2
+    postgres_image: sha256:3a4264520e121176619f54ff867d12774bc81e95e7b84db58d63bccdb6144b81
+    frontend: runs/desktop-frontend
+    runtime_root: runs/desktop-harbor/attempts
+tasks:
+  - path: tasks/desktop-file-invoice
+  - path: tasks/desktop-invoice-handoff
+agents:
+  # good
+  - import_path: desktop_agent:DesktopAgent
+    model_name: scripted
+    kwargs:
+      provider: scripted
+      script:
+        desktop-file-invoice: evals/good/desktop/file-invoice.json
+        desktop-invoice-handoff: evals/good/desktop/invoice-handoff.json
+  # near miss
+  - import_path: desktop_agent:DesktopAgent
+    model_name: scripted
+    kwargs:
+      provider: scripted
+      script:
+        desktop-file-invoice: evals/bad/desktop/file-invoice-not-renamed.json
+        desktop-invoice-handoff: evals/bad/desktop/invoice-handoff-not-posted.json
+  # Harbor's stock agents
+  - name: oracle
+  - name: nop

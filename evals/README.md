@@ -3,6 +3,8 @@
 - `harness_agent:HarnessAgent`: existing CaseOps MCP agent.
 - `browser_agent:VisualAgent`: screenshots and bounded mouse/keyboard actions.
 - `browser_agent:BrowserCodeAgent`: Python/Playwright in a Docker Sandbox microVM.
+- `desktop_agent:DesktopAgent`: mouse and keyboard on an XFCE desktop. It works only
+  with `desktop_environment:DesktopEnvironment`; see [Desktop tasks](#desktop-tasks).
 
 The browser adapters are host-side agents. They reuse the existing model loops;
 Harbor owns trial scheduling, task services, timeouts, teardown and reward
@@ -126,6 +128,41 @@ Cancellation flows through the existing runner's bounded cleanup and evidence
 saving. A forced host kill cannot run that cleanup; use the recorded sandbox and
 resource identities for operator recovery. Harbor only tears down its own task
 environment, not a host-side sandbox left by a killed process.
+
+## Desktop tasks
+
+`tasks/desktop-file-invoice` uses the file manager and editor.
+`tasks/desktop-invoice-handoff` adds Chatter in the desktop's browser: read a
+request, file the invoice, post its total. Files and chat must both be right.
+
+Build the images and the frontend as described in
+[DESKTOP.md](../packages/harness/DESKTOP.md#xfce-desktop), put your image IDs in the
+job file, then run the free checks before any paid job:
+
+```sh
+PYTHONPATH=evals uv run harbor run -c evals/jobs/desktop-checks.yaml
+PYTHONPATH=evals uv run --env-file .env harbor run -c evals/jobs/desktop-qwen.yaml
+```
+
+In the checks, the good script and Harbor's oracle must earn 1, and the near miss
+and nop 0. The oracle's `solve.sh` runs inside the desktop, so it has no more reach
+than the agent.
+
+How a trial maps onto Harbor's phases:
+
+| Phase | What happens |
+| --- | --- |
+| environment start | fresh desktop (and Chatter world), checked for isolation |
+| agent | the model acts; the desktop is then frozen, read and removed |
+| verifier | `tests/test.sh` grades the saved files and SQL snapshots |
+
+If the provider or the desktop fails, the agent raises `InfrastructureError`. Harbor
+then skips grading, and the job's retry rule reruns the trial. Harbor deletes a
+retried trial's own directory, but every try stays under `runtime_root` with a
+`trial.json` naming its trial. Report how many were rerun beside the pass rate.
+
+`host_environment.py` holds what the Chatter and desktop environments share: the
+wait for Harbor's agent, and the byte-for-byte check on task scripts.
 
 ## Offline checks
 
