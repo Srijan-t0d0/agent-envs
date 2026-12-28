@@ -9,7 +9,7 @@ on the world the way a user would.
 | **CaseOps** | A small helpdesk: customers, orders, tickets, refunds and an audit log. Its rules reject invalid actions the way real software would. | MCP tools |
 | **Chatter** | A Slack-like workspace: Postgres, a Slack-shaped Web API, a React client and seeded people, channels, threads and DMs. | Screenshots, browser code (Playwright in a microVM), or MCP |
 | **Desktop** | A disposable XFCE desktop (files, editor, Firefox) behind a firewall that lets it reach Chatter and nothing else. | Screenshots with mouse and keyboard |
-| **Gitea** | A real Gitea server with a small shop repository, 61 issues and a written issue policy. | MCP tools |
+| **Gitea** | A real Gitea server with a small shop repository, dozens of issues and a written issue policy. | MCP tools |
 
 Runs go through [Harbor](https://github.com/laude-institute/harbor) jobs. Each
 trial gets its own fresh world, and grading reads the final state, never the
@@ -26,10 +26,16 @@ A real paid trial in Chatter: a screenshot-only agent (qwen 35B) adds a reaction
 
 <img alt="Screenshot agent run in Chatter: opens Cho's DM, opens the reaction picker, searches check mark, picks it; the grader passes it" src="docs/media/chatter-agent-run.gif" width="100%">
 
+### Debug a run
+
+The [dashboard](packages/dashboard/README.md) shows whether a failure points to the agent, the environment or the model provider, with the transcript beside what the run used. Here a model gave two urgent bugs to the wrong people.
+
+<img alt="Dashboard page of a failed Gitea run: the verdict and the two wrong assignees on top, the agent's tool calls on the left, and memory and CPU over time divided into the agent's steps on the right" src="docs/media/dashboard-rollout.png" width="100%">
+
 ## Results
 
-All paid runs used `qwen/qwen4-35b-a3b` on OpenRouter. Sample sizes are small
-(3–10 trials per cell): they show where agents differ, not exact pass rates.
+Paid runs used `qwen/qwen4-35b-a3b` on OpenRouter unless a row names another model. Sample sizes are small
+(3–11 trials per cell): they show where agents differ, not exact pass rates.
 
 | Experiment | Result | Report |
 | --- | --- | --- |
@@ -40,10 +46,12 @@ All paid runs used `qwen/qwen4-35b-a3b` on OpenRouter. Sample sizes are small
 | Model on the XFCE desktop: file an invoice, alone and with Chatter | File task 8/9, chat and files 2/9. Six of the seven chat failures ran out of steps. Provider timeouts are rerun, not graded. | [desktop tasks](evals/reports/desktop-qwen.md) |
 | Desktop executor lifecycle (scripted, no model) | Acceptance and fault cases pass: deadlines, crashes and hard kills still freeze, grade and clean up. | [executor report](packages/harness/reports/desktop-executor.md) |
 | Rollout lifecycle (scripted) | Concurrency, cancellation and crash recovery leave no containers or sandboxes behind. | [Harbor check](evals/reports/chatter-operational-check.md), [custom queue](evals/reports/custom-rollout-operational-check.md) |
-| Gitea tasks (scripted, no model yet) | 12/12 checks give the expected reward. Killing Gitea during a trial gives no reward instead of a 0. | [Gitea world](packages/gitea-world/README.md) |
+| Gitea issue tracker, three single jobs | 26/27 passed for about $0.0009 each. The runs exposed an unclear instruction and misleading tool replies, both fixed. | [Gitea tasks](evals/reports/gitea-tasks.md) |
+| Gitea weekly review, where rules depend on each other | Qwen 7/10, DeepSeek Flash 3/5. Adding more rules had not made it harder (5/5); making them depend on each other did. | [weekly review](evals/reports/gitea-tasks.md#making-a-task-that-is-hard-for-the-right-reason) |
+| Gitea crash check (scripted) | Killing Gitea during a trial gives no reward instead of a 0. | [Gitea world](packages/gitea-world/README.md) |
 | Synthetic shop data | Blurring postcode and birth year takes unique people from 96.5% to 0%, but 99.1% of orders still stand out by date and amount. | [shop corpus](packages/shop-corpus/README.md) |
 
-The paid runs in this table cost about $0.34 in total.
+The paid runs in this table cost about $0.64 in total.
 
 ## How tasks are checked
 
