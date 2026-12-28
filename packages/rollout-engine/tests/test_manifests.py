@@ -1,0 +1,72 @@
+"""Translating a Compose file must not lose a rule or guess at a setting."""
+
+from typing import Any
+
+import pytest
+
+from rollout_engine import manifests
+
+
+def rules(networks: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    return {
+        policy["metadata"]["name"]: policy["spec"]
+        for policy in manifests.network_policies(networks)
+    }
+
+
+def test_a_pod_in_no_network_can_reach_nothing() -> None:
+    closed = rules({})["closed"]
+    assert closed["podSelector"] == {}  # every pod
+    assert closed["ingress"] == closed["egress"] == []
+    assert closed["policyTypes"] == ["Ingress", "Egress"]
+
+
+def test_only_a_network_that_is_not_internal_reaches_the_internet() -> None:
+    found = rules({"default": {}, "world": {"internal": True}})
+
+    def outside(name: str) -> list[Any]:
+        return [
+            target["ipBlock"]["except"]
+            for rule in found[name]["egress"]
+            for target in rule["to"]
+            if "ipBlock" in target
+        ]
+
+    assert outside("network-default") == [["169.254.0.0/16"]]
+    assert outside("network-world") == []
+
+
+def test_a_setting_that_is_not_translated_is_refused() -> None:
+    with pytest.raises(ValueError, match="main: .* cap_drop"):
+        manifests.refuse_untranslated({"main": {"cap_drop": ["ALL"], "command": None}})
+
+
+def test_a_service_starts_after_what_it_depends_on() -> None:
+    services: dict[str, Any] = {
+        "main": {"depends_on": {"tools": {}}},
+        "tools": {"depends_on": {"db": {}}},
+        "db": {},
+    }
+    assert manifests.start_order(services) == ["db", "tools", "main"]
+
+
+def test_a_pod_keeps_the_meaning_of_its_service() -> None:
+    service = {
+        "entrypoint": ["run"],
+        "command": ["--fast"],
+        "tmpfs": ["/data:size=512m"],
+        "networks": {"world": None},
+        "healthcheck": {"test": ["CMD", "ok"], "interval": "1m30s", "timeout": "5s"},
+    }
+    made = manifests.pod("a" * 32, "db", service, "image", 60.0)
+    (container,) = made["spec"]["containers"]
+    assert (container["command"], container["args"]) == (["run"], ["--fast"])
+    assert container["readinessProbe"]["periodSeconds"] == 90
+    assert made["spec"]["volumes"][0]["emptyDir"]["sizeLimit"] == "512Mi"
+    assert made["metadata"]["labels"]["rollout/network-world"] == "yes"
+
+
+@pytest.mark.parametrize("duration", ["", "500ms", "1h"])
+def test_an_unknown_duration_is_refused(duration: str) -> None:
+    with pytest.raises(ValueError, match="duration"):
+        manifests.seconds(duration)

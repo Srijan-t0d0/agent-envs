@@ -12,9 +12,11 @@ from pathlib import Path
 
 from harness.evidence import save
 from harness.sandbox import recover_sandbox
-from rollout_engine.containers import project_name, remove_everything
+from rollout_engine.open_world import remove_world
 from rollout_engine.processes import command, group_exists, group_gone, signal_group
 from rollout_engine.receipt import Message
+from rollout_engine.settings import ClusterSettings
+from rollout_engine.world import project_name
 
 
 async def stop_recorded_process(record: Message, ident: str) -> None:
@@ -67,6 +69,9 @@ async def recover_attempt(root: Path, row: Message) -> Message:
         receipt = json.loads((path / "attempt.json").read_text())
         if receipt["attempt_id"] != ident or receipt["project"] != project_name(ident):
             raise RuntimeError("the receipt belongs to another attempt")
+        settings = json.loads((path / "settings.json").read_text())
+        # Attempts from before there were clusters do not have this setting.
+        cluster = ClusterSettings.read(settings.get("cluster"))
         for role, record in receipt["processes"].items():
             try:
                 await stop_recorded_process(record, ident)
@@ -80,7 +85,6 @@ async def recover_attempt(root: Path, row: Message) -> Message:
                 )
         # The agent's code must be gone even if a program could not be stopped.
         if receipt["sandbox"] and (path / "code-sandbox.json").exists():
-            settings = json.loads((path / "settings.json").read_text())
             cleanup["errors"] += await recover_sandbox(
                 path / "code-sandbox.json",
                 receipt["sandbox"],
@@ -90,7 +94,7 @@ async def recover_attempt(root: Path, row: Message) -> Message:
         if not cleanup["errors"]:
             result["writes_stopped"] = True
             async with asyncio.timeout(120):
-                cleanup["residual"] = await remove_everything(ident)
+                cleanup["residual"] = await remove_world(ident, cluster)
             if not cleanup["residual"]:
                 cleanup["status"] = "complete"
     except Exception as error:  # noqa: BLE001 - a person has to look at this one

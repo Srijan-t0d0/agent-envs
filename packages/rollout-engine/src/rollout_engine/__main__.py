@@ -10,8 +10,32 @@ from rollout_engine.attempt import AttemptOptions, run_attempt
 from rollout_engine.export import export_attempts
 from rollout_engine.queue import Queue
 from rollout_engine.recovery import recover_attempt
-from rollout_engine.settings import KINDS, AgentSettings
+from rollout_engine.settings import KINDS, AgentSettings, ClusterSettings
 from rollout_engine.supervisor import SupervisorLock, run_queue
+
+
+def add_cluster_options(command: argparse.ArgumentParser) -> None:
+    command.add_argument(
+        "--cluster",
+        metavar="CONTEXT",
+        help="run in this Kubernetes cluster (default: Docker on this machine)",
+    )
+    command.add_argument("--registry", help="where the cluster gets its images")
+    command.add_argument("--kubeconfig", help="the file that describes the cluster")
+
+
+def read_cluster_options(args: argparse.Namespace) -> ClusterSettings | None:
+    if args.cluster is None:
+        if args.registry or args.kubeconfig:
+            raise SystemExit("--registry and --kubeconfig need --cluster")
+        return None
+    if args.registry is None:
+        raise SystemExit("--cluster needs --registry")
+    return ClusterSettings(
+        context=args.cluster,
+        registry=args.registry,
+        kubeconfig=args.kubeconfig and str(Path(args.kubeconfig).resolve()),
+    )
 
 
 def parser() -> argparse.ArgumentParser:
@@ -41,6 +65,7 @@ def parser() -> argparse.ArgumentParser:
         "--approve-cost", action="store_true", help="allow the model to cost money"
     )
     attempt.add_argument("--image", help="gateway image ID, for browser_code")
+    add_cluster_options(attempt)
     submit = sub.add_parser(
         "submit",
         help="enqueue a job",
@@ -58,6 +83,7 @@ def parser() -> argparse.ArgumentParser:
         default=1,
         help="maximum concurrent attempts (default: %(default)s)",
     )
+    add_cluster_options(run)
     status = sub.add_parser(
         "status",
         help="show attempt status",
@@ -117,6 +143,7 @@ async def main() -> int:
                     cost_approved=args.approve_cost,
                     image=args.image,
                 ),
+                cluster=read_cluster_options(args),
             )
         )
         print(json.dumps(result))
@@ -135,7 +162,9 @@ async def main() -> int:
         loop = asyncio.get_running_loop()
         for signum in (signal.SIGTERM, signal.SIGINT):
             loop.add_signal_handler(signum, stop.set)
-        rows = await run_queue(args.root, args.slots, stop=stop)
+        rows = await run_queue(
+            args.root, args.slots, stop=stop, cluster=read_cluster_options(args)
+        )
         print(
             json.dumps(
                 [

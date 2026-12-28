@@ -64,6 +64,24 @@ class AgentSettings:
         return Path(script) if script is not None else None
 
 
+@dataclass(frozen=True, kw_only=True)
+class ClusterSettings:
+    """Which Kubernetes cluster runs the worlds. It is always named, never guessed:
+    the current context of kubectl may be somebody's production cluster."""
+
+    context: str
+    registry: str  # where the cluster gets its images, such as localhost:5001
+    kubeconfig: str | None = None  # without one, kubectl's own file
+
+    @classmethod
+    def read(cls, value: Any) -> "ClusterSettings | None":
+        return None if value is None else cls(**value)
+
+    def check_agent(self, agent: AgentSettings) -> None:
+        if agent.kind not in {"solution", "nothing", "python", "tools"}:
+            raise ValueError(f"{agent.kind} runs only with Docker, not in a cluster")
+
+
 def plan_job(config: Any, folder: Path) -> list[tuple[str, dict[str, Any], int]]:
     """Check a job and list its attempts: (task path, agent settings, repeat).
 

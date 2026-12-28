@@ -19,12 +19,12 @@ from pathlib import Path
 from typing import Any
 
 from harness.desktop import Executor
-from harness.desktop import command as docker
 from harness.evidence import save
 from harness.model_client import SERVICES, open_provider, pinned
 from harness.provider import Message, Provider, ScriptedProvider, load_script
-from rollout_engine.containers import Containers
-from rollout_engine.settings import AgentSettings
+from rollout_engine.docker_world import DockerWorld
+from rollout_engine.open_world import open_world
+from rollout_engine.settings import AgentSettings, ClusterSettings
 from rollout_engine.task import MAIN, load_task
 
 REPOSITORY = Path(__file__).resolve().parents[4]
@@ -45,7 +45,9 @@ class World:
         self.agent = AgentSettings.read(settings["agent"])
         self.folder = folder
         self.logs = folder / "agent"
-        self.containers = Containers(self.ident, self.task, folder)
+        self.services = open_world(
+            self.ident, self.task, folder, ClusterSettings.read(settings["cluster"])
+        )
 
     @property
     def script(self) -> Path:
@@ -72,24 +74,15 @@ class World:
 
     async def run_inside(self, *command: str, env: dict[str, str]) -> int:
         """Run a program in the agent's container; its output goes to agent/output.txt."""
-        main = await self.containers.container(MAIN)
-        names = [item for name in env for item in ("--env", name)]
-        with (self.logs / "output.txt").open("wb") as output:
-            process = await asyncio.create_subprocess_exec(
-                *("docker", "exec", *names, main, *command),
-                env={**os.environ, **env},  # values stay out of the process list
-                stdout=output,
-                stderr=asyncio.subprocess.STDOUT,
-            )
-            return await process.wait()
+        return await self.services.run_inside(
+            MAIN, *command, output=self.logs / "output.txt", env=env
+        )
 
     async def copy_in(self, source: Path, target: str) -> None:
-        main = await self.containers.container(MAIN)
-        await docker("cp", str(source), f"{main}:{target}", timeout=60)
+        await self.services.copy_in(MAIN, source, target)
 
     async def copy_out(self, source: str, target: Path) -> None:
-        main = await self.containers.container(MAIN)
-        await docker("cp", f"{main}:{source}", str(target), timeout=60)
+        await self.services.copy_out(MAIN, source, target)
 
 
 async def solution(world: World) -> Message:
@@ -165,7 +158,7 @@ async def visual(world: World) -> Message:
         return await run_visual(
             provider,
             world.task.instruction,
-            await world.containers.published_url("app", 8080),
+            await world.services.published_url("app", 8080),
             world.logs / "browser",
             action_limit=world.agent.action_limit,
             timeout=world.agent.timeout,
@@ -181,7 +174,7 @@ async def browser_code(world: World) -> Message:
     assert world.agent.image is not None
     runtime = LoopbackContainer(
         world.agent.image,
-        await world.containers.published_url("app", 8080),
+        await world.services.published_url("app", 8080),
         f"rollout-{world.ident}-code",
         journal=world.folder / "code-resources.json",
     )
@@ -207,7 +200,8 @@ async def desktop(world: World) -> Message:
 
     folder = world.logs / "desktop"
     folder.mkdir()
-    main = await world.containers.container(MAIN)
+    assert isinstance(world.services, DockerWorld)
+    main = await world.services.container(MAIN)
     target = TaskDesktop(
         Executor(main, world.ident, folder, operation_timeout=20), folder
     )

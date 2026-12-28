@@ -1,0 +1,187 @@
+"""One namespace in a Kubernetes cluster. Only this file uses the Kubernetes SDK.
+
+The SDK waits on the network, so every call runs in a thread.
+"""
+
+import asyncio
+import threading
+from collections.abc import Callable
+from typing import Any
+
+from kubernetes import client, config, dynamic
+from kubernetes.stream import stream
+
+from rollout_engine.manifests import ATTEMPT_LABEL, Manifest
+from rollout_engine.settings import ClusterSettings
+
+STDOUT, STDERR = 1, 2
+CALL_SECONDS = 30
+POLL_SECONDS = 0.25
+# These do not get better by waiting.
+HOPELESS = {
+    *("ErrImagePull", "ImagePullBackOff", "InvalidImageName"),
+    *("CreateContainerConfigError", "CreateContainerError", "RunContainerError"),
+}
+
+
+class Cluster:
+    def __init__(self, settings: ClusterSettings, namespace: str) -> None:
+        self.settings = settings
+        self.namespace = namespace
+        self.client = self._connect()
+        # The SDK says every field may be missing, so its types only get in the way.
+        self.core: Any = client.CoreV1Api(self.client)
+
+    def _connect(self) -> Any:
+        return config.new_client_from_config(  # type: ignore[no-untyped-call]
+            config_file=self.settings.kubeconfig, context=self.settings.context
+        )
+
+    async def create(self, *manifests: Manifest) -> None:
+        def create_all() -> None:
+            api: Any = dynamic.DynamicClient(self.client)  # type: ignore[no-untyped-call]
+            for manifest in manifests:
+                resource = api.resources.get(
+                    api_version=manifest["apiVersion"], kind=manifest["kind"]
+                )
+                namespace = self.namespace if resource.namespaced else None
+                resource.create(
+                    body=manifest, namespace=namespace, _request_timeout=CALL_SECONDS
+                )
+
+        await asyncio.to_thread(create_all)
+
+    async def wait_until_ready(self, name: str) -> None:
+        """Raise at once if the pod has ended or its image cannot be had."""
+        while True:
+            pod = await self._find(self.core.read_namespaced_pod, name, self.namespace)
+            if pod is None:
+                raise RuntimeError(f"pod {name} is gone")
+            if pod.status.phase in {"Failed", "Succeeded"}:
+                raise RuntimeError(f"pod {name} ended before it was ready")
+            for container in pod.status.container_statuses or []:
+                waiting = container.state.waiting
+                if waiting is not None and waiting.reason in HOPELESS:
+                    raise RuntimeError(f"pod {name}: {waiting.reason}")
+            if any(
+                condition.type == "Ready" and condition.status == "True"
+                for condition in pod.status.conditions or []
+            ):
+                return
+            await asyncio.sleep(POLL_SECONDS)
+
+    async def delete_pod(self, name: str) -> None:
+        """Return once it is gone, which the cluster says only when it has stopped."""
+        await self._delete(
+            self.core.delete_namespaced_pod,
+            self.core.read_namespaced_pod,
+            *(name, self.namespace),
+        )
+
+    async def delete_namespace(self, ident: str) -> None:
+        """A name alone is never permission to delete: the label must match too."""
+        found = await self._find(self.core.read_namespace, self.namespace)
+        if found is None:
+            return
+        if (found.metadata.labels or {}).get(ATTEMPT_LABEL) != ident:
+            raise RuntimeError("the namespace does not belong to this attempt")
+        await self._delete(
+            self.core.delete_namespace, self.core.read_namespace, self.namespace
+        )
+
+    async def _delete(self, delete: Any, read: Any, *names: str) -> None:
+        await self._find(delete, *names)
+        while await self._find(read, *names) is not None:
+            await asyncio.sleep(POLL_SECONDS)
+
+    async def _find(self, call: Any, *names: str) -> Any:
+        """The answer, or None if there is no such thing."""
+        try:
+            return await asyncio.to_thread(call, *names, _request_timeout=CALL_SECONDS)
+        except client.ApiException as error:
+            if error.status == 404:
+                return None
+            raise
+
+    async def run(
+        self,
+        pod: str,
+        *command: str,
+        data: bytes = b"",
+        write: Callable[[bytes], object],
+        write_error: Callable[[bytes], object],
+    ) -> int:
+        """Run a program in a pod and return its exit status.
+
+        Interrupting this closes the connection. The program itself may go on until
+        its pod is deleted.
+        """
+        interrupted = threading.Event()
+
+        def run_to_end() -> int:
+            # The SDK changes its client while it streams, so each run has its own.
+            connection = stream(
+                client.CoreV1Api(self._connect()).connect_get_namespaced_pod_exec,
+                *(pod, self.namespace),
+                command=list(command),
+                stdin=bool(data),
+                stdout=True,
+                stderr=True,
+                binary=True,
+                _preload_content=False,
+            )
+            try:
+                for start in range(0, len(data), 65536):
+                    if interrupted.is_set():
+                        raise InterruptedError
+                    connection.write_stdin(data[start : start + 65536])
+                while True:
+                    connection.update(timeout=0.5)
+                    write(connection.read_channel(STDOUT))
+                    write_error(connection.read_channel(STDERR))
+                    if not connection.is_open():
+                        # Reading one channel also receives for the other, so the
+                        # last output may have arrived after it was read above.
+                        write(connection.read_channel(STDOUT))
+                        write_error(connection.read_channel(STDERR))
+                        break
+                    if interrupted.is_set():
+                        raise InterruptedError
+                try:
+                    return int(connection.returncode)
+                except (KeyError, TypeError, ValueError) as error:
+                    # No status came: the pod or the connection to it was lost.
+                    raise ConnectionError(f"lost the program in {pod}") from error
+            finally:
+                connection.close()
+
+        running = asyncio.create_task(asyncio.to_thread(run_to_end))
+        try:
+            return await asyncio.shield(running)
+        except asyncio.CancelledError:
+            interrupted.set()
+            await asyncio.gather(running, return_exceptions=True)
+            raise
+
+    async def describe(self) -> str:
+        """What every pod printed, and what the cluster says happened to it."""
+
+        def collect() -> str:
+            parts = []
+            for pod in self.core.list_namespaced_pod(self.namespace).items:
+                name = pod.metadata.name
+                try:
+                    text = self.core.read_namespaced_pod_log(
+                        name, self.namespace, tail_lines=2000
+                    )
+                except client.ApiException as error:
+                    text = f"no log: {error.reason}"
+                parts.append(f"== {name}: {pod.status.phase}\n{text}")
+            events = self.core.list_namespaced_event(self.namespace).items
+            lines = [
+                f"{event.involved_object.name}: {event.reason}: {event.message}"
+                for event in events
+            ]
+            return "\n".join([*parts, "== events", *lines]) + "\n"
+
+        return await asyncio.to_thread(collect)

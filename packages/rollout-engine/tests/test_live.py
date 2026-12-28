@@ -1,7 +1,9 @@
 """The engine on real containers: cancelled, killed and with a crashing world.
 
-Needs Docker and the task images, so it runs only when asked:
-    ROLLOUT_ENGINE_LIVE=1 uv run pytest packages/rollout-engine/tests/test_live.py
+Every test runs with Docker and in a cluster. Both need Docker and the task images, and
+the second needs the local cluster from kind/create.sh, so they run only when asked:
+    ROLLOUT_ENGINE_LIVE=docker uv run pytest packages/rollout-engine/tests/test_live.py
+    ROLLOUT_ENGINE_LIVE=cluster uv run pytest packages/rollout-engine/tests/test_live.py
 """
 
 import asyncio
@@ -17,19 +19,41 @@ from typing import Any
 
 import pytest
 
-from rollout_engine.containers import project_name
 from rollout_engine.queue import Queue
+from rollout_engine.settings import ClusterSettings
 from rollout_engine.supervisor import run_queue
+from rollout_engine.world import project_name
 
+LIVE = os.environ.get("ROLLOUT_ENGINE_LIVE")
 pytestmark = pytest.mark.skipif(
-    not os.environ.get("ROLLOUT_ENGINE_LIVE"), reason="needs Docker and task images"
+    LIVE not in {"docker", "cluster"}, reason="needs Docker and task images"
 )
-TASKS = Path(__file__).resolve().parents[3] / "tasks"
+REPOSITORY = Path(__file__).resolve().parents[3]
+TASKS = REPOSITORY / "tasks"
+CLUSTER = (
+    ClusterSettings(
+        context="kind-rollout",
+        registry="localhost:5001",
+        kubeconfig=str(REPOSITORY / "runs/kind/config"),
+    )
+    if LIVE == "cluster"
+    else None
+)
+
+
+def kubectl(*arguments: str) -> str:
+    assert CLUSTER is not None and CLUSTER.kubeconfig is not None
+    command = ["kubectl", "--kubeconfig", CLUSTER.kubeconfig]
+    command += ["--context", CLUSTER.context, *arguments]
+    return subprocess.run(command, capture_output=True, text=True, check=True).stdout
 
 
 def names(ident: str) -> str:
     """Every container, network, volume and image that carries this attempt's name."""
     project = project_name(ident)
+    if CLUSTER is not None:
+        spaces = kubectl("get", "namespaces", "--output", "name").splitlines()
+        return "\n".join(line for line in spaces if project in line)
     listed = [
         subprocess.run(command, capture_output=True, text=True, check=True).stdout
         for command in (
@@ -71,9 +95,11 @@ def supervisor(tmp_path: Path) -> Iterator[Any]:
 
     def start() -> subprocess.Popen[bytes]:
         command = [sys.executable, "-m", "rollout_engine", "--root"]
-        process = subprocess.Popen(
-            [*command, str(tmp_path / "queue"), "run"], stdout=subprocess.DEVNULL
-        )
+        command += [str(tmp_path / "queue"), "run"]
+        if CLUSTER is not None:
+            command += ["--cluster", CLUSTER.context, "--registry", CLUSTER.registry]
+            command += ["--kubeconfig", str(CLUSTER.kubeconfig)]
+        process = subprocess.Popen(command, stdout=subprocess.DEVNULL)
         started.append(process)
         return process
 
@@ -88,6 +114,8 @@ def supervisor(tmp_path: Path) -> Iterator[Any]:
 def test_a_killed_engine_cleans_up_when_it_starts_again(
     tmp_path: Path, supervisor: Any, phase: str
 ) -> None:
+    if CLUSTER is not None and phase == "start":
+        pytest.skip("in a cluster, no program of its own starts the world")
     ident = submit(tmp_path, "import time; time.sleep(120)")
     receipt = tmp_path / "queue" / "artifacts" / ident / "attempt.json"
 
@@ -135,10 +163,54 @@ def test_a_crashed_world_is_an_error_not_a_failure(
     process = supervisor()
     folder = tmp_path / "queue" / "artifacts" / ident
     wait_for((folder / "agent/output.txt").exists)
-    subprocess.run(["docker", "kill", f"{project_name(ident)}-app-1"], check=True)
+    if CLUSTER is None:
+        subprocess.run(["docker", "kill", f"{project_name(ident)}-app-1"], check=True)
+    else:
+        stop = "import os; os.kill(1, 15)"
+        kubectl("-n", project_name(ident), "exec", "app", "--", "python", "-c", stop)
     process.wait(120)
     (row,) = Queue(tmp_path / "queue").rows()
     assert row["status"] == "verification_error"
     assert row["result"]["grade"] is None
     assert (folder / "containers.log").stat().st_size > 0
     assert names(ident) == ""
+
+
+def test_a_half_started_world_is_removed_after_a_kill(
+    tmp_path: Path, supervisor: Any
+) -> None:
+    if CLUSTER is None:
+        pytest.skip("the killed engine test covers this for Docker")
+    ident = submit(tmp_path, "import time; time.sleep(120)")
+    process = supervisor()
+    wait_for(lambda: names(ident))
+    process.send_signal(signal.SIGKILL)
+    process.wait()
+    (row,) = asyncio.run(run_queue(tmp_path / "queue"))
+    assert row["status"] == "interrupted"
+    assert names(ident) == ""
+
+
+REACH = """
+import pathlib, socket
+for host, port in [("mcp-server", 8000), ("app", 8080), ("db", 5432)]:
+    try:
+        socket.create_connection((host, port), timeout=3).close()
+        print(host, "open")
+    except OSError:
+        print(host, "closed")
+print("token", pathlib.Path("/var/run/secrets/kubernetes.io").exists())
+"""
+
+
+def test_the_agent_reaches_its_tools_and_nothing_behind_them(
+    tmp_path: Path, supervisor: Any
+) -> None:
+    ident = submit(tmp_path, REACH)
+    supervisor().wait(120)
+    printed = (tmp_path / "queue/artifacts" / ident / "agent/output.txt").read_text()
+    assert printed.split("\n")[:4] == [
+        *("mcp-server open", "app closed", "db closed", "token False"),
+    ]
+    (row,) = Queue(tmp_path / "queue").rows()
+    assert row["status"] == "task_failed"  # it did nothing, so it earns nothing

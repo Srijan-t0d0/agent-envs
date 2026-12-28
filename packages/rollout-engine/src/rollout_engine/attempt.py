@@ -17,11 +17,12 @@ from pathlib import Path
 from harness.evidence import save
 from harness.model_client import SERVICES
 from harness.sandbox import recover_sandbox
-from rollout_engine.containers import Containers, project_name, remove_everything
+from rollout_engine.open_world import open_world, remove_world
 from rollout_engine.processes import Processes, environment, uninterrupted
 from rollout_engine.receipt import Message, Receipt, State
-from rollout_engine.settings import AgentSettings
+from rollout_engine.settings import AgentSettings, ClusterSettings
 from rollout_engine.task import load_task
+from rollout_engine.world import project_name
 
 SAVE_SECONDS = 180
 DELETE_SECONDS = 120
@@ -33,17 +34,21 @@ class AttemptOptions:
     task: Path
     agent: AgentSettings
     attempt_id: str | None = None
+    cluster: ClusterSettings | None = None  # without one, Docker on this machine
 
     def __post_init__(self) -> None:
         if self.attempt_id is not None and not re.fullmatch(
             r"[0-9a-f]{32}", self.attempt_id
         ):
             raise ValueError("Invalid attempt ID")
+        if self.cluster is not None:
+            self.cluster.check_agent(self.agent)
 
 
 class Attempt:
     def __init__(self, options: AttemptOptions) -> None:
         self.agent = options.agent
+        self.cluster = options.cluster
         self.task = load_task(options.task)
         self.ident = options.attempt_id or uuid.uuid4().hex
         self.path = (options.root / self.ident).resolve()
@@ -66,7 +71,7 @@ class Attempt:
             },
         )
         self.processes = Processes(self.receipt)
-        self.containers = Containers(self.ident, self.task, self.path)
+        self.world = open_world(self.ident, self.task, self.path, self.cluster)
 
     def reserve(self) -> None:
         """Make the folder and write down every name before creating anything."""
@@ -78,12 +83,13 @@ class Attempt:
                 "attempt_id": self.ident,
                 "task": str(self.task.path),
                 "agent": asdict(self.agent),
+                "cluster": self.cluster and asdict(self.cluster),
             },
         )
         self.receipt.save()
 
     async def set_up(self) -> None:
-        await self.containers.start(self.processes)
+        await self.world.start(self.processes)
 
     async def run_agent(self) -> None:
         self.receipt.move_to(State.EXECUTION)
@@ -153,8 +159,8 @@ class Attempt:
         """Grade only what was saved after the agent stopped; otherwise leave it unknown."""
         try:
             async with asyncio.timeout(SAVE_SECONDS):
-                problems = await self.containers.save_final_state()
-            reward, reason = await self.containers.grade(self.processes)
+                problems = await self.world.save_final_state()
+            reward, reason = await self.world.grade(self.processes)
             self.receipt["reward"] = reward
             self.receipt["grade"] = None if reward is None else reward == 1
             self.receipt["verification"] = {"reason": reason, "problems": problems}
@@ -164,14 +170,14 @@ class Attempt:
             }
         if self.receipt["grade"] is None:
             try:
-                await self.containers.save_logs()
+                await self.world.save_logs()
             except Exception as error:  # noqa: BLE001 - they only help to find the reason
                 self.receipt.add_evidence_errors(type(error).__name__)
 
     async def _delete(self) -> None:
         try:
             async with asyncio.timeout(DELETE_SECONDS):
-                residual = await remove_everything(self.ident)
+                residual = await remove_world(self.ident, self.cluster)
             self.receipt["cleanup"]["residual"] = residual
         except Exception as error:  # noqa: BLE001 - name what may still be there
             self.receipt.add_cleanup_error(

@@ -46,6 +46,40 @@ removed. Each attempt keeps its files in `runs/engine/ID/`.
 The last four need `--script` or a paid model: `--model NAME --approve-cost`, with
 `OPENROUTER_API_KEY` set.
 
+## Run in Kubernetes
+
+The same task folders run in a cluster. Name the cluster and the registry it gets its
+images from; without them, everything runs in Docker as above.
+
+```sh
+packages/rollout-engine/kind/create.sh        # a local cluster and registry, in Docker
+
+engine attempt tasks/chatter-post --agent tools --script evals/good/chatter/post-mcp.json \
+  --cluster kind-rollout --kubeconfig runs/kind/config --registry localhost:5001
+
+packages/rollout-engine/kind/delete.sh
+```
+
+`run` takes the same three options. The engine never uses kubectl's current context,
+because that may be somebody's production cluster.
+
+| Compose | Kubernetes |
+| --- | --- |
+| a project | a namespace, named after the attempt; deleting it removes everything |
+| a service | a pod, and a name that other pods find it by |
+| a network | a rule about which pods may talk; without one, a pod can reach nothing |
+| a health check | a readiness probe |
+| a file system in memory | a volume in memory |
+
+- **Each service is a pod of its own.** Containers in one pod share a network, so the
+  agent could open the database and change what is graded.
+- **A setting that is not translated is refused.** That is why desktops, and agents that
+  use a screen, still need Docker.
+- **Pods end by themselves** some time after the task's limits, even if the engine never
+  comes back.
+- **This does not contain hostile code.** Pods share the machine's kernel. Running code
+  that a model wrote needs a sandbox such as gVisor under the pod.
+
 ## Run many
 
 A job names tasks and agents, and runs every pair:
@@ -87,7 +121,10 @@ what happens when something goes wrong:
 | --- | --- |
 | `task.py` | read a task folder, and refuse what the engine cannot do |
 | `settings.py` | check an agent's settings and a job before anything runs |
-| `containers.py` | start, save, grade and remove one attempt's containers |
+| `world.py` | what every world can do, and saving its final state |
+| `docker_world.py` | a world on this machine, through Docker Compose |
+| `kubernetes_world.py`, `cluster.py` | a world in a cluster; only `cluster.py` uses the Kubernetes SDK |
+| `manifests.py`, `images.py` | translate the Compose file; send images to the cluster |
 | `agent.py` | run the agent, in a process of its own |
 | `attempt.py` | the order of the steps |
 | `receipt.py`, `processes.py` | write down what was started, and stop it |
@@ -97,17 +134,18 @@ what happens when something goes wrong:
 
 ## What Harbor does that this does not
 
-Cloud sandboxes, ready-made agents, a results viewer, automatic retries, tasks with
+Hosted sandboxes, ready-made agents, a results viewer, automatic retries, tasks with
 several steps, limits on a container's network, and graders that share the agent's
-container. It runs on one machine, and only tasks with a Compose file.
+container. It runs only tasks with a Compose file.
 
 ## Tests
 
 ```sh
 uv run --no-sync pytest packages/rollout-engine/tests
-ROLLOUT_ENGINE_LIVE=1 uv run --no-sync pytest packages/rollout-engine/tests/test_live.py
+ROLLOUT_ENGINE_LIVE=docker uv run --no-sync pytest packages/rollout-engine/tests/test_live.py
+ROLLOUT_ENGINE_LIVE=cluster uv run --no-sync pytest packages/rollout-engine/tests/test_live.py
 ```
 
-The second starts real containers: it cancels an attempt, kills the engine at two
+The last two start real containers: it cancels an attempt, kills the engine at two
 moments and crashes a world. [An earlier version's report](reports/verification.md)
 describes an engine that ran only one Chatter task, through its own containers.

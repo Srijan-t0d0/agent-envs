@@ -11,7 +11,7 @@ from typing import Any
 from rollout_engine.attempt import AttemptOptions, run_attempt
 from rollout_engine.queue import Queue
 from rollout_engine.recovery import recover_attempt
-from rollout_engine.settings import AgentSettings
+from rollout_engine.settings import AgentSettings, ClusterSettings
 
 Message = dict[str, Any]
 
@@ -45,7 +45,11 @@ class SupervisorLock:
 
 
 async def run_queue(
-    root: Path, slots: int = 1, *, stop: asyncio.Event | None = None
+    root: Path,
+    slots: int = 1,
+    *,
+    stop: asyncio.Event | None = None,
+    cluster: ClusterSettings | None = None,
 ) -> list[Message]:
     if type(slots) is not int or not 1 <= slots <= 16:
         raise ValueError("Execution slots must be between 1 and 16")
@@ -62,6 +66,10 @@ async def run_queue(
                 raise RuntimeError(
                     "Recovery needs operator attention; no replacement work started"
                 )
+        if cluster is not None:
+            for row in queue.rows():
+                if row["status"] == "queued":
+                    cluster.check_agent(AgentSettings.read(row["agent"]))
         owner = uuid.uuid4().hex
         active: dict[str, tuple[Message, asyncio.Task[Message]]] = {}
         attention = False
@@ -74,6 +82,7 @@ async def run_queue(
                         task=Path(row["task"]),
                         agent=AgentSettings.read(row["agent"]),
                         attempt_id=row["id"],
+                        cluster=cluster,
                     )
                 )
             except asyncio.CancelledError:

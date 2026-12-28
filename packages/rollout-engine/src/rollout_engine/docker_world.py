@@ -1,62 +1,40 @@
-"""The containers of one attempt: the task's Compose project and its grader.
+"""A world on this machine: the task's Compose project and its grader.
 
 Everything is named after the attempt, so it can be found and removed later without
 knowing how far the attempt got.
 """
 
+import asyncio
 import io
-import json
+import os
 import re
 import tarfile
 from pathlib import Path
 
 from harness.desktop import command as docker
+from rollout_engine.compose import compose_arguments, save_base
 from rollout_engine.processes import Processes
-from rollout_engine.task import MAIN, Artifact, Task
+from rollout_engine.task import MAIN, Task
+from rollout_engine.world import (
+    BUILD_SECONDS,
+    HOOK_SECONDS,
+    START_SECONDS,
+    TaskWorld,
+    project_name,
+    read_reward,
+)
 
 PROJECT_LABEL = "com.docker.compose.project"
-BUILD_SECONDS = 600
-START_SECONDS = 240
-# Harbor's base Compose file, which the task's own file is written to extend.
-BASE = {
-    "services": {
-        MAIN: {
-            "build": {"context": ""},
-            "pull_policy": "build",
-            "command": ["sh", "-c", "sleep infinity"],
-        }
-    }
-}
 
 
-def project_name(ident: str) -> str:
-    return f"rollout-{ident}"
-
-
-def compose_arguments(ident: str, task: Path, folder: Path) -> list[str]:
-    environment = task / "environment"
-    return [
-        *("compose", "--project-name", project_name(ident)),
-        *("--project-directory", str(environment)),
-        *("-f", str(folder / "compose.json")),
-        *("-f", str(environment / "docker-compose.yaml")),
-    ]
-
-
-class Containers:
+class DockerWorld(TaskWorld):
     def __init__(self, ident: str, task: Task, folder: Path) -> None:
-        self.project = project_name(ident)
-        self.task = task
-        self.folder = folder
-        self.compose = compose_arguments(ident, task.path, folder)
-
-    # The world
+        super().__init__(ident, task, folder)
+        self.compose = compose_arguments(self.project, task.path, folder)
 
     async def start(self, processes: Processes) -> None:
         """Build the agent's image, start every service and wait until all are healthy."""
-        base = json.loads(json.dumps(BASE))
-        base["services"][MAIN]["build"]["context"] = str(self.task.path / "environment")
-        (self.folder / "compose.json").write_text(json.dumps(base))
+        save_base(self.task, self.folder)
         # These outlive a killed supervisor, so they are recorded like the agent is.
         await processes.run(
             "build", "docker", *self.compose, "build", timeout=BUILD_SECONDS
@@ -78,58 +56,38 @@ class Containers:
             raise RuntimeError(f"{service} must be published on 127.0.0.1")
         return f"http://{address}/"
 
-    # The final state
+    async def run_inside(
+        self, service: str, *command: str, output: Path, env: dict[str, str]
+    ) -> int:
+        container = await self.container(service)
+        names = [item for name in env for item in ("--env", name)]
+        with output.open("wb") as stream:
+            process = await asyncio.create_subprocess_exec(
+                *("docker", "exec", *names, container, *command),
+                env={**os.environ, **env},  # values stay out of the process list
+                stdout=stream,
+                stderr=asyncio.subprocess.STDOUT,
+            )
+            return await process.wait()
 
-    async def save_final_state(self) -> list[str]:
-        """Run the task's hooks and copy its artifacts; return what went wrong.
+    async def copy_in(self, service: str, source: Path, target: str) -> None:
+        container = await self.container(service)
+        await docker("cp", str(source), f"{container}:{target}", timeout=60)
 
-        As in Harbor, the agent's container is saved and stopped before any other
-        service is asked for its state, so nothing can still act for the agent.
-        """
-        problems: list[str] = []
-        services = {hook.service for hook in self.task.hooks} | {
-            artifact.service for artifact in self.task.artifacts
-        }
-        await self._save_service(MAIN, problems)
+    async def copy_out(self, service: str, source: str, target: Path) -> None:
+        container = await self.container(service)
+        await docker("cp", f"{container}:{source}", str(target), timeout=60)
+
+    async def stop_agent_container(self) -> None:
         await docker(*self.compose, "stop", MAIN, timeout=60)
-        for service in sorted(services - {MAIN}):
-            await self._save_service(service, problems)
-        return problems
 
-    async def _save_service(self, service: str, problems: list[str]) -> None:
-        for hook in self.task.hooks:
-            if hook.service == service:
-                try:
-                    await docker(
-                        *(*self.compose, "exec", "-T", service),
-                        *("sh", "-c", hook.command),
-                        timeout=90,
-                    )
-                except Exception as error:  # noqa: BLE001 - the grader decides what this means
-                    problems.append(f"hook in {service}: {type(error).__name__}")
-        for artifact in self.task.artifacts:
-            if artifact.service == service:
-                try:
-                    await self._copy_out(artifact)
-                except Exception as error:  # noqa: BLE001
-                    problems.append(f"{artifact.source}: {type(error).__name__}")
-
-    def saved(self, artifact: Artifact) -> Path:
-        return self.folder / "artifacts" / artifact.service / artifact.source.strip("/")
-
-    async def _copy_out(self, artifact: Artifact) -> None:
-        target = self.saved(artifact)
-        target.parent.mkdir(parents=True, exist_ok=True)
-        container = await self.container(artifact.service)
-        await docker("cp", f"{container}:{artifact.source}", str(target), timeout=60)
-
-    # The grader
+    async def _run_hook(self, service: str, command: str) -> None:
+        await docker(
+            *(*self.compose, "exec", "-T", service, "sh", "-c", command),
+            timeout=HOOK_SECONDS,
+        )
 
     async def grade(self, processes: Processes) -> tuple[float | None, str]:
-        """Run the task's tests in a fresh container with no network.
-
-        Returns the reward, or None when the tests could not decide.
-        """
         name = f"{self.project}-grader"
         await processes.run(
             *("grader-build", "docker", "build", "--quiet", "--tag", name),
@@ -164,24 +122,11 @@ class Containers:
                     archive.add(self.saved(artifact), artifact.source.strip("/"))
         return buffer.getvalue()
 
-    # The end
-
     async def save_logs(self) -> None:
         output = await docker(
             *self.compose, "logs", "--no-color", "--tail", "2000", timeout=30
         )
         (self.folder / "containers.log").write_bytes(output)
-
-
-def read_reward(folder: Path) -> tuple[float | None, str]:
-    """Read reward.txt or reward.json, whichever the task's tests wrote."""
-    try:
-        if (folder / "reward.txt").is_file():
-            return float((folder / "reward.txt").read_text()), "graded"
-        reward = json.loads((folder / "reward.json").read_text())["reward"]
-        return float(reward), "graded"
-    except (OSError, ValueError, KeyError, TypeError) as error:
-        return None, f"the tests left no reward: {type(error).__name__}"
 
 
 async def _labelled(kind: str, project: str) -> list[str]:
