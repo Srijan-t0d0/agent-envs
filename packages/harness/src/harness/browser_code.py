@@ -3,22 +3,17 @@
 import asyncio
 import hashlib
 import json
-import math
 import os
 import time
-from collections.abc import Awaitable
-from datetime import UTC, datetime
 from pathlib import Path
 
+from harness.attempt import Attempt, check_limits, describe_provider
 from harness.code_container import CodeContainer
 from harness.docker_cli import MAX_REPLY, MAX_TEXT
 from harness.errors import IsolationError, WorkerOutputError, WorkerProtocolError
 from harness.evidence import observation_message, sanitize
 from harness.png import HEIGHT, MAX_IMAGE, WIDTH, png_bytes
 from harness.protocol import (
-    ProtocolError,
-    decision,
-    decision_snapshot,
     strict_object,
 )
 from harness.provider import Message, Provider
@@ -188,6 +183,19 @@ class Evidence:
         self.bytes += len(data) - previous
 
 
+def stop_reason(error: Exception, phase: str) -> str:
+    match error:
+        case TimeoutError():
+            return "timeout"
+        case ArtifactLimit():
+            return "artifact_limit"
+        case WorkerOutputError():
+            return "output_limit"
+        case WorkerProtocolError():
+            return "worker_protocol_error"
+    return f"{phase}_error"
+
+
 async def run_browser_code(
     provider: Provider,
     instruction: str,
@@ -217,19 +225,11 @@ async def run_browser_code(
             )
     elif approved_target != runtime.target or runtime.image != image:
         raise ValueError("Approved target and image must match the supplied runtime")
-    if type(action_limit) is not int or action_limit < 1:
-        raise ValueError("action_limit must be positive")
-    if any(
-        not math.isfinite(value) or value <= 0
-        for value in (timeout, provider_timeout, execution_timeout)
-    ):
-        raise ValueError("timeouts must be finite and positive")
+    check_limits(action_limit, timeout, provider_timeout, execution_timeout)
     # The host owns orchestration/evidence; generated code is sent only to this runtime.
     if runtime is None:
         runtime = CodeContainer(image)
     evidence = Evidence(artifacts)
-    start = time.monotonic()
-    deadline = start + timeout
     # Unknown telemetry and grade stay null: finishing does not prove task success.
     summary: Message = {
         "agent_mode": "browser_code",
@@ -240,9 +240,7 @@ async def run_browser_code(
         "decisions": 0,
         "code_executions": 0,
         "browser_operations": None,
-        "model": getattr(provider, "model", None),
-        "provider_class": type(provider).__name__,
-        "routing": getattr(provider, "routing", None),
+        **describe_provider(provider),
         "usage": None,
         "cost_usd": None,
         "provider_calls": [],
@@ -280,35 +278,16 @@ async def run_browser_code(
             "artifact_bytes": MAX_ARTIFACTS,
         },
     }
-    # Retain the active phase and unfinished decision if an operation is interrupted.
-    phase = "isolation"
-    active: Message | None = None
-    cancelled = False
-    decision_start = start
-    call_start = len(getattr(provider, "calls", []))
-    messages: list[Message] = []
-
-    # Use the shorter of an operation's own timeout and the remaining attempt time.
-    async def bounded[T](awaitable: Awaitable[T], cap: float) -> T:
-        async with asyncio.timeout(max(0, min(cap, deadline - time.monotonic()))):
-            return await awaitable
-
-    # Ignore earlier calls when the caller reuses a provider across attempts.
-    def telemetry() -> list[Message]:
-        return [
-            {"provider": call.get("provider"), "usage": call.get("usage") or None}
-            for call in getattr(provider, "calls", [])[call_start:]
-        ]
+    run = Attempt(provider, summary, timeout=timeout, phase="isolation")
 
     # Attach usage only when a completed provider call actually matches this decision.
     def record_step(row: Message, *, terminal: bool = False) -> None:
-        calls = telemetry()
         evidence.record(
             {
                 **row,
                 "model": summary["model"],
                 "provider_class": summary["provider_class"],
-                "provider_call": calls[-1] if len(calls) == row["decision"] else None,
+                "provider_call": run.calls.for_decision(row["decision"]),
             },
             terminal=terminal,
         )
@@ -325,7 +304,7 @@ async def run_browser_code(
             }
         )
         # Startup audits isolation before the first model-generated block can run.
-        initial: Message = await bounded(runtime.start(), 120)
+        initial: Message = await run.bounded(runtime.start(), 120)
         summary["isolation_verified"] = True
         summary["isolation"] = runtime.audit
         summary["browser"] = initial["browser"]
@@ -336,45 +315,21 @@ async def run_browser_code(
             {"event": "worker_ready", "result": initial_result, "metadata": summary}
         )
         # Begin the conversation with policy, task and the first viewport image.
-        messages = [
+        run.messages = [
             {"role": "system", "content": SYSTEM},
             {"role": "user", "content": instruction},
             observation_message(artifacts, refs[0]),
         ]
         # Invalid choices also consume decisions; a turn cannot execute several calls.
         for turn in range(1, action_limit + 1):
-            summary["decisions"] = turn
-            decision_start = time.monotonic()
-            active = {
-                "event": "decision",
-                "decision": turn,
-                "started_at": datetime.now(UTC).isoformat(),
-                "code": None,
-                "execution": {"status": "not_dispatched", "application_success": None},
-                "image_observations": [],
-            }
-            # Reuse the provider seam, bounded by both call and attempt deadlines.
-            phase = "provider"
-            reply: Message = await bounded(
-                provider.complete(messages, TOOLS), provider_timeout
+            step = run.begin(
+                turn,
+                event="decision",
+                code=None,
+                execution={"status": "not_dispatched", "application_success": None},
+                image_observations=[],
             )
-            active["provider_seconds"] = time.monotonic() - decision_start
-            phase = "protocol"
-            # Do not persist oversized/malformed provider extras or raw request dumps.
-            snapshot = decision_snapshot(reply)
-            active["reply"] = snapshot
-            encoded = json.dumps(snapshot, ensure_ascii=False).encode()
-            if len(encoded) > MAX_DECISION:
-                active["reply"] = {
-                    "oversized": True,
-                    "bytes": len(encoded),
-                    "sha256": hashlib.sha256(encoded).hexdigest(),
-                }
-                raise ProtocolError("provider decision limit")
-            # Validate message shape and call IDs before answering or executing tools.
-            normalized, calls = decision(reply)
-            active["reply"] = normalized
-            messages.append(normalized)
+            calls = await run.ask(step, TOOLS, provider_timeout, max_bytes=MAX_DECISION)
             code = None
             accepted = False
             rejection = (
@@ -395,21 +350,21 @@ async def run_browser_code(
                     "error": rejection,
                     "application_success": None,
                 }
-                active["execution"] = result
+                step["execution"] = result
             elif code is None:
                 result = {"status": "finish_declared", "application_success": None}
-                active["execution"] = result
+                step["execution"] = result
             else:
                 # Keep auditable source, its original hash and a disclosure of redaction.
-                active["code"] = code
-                active["submitted_code_sha256"] = hashlib.sha256(
+                step["code"] = code
+                step["submitted_code_sha256"] = hashlib.sha256(
                     code.encode()
                 ).hexdigest()
-                active["code_redacted"] = sanitize({"code": code})["code"] != code
+                step["code_redacted"] = sanitize({"code": code})["code"] != code
                 summary["code_executions"] += 1
-                phase = "worker"
+                run.phase = "worker"
                 # A lost reply leaves unknown side effects; never automatically replay this code.
-                active["execution"] = {
+                step["execution"] = {
                     "status": "unknown",
                     "partial": True,
                     "application_success": None,
@@ -417,26 +372,16 @@ async def run_browser_code(
                 # Only this dispatch enters the worker; the host never evaluates source.
                 execution_start = time.monotonic()
                 try:
-                    raw_result: Message = await bounded(
+                    raw_result: Message = await run.bounded(
                         runtime.execute(code), execution_timeout
                     )
                 finally:
-                    active["execution_seconds"] = time.monotonic() - execution_start
+                    step["execution_seconds"] = time.monotonic() - execution_start
                 result, refs = evidence.worker_images(raw_result)
                 result["application_success"] = None
-                active["execution"] = result
-                active["image_observations"] = refs
-            # Answer every declared call ID, including each ID in a rejected multi-call reply.
-            tool_results = [
-                {
-                    "role": "tool",
-                    "tool_call_id": call["id"],
-                    "content": json.dumps(sanitize(result), ensure_ascii=False),
-                }
-                for call in calls
-            ]
-            messages.extend(tool_results)
-            active["tool_results"] = tool_results
+                step["execution"] = result
+                step["image_observations"] = refs
+            run.answer(step, calls, json.dumps(sanitize(result), ensure_ascii=False))
             # Log the same input references used to construct the next model turn.
             next_input = (
                 [{"observation_id": ident} for ident in refs]
@@ -447,10 +392,8 @@ async def run_browser_code(
                     }
                 ]
             )
-            active["next_input"] = next_input
-            active["duration_seconds"] = time.monotonic() - decision_start
-            record_step(active)
-            active = None
+            step["next_input"] = next_input
+            record_step(run.end_decision())
             # Stop on finish or an unclean worker report without assigning a task grade.
             if accepted and code is None:
                 summary["stop_reason"] = "finish"
@@ -466,7 +409,7 @@ async def run_browser_code(
                 )
                 break
             for item in next_input:
-                messages.append(
+                run.messages.append(
                     observation_message(artifacts, item["observation_id"])
                     if "observation_id" in item
                     else {"role": "user", "content": item["text"]}
@@ -476,35 +419,19 @@ async def run_browser_code(
             summary["stop_reason"] = "decision_limit"
     # Preserve the original stop reason; cleanup still runs for cancellation and errors.
     except asyncio.CancelledError:
-        cancelled = True
-        summary["stop_reason"] = "cancelled"
-    except TimeoutError:
-        summary["stop_reason"] = "timeout"
-        summary["error"] = {"phase": phase, "type": "TimeoutError"}
+        run.cancel()
     except Exception as error:  # noqa: BLE001 - preserve partial evidence before owned cleanup
-        summary["stop_reason"] = (
-            "artifact_limit"
-            if isinstance(error, ArtifactLimit)
-            else "output_limit"
-            if isinstance(error, WorkerOutputError)
-            else "worker_protocol_error"
-            if isinstance(error, WorkerProtocolError)
-            else f"{phase}_error"
-        )
-        summary["error"] = {"phase": phase, "type": type(error).__name__}
-        if phase == "isolation" and isinstance(error, IsolationError):
+        run.fail(stop_reason(error, run.phase), error)
+        if run.phase == "isolation" and isinstance(error, IsolationError):
             summary["error"]["reason"] = str(error)
     finally:
         # Cleanup has bounded grace windows even after the attempt's work deadline expires.
         async def finalize() -> None:
             try:
                 # Persist partial work and a pending summary before destroying the worker.
-                if active is not None:
-                    active["terminal_error"] = summary.get(
-                        "error", summary["stop_reason"]
-                    )
-                    active["duration_seconds"] = time.monotonic() - decision_start
-                    record_step(active, terminal=True)
+                step = run.interrupted_decision()
+                if step is not None:
+                    record_step(step, terminal=True)
                 summary["isolation"] = runtime.audit
                 evidence.record(
                     {"event": "terminal_pending_cleanup", "summary": summary},
@@ -551,33 +478,12 @@ async def run_browser_code(
                     summary["final_evidence_error"] = type(error).__name__
             # Retain cleanup faults alongside, rather than instead of, the original outcome.
             summary["cleanup_errors"].extend(await runtime.close())
-            calls = telemetry()
-            summary["provider_calls"] = calls
-            summary["usage"] = [call["usage"] for call in calls] or None
-            # Report a cost total only when every decision has real finite cost telemetry.
-            costs = [(call["usage"] or {}).get("cost") for call in calls]
-            known = [
-                cost
-                for cost in costs
-                if isinstance(cost, (int, float))
-                and not isinstance(cost, bool)
-                and math.isfinite(cost)
-            ]
-            if costs and len(known) == len(costs) == summary["decisions"]:
-                summary["cost_usd"] = sum(known)
+            run.add_totals()
 
         # Shield cleanup from repeated cancellation, then propagate cancellation to the caller.
-        finalizer = asyncio.create_task(finalize())
         try:
-            while True:
-                try:
-                    await asyncio.shield(finalizer)
-                    break
-                except asyncio.CancelledError:
-                    cancelled = True
-                    summary["stop_reason"] = "cancelled"
+            await run.finish(finalize())
             # Final records include cleanup results, not just the attempted browser work.
-            summary["duration_seconds"] = time.monotonic() - start
             summary["artifact_bytes_before_terminal"] = evidence.bytes
             evidence.record(
                 {
@@ -590,6 +496,6 @@ async def run_browser_code(
             evidence.summary(summary)
         finally:
             evidence.log.close()
-    if cancelled:
+    if run.cancelled:
         raise asyncio.CancelledError()
     return summary

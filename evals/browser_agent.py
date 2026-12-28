@@ -10,7 +10,6 @@ of calling a model: each item is {"tool": NAME, "arguments": {...}} or
 
 import hashlib
 import json
-import math
 import os
 import tempfile
 from collections.abc import AsyncIterator
@@ -23,6 +22,7 @@ from harbor.agents.base import BaseAgent
 from harbor.environments.base import BaseEnvironment
 from harbor.models.agent.context import AgentContext
 
+from harness.attempt import check_limits
 from harness.model_client import SERVICES, open_provider, pinned
 from harness.protocol import strict_object
 from harness.provider import Message, ScriptedProvider
@@ -77,22 +77,17 @@ class BrowserAgent(BaseAgent):
         self.only = only
         self.image = image
         self.action_limit = int(action_limit)
-        if self.action_limit < 1:
-            raise ValueError("action_limit must be positive")
         self.timeout = float(timeout)
         self.provider_timeout = float(provider_timeout)
         self.operation_timeout = float(operation_timeout)
         self.execution_timeout = float(execution_timeout)
-        if any(
-            not math.isfinite(value) or value <= 0
-            for value in (
-                self.timeout,
-                self.provider_timeout,
-                self.operation_timeout,
-                self.execution_timeout,
-            )
-        ):
-            raise ValueError("timeouts must be finite and positive")
+        check_limits(
+            self.action_limit,
+            self.timeout,
+            self.provider_timeout,
+            self.operation_timeout,
+            self.execution_timeout,
+        )
         if self.mode == "browser_code" and not image:
             raise ValueError("browser_code requires an immutable local gateway image")
         self.url: str | None = None

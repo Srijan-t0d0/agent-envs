@@ -8,7 +8,6 @@ with the browser modes; the loop is the existing harness run_episode.
 
 import asyncio
 import json
-import math
 import time
 from pathlib import Path
 from typing import Any
@@ -16,6 +15,7 @@ from typing import Any
 import mcp
 from browser_agent import BrowserAgent
 
+from harness.attempt import ProviderCalls, describe_provider
 from harness.loop import run_episode
 from harness.provider import Message, Provider
 
@@ -63,9 +63,8 @@ class McpAgent(BrowserAgent):
             "agent_mode": "mcp",
             "stop_reason": None,
             "decisions": 0,
+            **describe_provider(provider),
             "model": self.model_name,
-            "provider_class": type(provider).__name__,
-            "routing": getattr(provider, "routing", None),
             "usage": None,
             "cost_usd": None,
             "cleanup_errors": [],
@@ -76,7 +75,7 @@ class McpAgent(BrowserAgent):
             },
         }
         tracked = PhaseProvider(provider)
-        calls_start = len(getattr(provider, "calls", []))
+        calls = ProviderCalls(provider)
         try:
             async with asyncio.timeout(self.timeout):
                 async with mcp.Client(url) as client:
@@ -107,24 +106,7 @@ class McpAgent(BrowserAgent):
         finally:
             # A decision is one model reply, whether or not it called tools.
             summary["decisions"] = sum(1 for _ in log.open())
-            telemetry = [
-                {"provider": call.get("provider"), "usage": call.get("usage") or None}
-                for call in getattr(provider, "calls", [])[calls_start:]
-            ]
-            summary["provider_calls"] = telemetry
-            usage = [call["usage"] for call in telemetry]
-            summary["usage"] = usage or None
-            costs = [u.get("cost") if isinstance(u, dict) else None for u in usage]
-            known = [
-                c
-                for c in costs
-                if isinstance(c, (int, float))
-                and not isinstance(c, bool)
-                and math.isfinite(c)
-            ]
-            # As in visual mode, a total only when every model call has a known cost.
-            if costs and len(known) == len(costs) == summary["decisions"]:
-                summary["cost_usd"] = sum(known)
+            summary.update(calls.totals(summary["decisions"]))
             summary["duration_seconds"] = time.monotonic() - start
             (artifacts / "summary.json").write_text(
                 json.dumps(summary, indent=2, allow_nan=False) + "\n"

@@ -15,6 +15,7 @@ import zlib
 from pathlib import Path
 from typing import Any
 
+from harness.attempt import total_cost
 from harness.desktop_agent import SYSTEM, TOOLS, to_pixels
 from harness.evidence import observation_message, sanitize, save
 from harness.model_client import key_or_exit, open_provider
@@ -150,11 +151,6 @@ async def probe(provider: Provider, out: Path, *, call_timeout: float = 60) -> M
             with (out / "responses.jsonl").open("a", encoding="utf-8") as stream:
                 stream.write(json.dumps(sanitize(row), ensure_ascii=False) + "\n")
     usage: list[Message] = [a["usage"] for a in answers if isinstance(a["usage"], dict)]
-    costs = [
-        float(c)
-        for u in usage
-        if isinstance(c := u.get("cost"), (int, float)) and not isinstance(c, bool)
-    ]
     summary = {
         "model": getattr(provider, "model", None),
         "provider_class": type(provider).__name__,
@@ -168,8 +164,7 @@ async def probe(provider: Provider, out: Path, *, call_timeout: float = 60) -> M
         "prompt_tokens": sum(int(u.get("prompt_tokens") or 0) for u in usage) or None,
         "completion_tokens": sum(int(u.get("completion_tokens") or 0) for u in usage)
         or None,
-        # A total only when every call reported a cost.
-        "cost_usd": sum(costs) if costs and len(costs) == len(answers) else None,
+        "cost_usd": total_cost(usage, len(answers)),
     }
     save(out / "probe.json", sanitize(summary))
     return summary
