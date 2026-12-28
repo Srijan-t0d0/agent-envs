@@ -1,4 +1,4 @@
-"""Wire-level invariants independent of the future Slack world and server."""
+"""Timestamps, cursors and API errors, without a database."""
 
 import base64
 

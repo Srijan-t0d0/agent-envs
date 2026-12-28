@@ -1,13 +1,14 @@
 """Slack-shaped search over conversations the caller belongs to.
 
-Lean V5: case-insensitive substring terms (AND), quoted phrases and the common
+Case-insensitive substring terms (AND), quoted phrases and the common
 modifiers in:, from:, before:/after:/on:/during:, has:link, has:file,
 is:thread, is:dm (DMs and group DMs only) and to:me (mentions the caller or
-is a DM to them). B7: is:saved, is:todo, is:pinned, with:@user (DMs with them
+is a DM to them). Also is:saved, is:todo, is:pinned, with:@user (DMs with them
 or threads they replied in), is:member (only conversations the caller joined)
-and -is:bot (exclude bot messages). sort=score ranks whole-query matches first. Results are newest first unless sort_dir=asc. Messages come from
-conversations the caller is a member of plus public channels they have not
-joined (as in Slack); private channels, DMs and other worlds never appear.
+and -is:bot (exclude bot messages). sort=score ranks whole-query matches first.
+Results are newest first unless sort_dir=asc. Messages come from conversations
+the caller is a member of plus public channels they have not joined (as in
+Slack); private channels, DMs and other worlds never appear.
 Files are searched only in joined conversations.
 """
 
@@ -54,7 +55,7 @@ class Query:
     is_thread: bool = False
     is_dm: bool = False
     to_me: bool = False
-    # B7 (SF2): the results view's More ▾ filters.
+    # The results view's More ▾ filters.
     is_saved: bool = False
     is_todo: bool = False
     is_pinned: bool = False
@@ -275,10 +276,10 @@ async def date_filters(
     return filters
 
 
-async def b7_filters(
+async def view_filters(
     session: AsyncSession, user: User, query: Query, joined: list[Channel]
 ) -> list[Any]:
-    """B7 (SF2): is:saved/todo/pinned, -is:bot and with:@user."""
+    """The results view's filters: is:saved/todo/pinned, -is:bot and with:@user."""
     filters: list[Any] = []
     for flag, todo in ((query.is_saved, False), (query.is_todo, True)):
         if flag:
@@ -386,7 +387,7 @@ async def find_messages(
         ~col(Message.deleted),
         col(Message.subtype).is_(None),
     ]
-    filters += await b7_filters(session, user, query, joined)
+    filters += await view_filters(session, user, query, joined)
     if authors is not None:
         filters.append(col(Message.user_id).in_(authors or [""]))
     for term in query.terms:

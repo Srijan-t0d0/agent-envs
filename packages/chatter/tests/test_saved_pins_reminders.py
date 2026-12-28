@@ -1,18 +1,13 @@
-"""V6 lean: saved items, pins and reminders under the controlled world clock."""
+"""Saved items, pins and reminders under the controlled world clock."""
 
-import asyncio
 from collections.abc import Iterator
-from typing import Any
 
 import pytest
+from chatter_client import GEN_ROOT, advance, call, ui_call
 from fastapi.testclient import TestClient
-from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
-from sqlmodel.ext.asyncio.session import AsyncSession
 
-from chatter.scheduling import advance_clock
 from chatter.ui import create_ui_app
 
-GEN_ROOT = "1793444400.000200"
 GEN_REPLY = "1793444460.000300"
 LEADS = "1793443200.000100"
 RANDOM = "1793439000.000100"
@@ -22,37 +17,6 @@ RANDOM = "1793439000.000100"
 def ui(world_url: str) -> Iterator[TestClient]:
     with TestClient(create_ui_app(world_url)) as client:
         yield client
-
-
-def call(client: TestClient, who: str, method: str, **data: Any) -> dict[str, Any]:
-    return client.post(
-        f"/api/{method}", headers={"Authorization": f"Bearer xoxp-{who}"}, data=data
-    ).json()
-
-
-def ui_call(
-    client: TestClient,
-    user: str,
-    path: str,
-    body: dict[str, Any] | None = None,
-    **params: Any,
-) -> dict[str, Any]:
-    headers = {"Authorization": f"Bearer xoxp-{user}"}
-    if body is None:
-        return client.get(path, headers=headers, params=params).json()
-    return client.post(path, headers=headers, json=body).json()
-
-
-def advance(world_url: str, seconds: int) -> None:
-    async def run() -> None:
-        engine = create_async_engine(world_url)
-        try:
-            async with async_sessionmaker(engine, class_=AsyncSession)() as session:
-                await advance_clock(session, seconds)
-        finally:
-            await engine.dispose()
-
-    asyncio.run(run())
 
 
 def starred_ts(client: TestClient, user: str) -> list[str]:

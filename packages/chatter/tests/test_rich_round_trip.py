@@ -1,4 +1,4 @@
-"""V2-13: every supported rich form survives draft -> send -> read -> edit -> reload."""
+"""Every supported rich form survives draft -> send -> read -> edit -> reload."""
 
 import copy
 from collections.abc import Iterator

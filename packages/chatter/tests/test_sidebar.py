@@ -1,4 +1,4 @@
-"""Batch 1: seeded DMs (incl. self-DMs) and closing DMs in the sidebar."""
+"""Seeded DMs (incl. self-DMs) and closing DMs in the sidebar."""
 
 from collections.abc import Iterator
 from typing import Any

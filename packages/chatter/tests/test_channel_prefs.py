@@ -1,4 +1,4 @@
-"""Batch 4: conversation stars (stars.add with only channel) and per-channel
+"""Conversation stars (stars.add with only channel) and per-channel
 notification prefs, surfaced in the bootstrap for the sidebar."""
 
 from collections.abc import Iterator

@@ -109,7 +109,7 @@ class PublicUser(BaseModel):
     display_name: str
     is_bot: bool
     deleted: bool
-    # V7 public identity; email/phone stay out of this projection.
+    # Public identity: email/phone stay out of this projection.
     title: str = ""
     pronouns: str = ""
     status_text: str = ""
@@ -126,7 +126,7 @@ class Bootstrap(BaseModel):
     users: list[PublicUser]
     emoji_names: list[str]
     recent_channels: list[str]
-    # Batch 4: per-user conversation stars and notification prefs (sidebar).
+    # Per-user conversation stars and notification prefs (sidebar).
     starred_channels: list[str] = []
     muted_channels: list[str] = []
     channel_notifications: dict[str, str] = {}
@@ -139,7 +139,6 @@ def create_ui_app(url: str) -> FastAPI:
     register_ui_routes(app)
     identity.register_ui_routes(app)
     channel_prefs.register_ui_routes(app)
-    # B1 (CH2, CH3): delete channel / change to private.
     from chatter.conversations import register_channel_admin_routes
 
     register_channel_admin_routes(app)
@@ -149,7 +148,6 @@ def create_ui_app(url: str) -> FastAPI:
     from chatter import threads
 
     threads.register_ui_routes(app)
-    # Batch 6: Activity per-row / mark-all read state.
     from chatter import unreads as activity_unreads
 
     activity_unreads.register_ui_routes(app)
@@ -582,7 +580,7 @@ def create_ui_app(url: str) -> FastAPI:
                             session,
                             user,
                             request.query_params.get("filter", "all"),
-                            # B4 (AT3): Filters › "Cleared items".
+                            # Filters › "Cleared items".
                             include_cleared=request.query_params.get("cleared") == "1",
                         ),
                     }

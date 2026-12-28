@@ -10,7 +10,7 @@ Source observation in taskSpace 19: the synthetic deleted parent remained visibl
 
 ## `V2-09` — VERIFIED_BOUNDED_TRANSFER 2026-12-08
 
-Scope: edit/delete own messages in channel/DM/thread. Implementation reused the existing lifecycle; repairs were confined to `ChannelView.tsx` (hide deleted roots with `reply_count < 1`), `App.tsx` (confirmed reply post bumps parent count and advances `messageVersion`) and `RichEditor.tsx` (edit variant opens with caret at end). New backend test `packages/chatter/tests/test_message_lifecycle_v209.py` (rich/plain edit, other-author rejection, archived `is_inactive`, post-delete `message_not_found`).
+Scope: edit/delete own messages in channel/DM/thread. Implementation reused the existing lifecycle; repairs were confined to `ChannelView.tsx` (hide deleted roots with `reply_count < 1`), `App.tsx` (confirmed reply post bumps parent count and advances `messageVersion`) and `RichEditor.tsx` (edit variant opens with caret at end). New backend test `packages/chatter/tests/test_message_authorship.py` (rich/plain edit, other-author rejection, archived `is_inactive`, post-delete `message_not_found`).
 
 - Implementer evidence: `.local/chatter-ui/verticals/02-message-lifecycle/v2-09-20261208/` (initial failure `case9-*` retained; repair `r1-*`).
 - Independent review: `v2-09-review-20261208/results.txt` — 9 cases + DM, draft-survival, double-confirm and keyboard probes PASS; defect D1 (transient retained-thread hide from stale count) and caret-at-start fidelity found.

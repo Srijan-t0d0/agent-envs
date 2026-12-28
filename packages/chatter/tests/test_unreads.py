@@ -1,4 +1,4 @@
-"""V3 lean: per-user read markers, conversations.mark and the Activity feed."""
+"""Per-user read markers, conversations.mark and the Activity feed."""
 
 from collections.abc import Iterator
 from typing import Any

@@ -1,4 +1,4 @@
-"""R12 forward scheduling contracts; run only against a newly primed template."""
+"""Scheduling a forward: creation, refresh and delivery."""
 
 import asyncio
 from uuid import uuid4

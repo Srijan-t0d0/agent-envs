@@ -1,11 +1,11 @@
-"""Parity2 B5: notification prefs, Channel keywords as mentions, working hours, status pause."""
+"""Notification prefs, Channel keywords as mentions, working hours, status pause."""
 
 import json
 from collections.abc import Iterator
 
 import pytest
+from chatter_client import advance, call, ui_call
 from fastapi.testclient import TestClient
-from test_saved_pins_reminders import advance, call, ui_call
 
 from chatter.ui import create_ui_app
 

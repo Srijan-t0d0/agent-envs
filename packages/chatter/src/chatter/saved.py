@@ -1,10 +1,11 @@
-"""V6 lean: saved items (legacy stars), pins and reminders.
+"""Saved items (legacy stars), pins and reminders.
 
 Saved items are personal; pins are shared by conversation members; reminders
 are personal and delivered once as a Slackbot DM when the world clock reaches
 their time (see deliver_reminders, called from scheduling.advance_clock).
 """
 
+import logging
 import re
 import uuid
 from datetime import UTC, datetime, timedelta
@@ -38,6 +39,8 @@ from chatter.models import (
 )
 from chatter.ui_auth import current_user, json_body
 from chatter.wire import ApiError, make_ts
+
+logger = logging.getLogger(__name__)
 
 SLACKBOT = "USLACKBOT"
 
@@ -303,7 +306,7 @@ async def ui_saved(
         items.append((row.created_us, item))
     notes = await note_rows(session, user, wanted) if kind != "saved" else []
     for note in notes:
-        # B4 (AT1): free-text to-dos ride along in the To-dos list.
+        # Free-text to-dos ride along in the To-dos list.
         due = by_id.get(note.reminder_id or "", 0)
         items.append(
             (
@@ -335,7 +338,7 @@ async def ui_saved(
 async def ui_todo_add(
     session: AsyncSession, user: User, body: dict[str, Any]
 ) -> dict[str, Any]:
-    """B4 (AT1): To-dos › Add To-do with optional "Add reminder" time."""
+    """To-dos › Add To-do with optional "Add reminder" time."""
     text = body.get("text")
     if not isinstance(text, str) or not text.strip():
         raise ApiError("no_text")
@@ -402,7 +405,7 @@ CLEANUP_SCOPES = {
 async def ui_todo_cleanup(
     session: AsyncSession, user: User, body: dict[str, Any]
 ) -> dict[str, Any]:
-    """B4 (AT4): To-dos › Clean up actions, applied to every matching to-do."""
+    """To-dos › Clean up actions, applied to every matching to-do."""
     action, scope = body.get("action"), str(body.get("scope", "all"))
     if action not in CLEANUP_SCOPES or scope not in CLEANUP_SCOPES[action]:
         raise ApiError("invalid_arguments")
@@ -468,7 +471,7 @@ async def ui_saved_state(
 ) -> dict[str, Any]:
     channel_id, ts = item_args(body)
     completed, todo = body.get("completed"), body.get("todo")
-    # Batch 6: "todo" moves the item between the To-dos and Saved views.
+    # "todo" moves the item between the To-dos and Saved views.
     if completed is None and todo is None:
         raise ApiError("invalid_arguments")
     if any(
@@ -747,7 +750,7 @@ async def reminders_list(
 
 
 async def ui_reminders(session: AsyncSession, user: User) -> dict[str, Any]:
-    """B4 (AT6): reminders.list plus the reminded message's text for To-dos rows."""
+    """reminders.list plus the reminded message's text for To-dos rows."""
     reminders = (await reminders_list(session, user, {}))["reminders"]
     for reminder in reminders:
         if "channel" in reminder:
@@ -868,8 +871,9 @@ async def deliver_reminders(session: AsyncSession, clock_us: int) -> None:
                     {"channel": dm["channel"]["id"], "text": body},
                     commit=False,
                 )
-        except ApiError:
-            pass
+        except ApiError as exc:
+            # The reminder stays fired, so this log is the only trace of it.
+            logger.warning("Reminder %s was not delivered: %s", row.id, exc.code)
     await session.flush()
 
 
@@ -909,15 +913,15 @@ def register_ui_routes(app: FastAPI) -> None:
                 body = await json_body(request)
                 if request.url.path == "/ui/saved-state":
                     return {"ok": True, **await ui_saved_state(session, user, body)}
-                b4_routes = {
+                todo_routes = {
                     "/ui/todo-add": ui_todo_add,
                     "/ui/todo-update": ui_todo_update,
                     "/ui/todo-cleanup": ui_todo_cleanup,
                 }
-                if request.url.path in b4_routes:
+                if request.url.path in todo_routes:
                     return {
                         "ok": True,
-                        **await b4_routes[request.url.path](session, user, body),
+                        **await todo_routes[request.url.path](session, user, body),
                     }
                 return {"ok": True, **await ui_reminder_reschedule(session, user, body)}
             except ApiError as exc:

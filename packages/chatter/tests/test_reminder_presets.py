@@ -1,4 +1,4 @@
-"""Parity batch 2 (D6): the More actions › Add a reminder presets parse."""
+"""The More actions › Add a reminder presets parse."""
 
 from datetime import UTC, datetime
 

@@ -47,16 +47,16 @@ class User(SQLModel, table=True):
     email: str = Field(default="", sa_column_kwargs={"server_default": ""})
     status_text: str = Field(default="", sa_column_kwargs={"server_default": ""})
     status_emoji: str = Field(default="", sa_column_kwargs={"server_default": ""})
-    # V7: Unix seconds when the status clears on the world clock; 0 = never.
+    # Unix seconds when the status clears on the world clock; 0 = never.
     status_expiration: int = Field(
         default=0, sa_type=BigInteger, sa_column_kwargs={"server_default": "0"}
     )
     pronouns: str = Field(default="", sa_column_kwargs={"server_default": ""})
-    # Batch 7: own-profile panel fields (start_date is YYYY-MM-DD or "").
+    # Own-profile panel fields (start_date is YYYY-MM-DD or "").
     name_pronunciation: str = Field(default="", sa_column_kwargs={"server_default": ""})
     about_me: str = Field(default="", sa_column_kwargs={"server_default": ""})
     start_date: str = Field(default="", sa_column_kwargs={"server_default": ""})
-    # Batch 7: who invited this pending (is_invited_user) member, and when.
+    # Who invited this pending (is_invited_user) member, and when.
     invited_by: str = Field(default="", sa_column_kwargs={"server_default": ""})
     invited_at: int = Field(
         default=0, sa_type=BigInteger, sa_column_kwargs={"server_default": "0"}
@@ -249,7 +249,7 @@ class Message(SQLModel, table=True):
     old_value: str | None = None
     new_value: str | None = None
     deleted: bool = Field(default=False, sa_column_kwargs={"server_default": "false"})
-    # Parity batch 3 (F5): a thread reply also sent to the channel
+    # A thread reply also sent to the channel
     # (chat.postMessage reply_broadcast; Slack subtype "thread_broadcast").
     broadcast: bool = Field(default=False, sa_column_kwargs={"server_default": "false"})
 
@@ -335,12 +335,12 @@ class SavedItem(SQLModel, table=True):
     ts: int = Field(primary_key=True, sa_type=BigInteger)
     created_us: int = Field(sa_type=BigInteger, index=True)
     completed_us: int | None = Field(default=None, sa_type=BigInteger)
-    # Batch 6: True for "Add to-do" items (To-dos view), False for "Add to saved".
+    # True for "Add to-do" items (To-dos view), False for "Add to saved".
     todo: bool = Field(default=False, sa_column_kwargs={"server_default": "false"})
 
 
 class TodoNote(SQLModel, table=True):
-    """B4 (AT1): a free-text to-do from To-dos › Add To-do (no message)."""
+    """A free-text to-do from To-dos › Add To-do (no message)."""
 
     __tablename__ = "todo_note"  # pyright: ignore[reportAssignmentType]
 
@@ -354,7 +354,7 @@ class TodoNote(SQLModel, table=True):
 
 
 class ActivityMark(SQLModel, table=True):
-    """Batch 6: per-user Activity read overrides and the reactions watermark."""
+    """Per-user Activity read overrides and the reactions watermark."""
 
     __tablename__ = "activity_mark"  # pyright: ignore[reportAssignmentType]
 
@@ -414,7 +414,7 @@ class ChannelPref(SQLModel, table=True):
     # "default" follows the user's global preference; else all/mentions/nothing.
     notifications: str = "default"
     muted: bool = False
-    # B1 (CH4): "Temporarily mute…" end (world µs) and Advanced settings flags.
+    # "Temporarily mute…" end (world µs) and Advanced settings flags.
     muted_until_us: int | None = Field(default=None, sa_type=BigInteger)
     desktop: bool = True
     mobile: bool = True
@@ -423,7 +423,7 @@ class ChannelPref(SQLModel, table=True):
 
 
 class ThreadSubscription(SQLModel, table=True):
-    """Parity batch 3 (D7/F1): an explicit per-user thread follow state.
+    """An explicit per-user thread follow state.
 
     Without a row, a user follows a thread they started, replied in or were
     mentioned in. A row overrides that ("Turn off notifications for replies")."""

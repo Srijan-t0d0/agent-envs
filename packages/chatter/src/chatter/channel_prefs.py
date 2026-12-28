@@ -4,7 +4,7 @@ notification settings (Slack's "Star channel" and "Edit notifications").
 Stars are exposed publicly through ``stars.add``/``stars.remove``/``stars.list``
 with only ``channel`` (see saved.py). Notification levels are internal, like
 Slack's ``users.prefs``, and served by the private ``/ui/channel-prefs`` route.
-The bootstrap and ``/ui/sidebar`` payloads carry ``starred_channels``,
+The bootstrap payload carries ``starred_channels``,
 ``muted_channels`` and ``channel_notifications`` for the sidebar.
 """
 
@@ -77,7 +77,7 @@ def pref_object(row: ChannelPref, now_us: int = 0) -> dict[str, Any]:
         "starred": row.starred_us is not None,
         "notifications": row.notifications,
         "muted": row.muted,
-        # B1 (CH4): temporary mute end (seconds) and Advanced settings flags.
+        # Temporary mute end (seconds) and Advanced settings flags.
         "muted_until": until // 1_000_000 if until else None,
         **{key: getattr(row, key) for key in FLAGS},
     }
@@ -126,7 +126,7 @@ async def starred_rows(session: AsyncSession, user: User) -> list[ChannelPref]:
 
 
 async def sidebar_prefs(session: AsyncSession, user: User) -> dict[str, Any]:
-    """Field names consumed by the sidebar (bootstrap and /ui/sidebar)."""
+    """Field names consumed by the sidebar (bootstrap and /ui/channel-prefs)."""
     rows = (
         await session.exec(select(ChannelPref).where(ChannelPref.user_id == user.id))
     ).all()
@@ -168,7 +168,7 @@ async def set_prefs(
         row.muted = args["muted"]
         row.muted_until_us = None
     if "mute_for" in args:
-        # B1 (CH4): Slack's "Temporarily mute…" (1 hour / Until tomorrow).
+        # Slack's "Temporarily mute…" (1 hour / Until tomorrow).
         now_us = await _now_us(session)
         if args["mute_for"] == "1h":
             row.muted_until_us = now_us + 3600 * 1_000_000

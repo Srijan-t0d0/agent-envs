@@ -1,4 +1,4 @@
-"""V7 lean: own profile edits, custom status, presence, DND snooze and preferences.
+"""Own profile edits, custom status, presence, DND snooze and preferences.
 
 Status and snooze expiry run on the world clock: advance_clock calls
 expire_identity, so every projection reads already-cleared rows.
@@ -53,11 +53,11 @@ PREFERENCES = {
     "theme": ("dark", "light", "system"),
     "name_display": ("real_name", "display_name"),
     "time_format": ("12h", "24h"),
-    # Batch 7 sections: Notifications, Mark as read, Advanced (Enter behaviour).
+    # Notifications, Mark as read, Advanced (Enter behaviour).
     "notifications": ("all", "mentions", "nothing"),
     "mark_read": ("where_left", "newest_read", "newest_unread"),
     "enter_behavior": ("send", "newline"),
-    # Parity2 B5: Notifications, Availability (working hours), Home, Language, Advanced.
+    # Notifications, Availability (working hours), Home, Language, Advanced.
     "reminder_time": HALF_HOURS,
     "work_days": ("every_day", "weekdays"),
     "work_start": HALF_HOURS,
@@ -232,7 +232,7 @@ async def users_profile_set(
     session: AsyncSession, user: User, args: dict[str, Any]
 ) -> dict[str, Any]:
     if args.get("user") not in (None, "", user.id):
-        # Only workspace admins may edit someone else; this slice grants nobody.
+        # Only workspace admins may edit someone else, and Chatter grants nobody.
         raise ApiError("not_admin")
     changes = parse_profile(args)
     expiration = None
@@ -335,7 +335,7 @@ def snooze_fields(user: User, now: int) -> dict[str, Any]:
     return result
 
 
-# No scheduled DND hours in this slice; only manual snoozes.
+# Chatter has no scheduled DND hours, only manual snoozes.
 NO_SCHEDULE = {"dnd_enabled": False, "next_dnd_start_ts": 1, "next_dnd_end_ts": 1}
 
 

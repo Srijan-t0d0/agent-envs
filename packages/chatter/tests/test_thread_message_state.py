@@ -1,4 +1,4 @@
-"""B3 (parity 2): thread parent latest_reply and reply-notification state on own messages."""
+"""Thread parent latest_reply and reply-notification state on own messages."""
 
 from collections.abc import Iterator
 from typing import Any

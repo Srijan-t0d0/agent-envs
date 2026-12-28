@@ -1,4 +1,4 @@
-"""V2-09 author edit/delete contracts not covered by the original lifecycle tests."""
+"""Only authors edit and delete their messages; archived channels refuse both."""
 
 from typing import Any
 

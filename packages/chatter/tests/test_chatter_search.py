@@ -1,4 +1,4 @@
-"""V5 lean: search.messages/files/all access, modifiers, paging and shape."""
+"""search.messages/files/all access, modifiers, paging and shape."""
 
 from typing import Any
 

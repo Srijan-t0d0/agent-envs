@@ -1,4 +1,4 @@
-"""Additional R12 queue, preview and destination regression contracts."""
+"""Scheduled forwards: queue, preview and destination edge cases."""
 
 import asyncio
 from uuid import uuid4

@@ -1,4 +1,4 @@
-"""V4 lean: upload, share-on-send, access, download, delete and list."""
+"""Upload, share-on-send, access, download, delete and list."""
 
 import socket
 import threading

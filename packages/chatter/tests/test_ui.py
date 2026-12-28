@@ -54,7 +54,6 @@ def test_bootstrap_public_users(ui_client: TestClient) -> None:
             "enter_behavior": "send",
             "vip_users": [],
             "timezone": "UTC",
-            # Parity2 B5 preferences.
             **identity.DEFAULT_PREFERENCES,
             **identity.FLAGS,
             "home_show": identity.DEFAULT_HOME,

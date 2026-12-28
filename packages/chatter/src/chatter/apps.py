@@ -1,4 +1,4 @@
-"""App/bot identity, OAuth scopes and common Slack SDK methods (V8)."""
+"""App/bot identity, OAuth scopes and common Slack SDK methods."""
 
 import base64
 import binascii

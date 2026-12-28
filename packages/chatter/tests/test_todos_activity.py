@@ -1,11 +1,11 @@
-"""B4 (AT1/AT2/AT4): free-text to-dos, To-dos Clean up, Activity cleared state."""
+"""Free-text to-dos, To-dos Clean up, Activity cleared state."""
 
 from collections.abc import Iterator
 from typing import Any
 
 import pytest
+from chatter_client import GEN_ROOT, advance, call, ui_call
 from fastapi.testclient import TestClient
-from test_saved_pins_reminders import GEN_ROOT, advance
 
 from chatter.ui import create_ui_app
 
@@ -14,25 +14,6 @@ from chatter.ui import create_ui_app
 def ui(world_url: str) -> Iterator[TestClient]:
     with TestClient(create_ui_app(world_url)) as client:
         yield client
-
-
-def call(client: TestClient, who: str, method: str, **data: Any) -> dict[str, Any]:
-    return client.post(
-        f"/api/{method}", headers={"Authorization": f"Bearer xoxp-{who}"}, data=data
-    ).json()
-
-
-def ui_call(
-    client: TestClient,
-    who: str,
-    path: str,
-    body: dict[str, Any] | None = None,
-    **params: Any,
-) -> dict[str, Any]:
-    headers = {"Authorization": f"Bearer xoxp-{who}"}
-    if body is None:
-        return client.get(path, headers=headers, params=params).json()
-    return client.post(path, headers=headers, json=body).json()
 
 
 def todos(client: TestClient, who: str = "ana") -> dict[str, Any]:

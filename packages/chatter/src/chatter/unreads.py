@@ -53,7 +53,7 @@ async def set_marker(
 
 
 def mention_of(user: User | str) -> Any:
-    """An @mention of the user; given the User, their Channel keywords count too (B5)."""
+    """An @mention of the user; given the User, their Channel keywords count too."""
     user_id = user if isinstance(user, str) else user.id
     tag = col(Message.text).contains(f"<@{user_id}>", autoescape=True)
     if isinstance(user, str):
@@ -155,7 +155,7 @@ async def read_states(
             "unread_count": unread_count,
             # Every unread direct message counts as a mention, as in Slack.
             "mention_count": unread_count if kind in ("im", "mpim") else mentions,
-            # Batch 6 (additive): real unread @mentions, DMs included, for muted-DM badges.
+            # Real unread @mentions, DMs included, for muted-DM badges.
             "at_mention_count": mentions,
             "latest": format_ts(latest or 0),
             "signature": f"{latest or 0}:{edited or 0}:{deleted}:{total}:{reactions.get(cid, 0)}",
@@ -411,7 +411,7 @@ async def activity(
     }
 
 
-# B4 (AT2): Activity "Clear" state. ActivityMark rows "c:<channel>:<ts>" and
+# Activity "Clear" state. ActivityMark rows "c:<channel>:<ts>" and
 # "c:r:<reaction id>" clear one entry; "clear_before" hides entries at or
 # before that message ts ("Clear all before…").
 

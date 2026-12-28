@@ -797,7 +797,7 @@ async def message_objects(
         )
     ).all()
     reply_counts = {root: count for root, count, _ in reply_stats}
-    # B3 TH6: latest_reply on thread parents for the UI ("Last reply today at …").
+    # latest_reply on thread parents for the UI ("Last reply today at …").
     latest_replies = {root: latest for root, _, latest in reply_stats}
     reactions = (
         await session.exec(
@@ -923,7 +923,7 @@ async def message_objects(
             if display and viewer is not None:
                 message["subscribed"] = row.ts in subscribed
         elif display and viewer is not None and row.user_id == viewer.id:
-            # B3 MS3: own messages offer "Turn off notifications for replies" too.
+            # Own messages offer "Turn off notifications for replies" too.
             message["subscribed"] = row.ts in subscribed
         if row.ts in grouped:
             message["reactions"] = [
@@ -1132,7 +1132,7 @@ async def chat_post_message(
         has_files=bool(trusted_files),
         allow_broadcast=True,
     )
-    # Parity batch 3 (F5): Slack accepts booleans and "true"/"1" strings.
+    # Slack accepts booleans and "true"/"1" strings.
     broadcast = args.get("reply_broadcast", False)
     if isinstance(broadcast, str) and broadcast.lower() in (
         "true",
@@ -1451,7 +1451,7 @@ async def reactions_add(
     return {}
 
 
-# --- B1 (CH2, CH3): Details › Settings "Delete this channel" and "Change to a
+# --- Details › Settings "Delete this channel" and "Change to a
 # private channel". Slack only offers these as admin.conversations.* APIs, so
 # Chatter serves them on private /ui routes (register_channel_admin_routes).
 

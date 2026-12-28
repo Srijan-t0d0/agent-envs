@@ -1,4 +1,4 @@
-"""Parity batch 3: thread follow state and the Threads view.
+"""Thread follow state and the Threads view.
 
 Slack users follow a thread they started, replied in or were mentioned in,
 and can turn that off ("Turn off notifications for replies") or back on
@@ -286,7 +286,7 @@ async def send_broadcast_draft(
 async def set_reply_broadcast(
     session: AsyncSession, user: User, args: dict[str, Any]
 ) -> dict[str, Any]:
-    """B6 (TH1): "Send reply to this channel" / "Remove reply from channel…".
+    """ "Send reply to this channel" / "Remove reply from channel…".
 
     Toggles the channel copy of an existing own thread reply (Slack's
     ``thread_broadcast``); the reply itself always stays in its thread.

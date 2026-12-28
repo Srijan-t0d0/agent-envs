@@ -1,4 +1,4 @@
-"""Drafts carry an edit time and list newest-edited first (V2-10/V2-11)."""
+"""Drafts carry an edit time and list newest-edited first."""
 
 import asyncio
 from typing import Any

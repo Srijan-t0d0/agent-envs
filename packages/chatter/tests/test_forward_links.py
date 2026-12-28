@@ -1,4 +1,4 @@
-"""Stage A forwarding contracts; database tests require a freshly primed world."""
+"""Message links in drafts and forwards."""
 
 from fastapi.testclient import TestClient
 

@@ -1,4 +1,4 @@
-"""B6 (TH1): send an existing thread reply to the channel, or remove its channel copy."""
+"""Send an existing thread reply to the channel, or remove its channel copy."""
 
 from collections.abc import Iterator
 from typing import Any

@@ -1,4 +1,4 @@
-"""Parity batch 3: thread follow state, the Threads view and reply_broadcast."""
+"""Thread follow state, the Threads view and reply_broadcast."""
 
 from collections.abc import Iterator
 from typing import Any

@@ -1,4 +1,4 @@
-"""V8: app identity/scopes, common SDK methods, shared UI/API state, reset."""
+"""App identity/scopes, common SDK methods, shared UI/API state, reset."""
 
 import socket
 import threading

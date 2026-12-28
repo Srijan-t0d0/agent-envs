@@ -1,11 +1,11 @@
-"""V7 lean: profile edits, status/DND expiry on the world clock, presence, preferences."""
+"""Profile edits, status/DND expiry on the world clock, presence, preferences."""
 
 import json
 from collections.abc import Iterator
 
 import pytest
+from chatter_client import advance, call, ui_call
 from fastapi.testclient import TestClient
-from test_saved_pins_reminders import advance, call, ui_call
 
 from chatter import seed
 from chatter.ui import create_ui_app
@@ -198,7 +198,7 @@ def test_preferences_persist_per_user(ui: TestClient) -> None:
     assert ui.get("/ui/preferences").status_code == 401
 
 
-def test_batch7_profile_sections(ui: TestClient) -> None:
+def test_profile_sections(ui: TestClient) -> None:
     profile = set_profile(
         ui,
         "ana",
@@ -223,7 +223,7 @@ def test_batch7_profile_sections(ui: TestClient) -> None:
     assert set_profile(ui, "ana", start_date="")["profile"]["start_date"] == ""
 
 
-def test_batch7_preference_sections_timezone_and_vip(ui: TestClient) -> None:
+def test_preference_sections_timezone_and_vip(ui: TestClient) -> None:
     saved = ui_call(
         ui,
         "ana",
@@ -265,7 +265,7 @@ def test_batch7_preference_sections_timezone_and_vip(ui: TestClient) -> None:
     assert ui_call(ui, "ben", "/ui/preferences")["preferences"]["vip_users"] == []
 
 
-def test_batch7_workspace_invitations(ui: TestClient) -> None:
+def test_workspace_invitations(ui: TestClient) -> None:
     result = ui_call(
         ui,
         "ana",
@@ -297,7 +297,7 @@ def test_batch7_workspace_invitations(ui: TestClient) -> None:
     assert ui.post("/ui/invite", json={"emails": ["x@y.test"]}).status_code == 401
 
 
-def test_batch7_emoji_list(ui: TestClient, world_url: str) -> None:
+def test_emoji_list(ui: TestClient, world_url: str) -> None:
     from sqlalchemy import create_engine
     from sqlmodel import Session
 

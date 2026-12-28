@@ -18,7 +18,7 @@ Authenticated `POST /ui/forward` accepts `source_channel`, `source_ts`, `channel
 
 An explicit empty text update retains the quote. `attachments: []` removes an existing quote only with nonempty remaining text or blocks; arbitrary attachment replacements are rejected. Deleting a copy clears its snapshot and its display tombstone has no content. Changes to or deletion of the original do not alter copies.
 
-Scheduled forwarding stores a server-built private message-link envelope and ordinary URL-only rich-text link; compose working copies preserve it only while the URL remains. The revision-checked `remove_link_preview` command disables the cached preview without deleting the link. At manual or natural delivery, the server reauthorizes the actual source and freezes a fresh quote; inaccessible or deleted sources fall back to the body without a quote. Disabled previews are not regenerated. Root link-unfurl references remain bare even when an immediate-forward snapshot has live-thread context. These R12 paths are implemented but require fresh-world test and UI acceptance. The nullable JSON columns change the fresh-world template fingerprint. Existing persisted worlds are not migrated; use a freshly primed world. No persisted-world migration has been performed.
+Scheduled forwarding stores a server-built private message-link envelope and ordinary URL-only rich-text link; compose working copies preserve it only while the URL remains. The revision-checked `remove_link_preview` command disables the cached preview without deleting the link. At manual or natural delivery, the server reauthorizes the actual source and freezes a fresh quote; inaccessible or deleted sources fall back to the body without a quote. Disabled previews are not regenerated. Root link-unfurl references remain bare even when an immediate-forward snapshot has live-thread context. The nullable JSON columns change the fresh-world template fingerprint. Existing persisted worlds are not migrated; use a freshly primed world. No persisted-world migration has been performed.
 
 ## Five wire rules
 
@@ -132,7 +132,9 @@ threads and a finite seeded set of valid emoji names. Private channels are
 visible only to members. Public channels may be listed without membership,
 but reading/posting requires membership in this deliberately bounded world.
 An inaccessible private channel is reported as `channel_not_found` rather than
-leaking its existence. No permissions or scopes beyond these rules exist.
+leaking its existence. Each token also carries OAuth scopes: a method whose
+scope is not granted answers `missing_scope` with `needed` and `provided`. User
+tokens hold every user scope unless the seed lists theirs.
 Membership failures use `not_in_channel` for history/posting and `no_permission`
 for replies/reactions, following the methods' documented error vocabularies.
 Malformed argument types use `invalid_arguments` unless a more specific error
@@ -183,7 +185,8 @@ Method validation stops at the first failing check, in this order:
 
 - Both require `channel`; public channels are visible without joining, while
   private channels and IM/MPIM require membership and otherwise return
-  `channel_not_found`. The clone has no Slack scope enforcement.
+  `channel_not_found`. A token without `channels:read` gets
+  `missing_scope`.
 - `info` returns persisted identity (`id`, `name`, `name_normalized`,
   `context_team_id`), creation, type, archive and caller-membership flags.
   IM/MPIM objects include current member IDs; IM also identifies the other `user`
@@ -223,7 +226,7 @@ Method validation stops at the first failing check, in this order:
   Human-token member-array shape remains unverified in the reference workspace.
 - Errors include `users_list_not_supplied`, `invalid_arguments`,
   `too_many_users`, `user_not_found`, `user_disabled`, `channel_not_found`, and
-  `method_not_supported_for_channel_type`. No scope or rate-limit enforcement.
+  `method_not_supported_for_channel_type`. No rate-limit enforcement.
 
 ### `conversations.history`
 
@@ -732,20 +735,18 @@ Official method references: [create](https://docs.slack.dev/reference/methods/co
 
 These describe unsupported behavior, not approved exclusions from a vertical's requirements.
 
-- OAuth flows, scopes, token provisioning/revocation, enterprise organizations,
+- OAuth flows, token provisioning/revocation, enterprise organizations,
   workspace administration, Slack Connect and real Slack integration.
 - General request-rate limits, retry headers, billing tiers and tier-specific
   history limits, beyond the bounded scheduled-message density restriction above.
-- Full Block Kit beyond the bounded rich-text schema, attachments, files, uploads,
-  unfurls, general markdown transformations and notification delivery.
+- Full Block Kit beyond the bounded rich-text schema, attachments, unfurls, general markdown transformations and notification delivery.
 - Channel name addressing; calls use channel IDs.
-- Scheduling beyond the bounded implementation above; ephemeral messages,
-  bot impersonation, thread broadcasts, message subtypes other than the group metadata events below,
+- Scheduling beyond the bounded implementation above; bot impersonation, message subtypes other than the group metadata events below,
   and realtime events/RTM/socket mode.
 - `oldest`, `latest`, time-window/inclusive pagination, full Slack metadata,
   custom emoji management. Only the bounded message/reply reaction removal above
   is supported; file/file-comment targets remain unsupported.
-- All unlisted methods and error codes: do not fake enterprise/scope failures.
+- All unlisted methods and error codes: do not fake enterprise failures.
 - RL reset/step/reward remain later implementation work.
 
 ## Fidelity test

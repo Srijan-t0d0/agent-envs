@@ -1,4 +1,4 @@
-"""B1: delete channel, change to private, temporary mute and advanced
+"""Delete channel, change to private, temporary mute and advanced
 notification flags (Details › Settings and the bell's More options)."""
 
 from collections.abc import Iterator

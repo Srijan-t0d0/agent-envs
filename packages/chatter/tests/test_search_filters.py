@@ -1,4 +1,4 @@
-"""B7 (SF2): search filters is:saved, is:pinned, -is:bot, is:member and with:."""
+"""Search filters is:saved, is:pinned, -is:bot, is:member and with:."""
 
 from typing import Any
 
