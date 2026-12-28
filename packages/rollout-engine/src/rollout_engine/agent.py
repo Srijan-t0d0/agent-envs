@@ -23,6 +23,7 @@ from harness.evidence import save
 from harness.model_client import SERVICES, open_provider, pinned
 from harness.provider import Message, Provider, ScriptedProvider, load_script
 from rollout_engine.docker_world import DockerWorld
+from rollout_engine.evidence.agent_log import log_kept_copied
 from rollout_engine.open_world import open_world
 from rollout_engine.settings import AgentSettings, ClusterSettings
 from rollout_engine.task import MAIN, load_task
@@ -142,7 +143,10 @@ async def tools(world: World) -> Message:
         env["OPENROUTER_API_KEY"] = os.environ["OPENROUTER_API_KEY"]
         if world.agent.only:
             command += ["--only", world.agent.only]
-    code = await world.run_inside(*command, env=env)
+    async with log_kept_copied(
+        world.services, "/tmp/agent/episode.jsonl", world.logs / "episode.jsonl"
+    ):
+        code = await world.run_inside(*command, env=env)
     await world.copy_out("/tmp/agent/.", world.logs)
     summary: Message = json.loads((world.logs / "summary.json").read_text())
     if code != 0:

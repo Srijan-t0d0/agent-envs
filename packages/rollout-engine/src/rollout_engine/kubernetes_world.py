@@ -179,7 +179,7 @@ class KubernetesWorld(TaskWorld):
         data = await self._run_checked(
             *(service, "tar", "-cf", "-", "-C", parent, name), timeout=COPY_SECONDS
         )
-        with tempfile.TemporaryDirectory(dir=self.folder) as unpacked:
+        with tempfile.TemporaryDirectory(suffix=".tmp", dir=self.folder) as unpacked:
             with tarfile.open(fileobj=io.BytesIO(data)) as archive:
                 # The agent may have made this archive: nothing may land outside.
                 archive.extractall(unpacked, filter="data")
