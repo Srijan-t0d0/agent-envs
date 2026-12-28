@@ -118,7 +118,14 @@ def _describe_problem(result: dict[str, Any] | None) -> str | None:
     parts = [nested_value(primary, "type"), message]
     if nested_value(result, "grade") is None:
         parts.append(nested_value(result, "verification", "reason"))
-    return "\n".join(readable_text(part) for part in parts if part) or None
+    return "\n".join(_describe_part(part) for part in parts if part) or None
+
+
+def _describe_part(part: Any) -> str:
+    """One line, because the page folds a problem down to its last line."""
+    if isinstance(part, dict):
+        return ", ".join(f"{name}: {value}" for name, value in part.items())
+    return readable_text(part)
 
 
 def _list_leftovers(result: dict[str, Any] | None) -> list[str]:
