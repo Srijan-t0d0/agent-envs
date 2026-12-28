@@ -86,25 +86,4 @@ uv run --no-sync pytest -q
 uv run --no-sync ruff check .
 uv run --no-sync ruff format --check packages/harness
 uv run --no-sync mypy
-uv run --no-sync ty check
 ```
-
-C4a verification snapshot (the Chatter owner was changing that subsystem concurrently; current C4b results are recorded in [browser_worker/README.md](browser_worker/README.md)):
-
-| Command | Observed result |
-| --- | --- |
-| `uv run --no-sync pytest packages/harness/tests -q` | **121 passed**; includes existing MCP/provider/CLI tests |
-| `uv run --no-sync ruff check packages/harness` | Passed |
-| `uv run --no-sync ruff format --check packages/harness` | Passed, 17 files |
-| `uv run --no-sync mypy packages/harness/src packages/harness/tests packages/harness/examples/visual_demo.py` | Passed, 16 source files |
-| `uv run --no-sync ty check packages/harness` | Passed |
-| `uv run --no-sync pytest -q --tb=short` | **711 passed, 3 failed**, all failures in untouched Chatter tests |
-| `uv run --no-sync ruff check . --output-format concise` | 8 errors, all in untouched Chatter files |
-| `uv run --no-sync mypy` | 153 errors in 7 untouched Chatter files |
-| `uv run --no-sync ty check` | 27 diagnostics, all in untouched Chatter files |
-
-The three repository test failures are `test_compose_drafts.py::test_compose_lifecycle_send_and_rollback` (additional draft fields), `test_drafts.py::test_draft_lifecycle_and_races` (additional draft fields), and `test_ui.py::test_existing_api_behavior` (26 methods versus an expectation of 23). They were left untouched. These are observations of the concurrent working tree, not a claim that the whole repository is green.
-
-The exact offline demonstration command was `uv run --no-sync python packages/harness/examples/visual_demo.py packages/harness/examples/visual-attempt` against a fresh directory. Result: four decisions, six 1280×720 PNGs, `stop_reason: done`, null grade/cost, and independent fixture state containing exactly `Hello synthetic world`. JSONL/summary equality, PNG dimensions and fourth-turn input reconstruction were checked independently.
-
-Frontend tests were not run: no frontend files, npm dependencies or shared development configuration changed, and the Python browser extra does not replace npm Playwright. No paid calls or real Chatter browser attempt was made.
