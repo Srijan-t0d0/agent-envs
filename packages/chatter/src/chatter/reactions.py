@@ -34,7 +34,7 @@ async def reactions_remove(
     validate_text(name, "invalid_name")
     if await session.get(Emoji, name) is None:
         raise ApiError("invalid_name")
-    result = await session.execute(  # ty: ignore[deprecated]
+    result = await session.execute(
         delete(Reaction)
         .where(
             col(Reaction.channel_id) == channel.id,

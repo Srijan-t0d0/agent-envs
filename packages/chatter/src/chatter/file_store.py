@@ -182,7 +182,7 @@ async def delete_rows(session: AsyncSession, rows: list[File]) -> None:
         row.deleted = True
         session.add(row)
     if rows:
-        await session.execute(  # ty: ignore[deprecated]
+        await session.execute(
             delete(FileContent).where(
                 col(FileContent.file_id).in_([row.id for row in rows])
             )

@@ -122,7 +122,7 @@ async def _case(
 
                 # Trusted fault injection.
                 fault = running if inflight else delayed
-                executor.guest = fault  # type: ignore[method-assign]  # ty: ignore[invalid-assignment]
+                executor.guest = fault  # type: ignore[method-assign]
                 action = asyncio.create_task(
                     executor.act({"kind": "type", "text": "uncertain input"})
                 )

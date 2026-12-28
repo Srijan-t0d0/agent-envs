@@ -261,7 +261,6 @@ HARNESS_BROWSER_CODE_IMAGE="$IMAGE" uv run --no-sync pytest packages/harness/tes
 uv run --no-sync ruff check packages/harness
 uv run --no-sync ruff format --check packages/harness
 uv run --no-sync mypy packages/harness/src packages/harness/tests packages/harness/browser_worker packages/harness/examples
-uv run --no-sync ty check packages/harness
 ```
 
 Verified on Docker Desktop 4.86.0 / Linux Docker Engine 29.7.2, Apple Silicon,

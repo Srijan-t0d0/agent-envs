@@ -6,7 +6,6 @@ dev = [
     "pytest==9.2.0",
     "ruff==0.17.3",
     "mypy==2.4.1",
-    "ty==0.0.95",
     "hypothesis==6.170.14",
     "harbor==0.25.0",
     "slack-sdk==3.45.0",
@@ -14,15 +13,6 @@ dev = [
 
 [tool.pytest.ini_options]
 testpaths = ["packages/caseops/tests", "packages/chatter/tests", "packages/harness/tests", "packages/chatter-rollout/tests", "packages/dashboard/tests", "packages/gitea-world/tests", "packages/shop-corpus/tests"]
-
-[tool.ty.environment]
-python-version = "3.12"
-
-[tool.ty.rules]
-all = "error"
-
-[tool.ty.src]
-exclude = ["evals"]
 
 [tool.mypy]
 python_version = "3.12"

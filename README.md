@@ -94,7 +94,7 @@ and training data.
 ```
 uv sync
 uv run pytest -q
-uv run ruff check . && uv run mypy && uv run ty check
+uv run ruff check . && uv run mypy
 ```
 
 ## Evaluate a model

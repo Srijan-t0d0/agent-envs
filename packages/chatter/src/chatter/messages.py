@@ -334,7 +334,7 @@ async def chat_delete(
             ).all()
         ),
     )
-    await session.execute(  # ty: ignore[deprecated]
+    await session.execute(
         delete(Reaction).where(
             col(Reaction.channel_id) == channel.id,
             col(Reaction.message_ts) == message.ts,

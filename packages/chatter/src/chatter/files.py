@@ -63,7 +63,7 @@ def clean_name(value: Any, fallback: str) -> str:
 
 async def next_created(session: AsyncSession) -> int:
     # Serialize creation so concurrent uploads under a frozen clock never tie.
-    await session.execute(text("SELECT pg_advisory_xact_lock(4604)"))  # ty: ignore[deprecated]
+    await session.execute(text("SELECT pg_advisory_xact_lock(4604)"))
     now = await world_us(session)
     latest = (await session.exec(select(func.max(File.created_us)))).one()
     return max(now, (latest or 0) + 1)
