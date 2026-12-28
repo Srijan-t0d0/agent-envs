@@ -21,7 +21,6 @@ import {
   scheduleForwardMessage,
   matchesForwardSchedule,
   sendScheduled,
-  mutateReaction,
   updateMessage,
   deleteMessage,
   openDm,
@@ -33,7 +32,6 @@ import {
   type ReadState,
   type Channel,
   type Message,
-  type Reaction,
   type Workspace,
   type ScheduledItem,
   type ForwardSnapshot,
@@ -45,9 +43,7 @@ import { Activity } from "./Activity";
 import { SavedView, TodosView } from "./Later";
 import { ThreadsView } from "./ThreadsView";
 import { AgentsAndTools, DirectMessages } from "./DirectMessages";
-import { type PendingFile } from "./Attachments";
 import { FilesView } from "./Files";
-import { deleteFile, uploadFile } from "./api";
 import { Forwarding } from "./Forwarding";
 import type { MessageMutation } from "./MessageEditor";
 import { DirectoryTabs, People } from "./People";
@@ -76,7 +72,6 @@ import { Sidebar, type SidebarCurrent } from "./Sidebar";
 import { CreateChannel } from "./CreateChannel";
 import { InvitePeople } from "./InvitePeople";
 import { RecipientPicker } from "./RecipientPicker";
-import type { ReactionControls } from "./Reactions";
 import { Icon } from "./icons";
 import { Drafts, type OutgoingTab } from "./Drafts";
 import { DraftStatus, useDrafts } from "./useDrafts";
@@ -96,6 +91,8 @@ import {
 } from "./messageTarget";
 import { messageKey } from "./messageKey";
 import { SendConfirmation } from "./SendConfirmation";
+import { useAttachments } from "./useAttachments";
+import { useReactions } from "./useReactions";
 import {
   laterFromUrl,
   outgoingTabFromUrl,
@@ -395,220 +392,9 @@ export function App() {
     return value;
   }
   const [composers, setComposers] = useState<Record<string, ComposeState>>({});
-  // Pending uploads per composer key; a file posts only on send.
-  const [attachments, setAttachments] = useState<Record<string, PendingFile[]>>(
-    {},
-  );
-  const attachmentsRef = useRef(attachments);
-  attachmentsRef.current = attachments;
-  const removedUploads = useRef(new Set<string>());
-  const uploadSeq = useRef(0);
-  function attachFiles(key: string, files: File[]) {
-    const items = files.map((file) => ({
-      localId: `u${++uploadSeq.current}`,
-      name: file.name,
-      size: file.size,
-      status: "uploading" as const,
-    }));
-    setAttachments((old) => ({
-      ...old,
-      [key]: [...(old[key] ?? []), ...items],
-    }));
-    items.forEach((item, index) => {
-      const update = (patch: Partial<PendingFile>) =>
-        setAttachments((old) => ({
-          ...old,
-          [key]: (old[key] ?? []).map((row) =>
-            row.localId === item.localId ? { ...row, ...patch } : row,
-          ),
-        }));
-      uploadFile(files[index]).then(
-        (file) => {
-          // Removed while uploading: delete it so no orphan remains.
-          if (removedUploads.current.has(item.localId))
-            void deleteFile(file.id).catch(() => {});
-          else update({ status: "ready", file, size: file.size });
-        },
-        (reason: unknown) =>
-          update({
-            status: "error",
-            error: reason instanceof Error ? reason.message : "Upload failed",
-          }),
-      );
-    });
-  }
-  function removeAttachment(key: string, localId: string) {
-    const item = attachmentsRef.current[key]?.find(
-      (row) => row.localId === localId,
-    );
-    if (item?.status === "uploading") removedUploads.current.add(localId);
-    if (item?.file) void deleteFile(item.file.id).catch(() => {});
-    setAttachments((old) => ({
-      ...old,
-      [key]: (old[key] ?? []).filter((row) => row.localId !== localId),
-    }));
-  }
-  function composerFiles(key: string) {
-    return {
-      files: attachments[key] ?? [],
-      onAttach: (files: File[]) => attachFiles(key, files),
-      onRemoveFile: (localId: string) => removeAttachment(key, localId),
-    };
-  }
+  const attachments = useAttachments();
   const pending = useRef(new Set<string>());
-  const [reactionState, setReactionState] = useState<
-    Record<
-      string,
-      {
-        reactions?: Reaction[];
-        pending?: boolean;
-        error?: string;
-        recover?: boolean;
-      }
-    >
-  >({});
-  const reactionLocks = useRef(new Set<string>());
-  const reactionEpoch = useRef(0);
-  const reactionVersions = useRef<Record<string, number>>({});
-  const alive = useRef(true);
-  useEffect(() => {
-    alive.current = true;
-    return () => {
-      alive.current = false;
-    };
-  }, []);
-  function patchReaction(
-    key: string,
-    patch: Partial<(typeof reactionState)[string]>,
-  ) {
-    if (alive.current)
-      setReactionState((previous) => ({
-        ...previous,
-        [key]: { ...previous[key], ...patch },
-      }));
-  }
-  function observeReactions(
-    channel: string,
-    messages: Message[],
-    started: number,
-  ) {
-    setReactionState((previous) => {
-      const next = { ...previous };
-      for (const message of messages) {
-        const key = messageKey(channel, message.ts);
-        const state = previous[key];
-        if (
-          state &&
-          !state.pending &&
-          !state.recover &&
-          (reactionVersions.current[key] ?? 0) <= started
-        )
-          next[key] = {
-            ...state,
-            reactions: message.deleted ? [] : (message.reactions ?? []),
-          };
-      }
-      return next;
-    });
-  }
-  async function refreshReaction(channel: string, ts: string) {
-    let cursor = "";
-    const seen = new Set<string>();
-    do {
-      const page = await loadReplies(channel, ts, cursor);
-      const target = page.messages.find((row) => row.ts === ts);
-      if (target) {
-        reactionVersions.current[messageKey(channel, ts)] =
-          ++reactionEpoch.current;
-        patchReaction(messageKey(channel, ts), {
-          reactions: target.deleted ? [] : (target.reactions ?? []),
-          pending: false,
-          error: "",
-          recover: false,
-        });
-        return;
-      }
-      cursor = page.nextCursor;
-      if (cursor && seen.has(cursor))
-        throw new Error("The server repeated a thread page.");
-      seen.add(cursor);
-    } while (cursor);
-    throw new Error("Message not found in thread.");
-  }
-  async function recoverReaction(channel: string, ts: string) {
-    const key = messageKey(channel, ts);
-    if (reactionLocks.current.has(key)) return;
-    reactionLocks.current.add(key);
-    patchReaction(key, { pending: true });
-    try {
-      await refreshReaction(channel, ts);
-    } catch {
-      patchReaction(key, {
-        pending: false,
-        recover: true,
-        error:
-          "Could not refresh reaction. Reload or refresh before changing it.",
-      });
-    } finally {
-      reactionLocks.current.delete(key);
-    }
-  }
-  async function toggleReaction(
-    channel: string,
-    ts: string,
-    name: string,
-    owned: boolean,
-  ) {
-    const key = messageKey(channel, ts);
-    if (reactionLocks.current.has(key) || reactionState[key]?.recover) return;
-    reactionLocks.current.add(key);
-    reactionVersions.current[key] = ++reactionEpoch.current;
-    patchReaction(key, { pending: true, error: "" });
-    let confirmed = false;
-    try {
-      await mutateReaction(channel, ts, name, owned);
-      confirmed = true;
-      await refreshReaction(channel, ts);
-    } catch (reason) {
-      reactionVersions.current[key] = ++reactionEpoch.current;
-      if (!confirmed && reason instanceof ApiRejection)
-        patchReaction(key, {
-          pending: false,
-          error: `Reaction rejected: ${reason.message}.`,
-          recover: false,
-        });
-      else
-        patchReaction(key, {
-          pending: false,
-          recover: true,
-          error: confirmed
-            ? "Reaction saved, but refresh failed. Refresh or reload to see it."
-            : "Reaction outcome unknown. Refresh or reload before trying again; it may have been saved.",
-        });
-    } finally {
-      reactionLocks.current.delete(key);
-    }
-  }
-  function reactionControls(
-    channel: Channel,
-    message: Message,
-  ): ReactionControls {
-    const state = reactionState[messageKey(channel.id, message.ts)];
-    return {
-      reactions: message.deleted
-        ? []
-        : (state?.reactions ?? message.reactions ?? []),
-      names: workspace?.emojiNames ?? [],
-      userId: workspace?.userId ?? "",
-      disabled: !channel.is_member || channel.is_archived,
-      pending: Boolean(state?.pending),
-      error: state?.error,
-      recover: state?.recover,
-      onToggle: (name, owned) =>
-        void toggleReaction(channel.id, message.ts, name, owned),
-      onRefresh: () => void recoverReaction(channel.id, message.ts),
-    };
-  }
+  const reactions = useReactions(workspace);
   const [messagePatches, setMessagePatches] = useState<
     Record<string, Message | null>
   >({});
@@ -1300,7 +1086,7 @@ export function App() {
       draft: drafts.get(channel, threadTs).text,
       blocks: drafts.get(channel, threadTs).blocks,
     };
-    const pendingFiles = attachmentsRef.current[key] ?? [];
+    const pendingFiles = attachments.pendingFor(key);
     const ready = pendingFiles.filter(
       (item) => item.status === "ready" && item.file,
     );
@@ -1320,13 +1106,7 @@ export function App() {
         state.blocks,
         ready.map((item) => item.file!.id),
       );
-      if (ready.length) {
-        const sent = new Set(ready.map((item) => item.localId));
-        setAttachments((old) => ({
-          ...old,
-          [key]: (old[key] ?? []).filter((row) => !sent.has(row.localId)),
-        }));
-      }
+      if (ready.length) attachments.dropSent(key, ready);
       if (threadTs) {
         // Count the confirmed reply now; a delayed or failed follow-up read
         // must not leave a stale count (older follow-ups are invalidated).
@@ -1946,7 +1726,7 @@ export function App() {
     : channel
       ? {
           ...(composers[channel.id] ?? emptyComposer),
-          ...composerFiles(channel.id),
+          ...attachments.composerFiles(channel.id),
           sendDisabled: Boolean(drafts.get(channel.id).error),
           draft: drafts.get(channel.id).text,
           blocks: drafts.get(channel.id).blocks,
@@ -2774,11 +2554,11 @@ export function App() {
                 onManage={manage}
                 notificationDefault={workspace.preferences.notifications}
                 reactionControls={(message) =>
-                  reactionControls(channel, message)
+                  reactions.controls(channel, message)
                 }
-                reactionReadEpoch={() => reactionEpoch.current}
+                reactionReadEpoch={reactions.readEpoch}
                 onReactionRead={(messages, epoch) =>
-                  observeReactions(channel.id, messages, epoch)
+                  reactions.observe(channel.id, messages, epoch)
                 }
                 composer={{
                   ...composer,
@@ -2929,7 +2709,7 @@ export function App() {
                 onThreadParent={(parent) => rememberParent(channel.id, parent)}
                 threadComposer={(ts) => ({
                   ...(composers[messageKey(channel.id, ts)] ?? emptyComposer),
-                  ...composerFiles(messageKey(channel.id, ts)),
+                  ...attachments.composerFiles(messageKey(channel.id, ts)),
                   sendDisabled: Boolean(drafts.get(channel.id, ts).error),
                   draft: drafts.get(channel.id, ts).text,
                   blocks: drafts.get(channel.id, ts).blocks,
