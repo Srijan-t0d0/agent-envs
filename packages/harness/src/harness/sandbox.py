@@ -9,41 +9,17 @@ import uuid
 from pathlib import Path
 from typing import Any
 
-from harness.code_container import MAX_REPLY, MAX_TEXT, IsolationError, read_capped
+from harness.docker_cli import MAX_REPLY, MAX_TEXT, kill, read_capped, run_capped
+from harness.errors import IsolationError
 from harness.provider import Message
 
 KIT = "docker.io/sbx/shell@sha256:13d250dc2795739484b6e99e1fab3d482b8d2dcf32268181b86e97bd44750ef5"
 
 
-async def _kill(process: asyncio.subprocess.Process) -> None:
-    if process.returncode is None:
-        try:
-            process.kill()
-        except ProcessLookupError:
-            pass
-    await process.wait()
-
-
 async def _cli(*args: str, timeout: float = 10, cap: int = MAX_REPLY) -> bytes:
-    process = await asyncio.create_subprocess_exec(
-        *args, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE
+    return await run_capped(
+        *args, timeout=timeout, cap=cap, problem="sandbox CLI failed"
     )
-    assert process.stdout is not None and process.stderr is not None
-    tasks = [
-        asyncio.create_task(read_capped(process.stdout, cap)),
-        asyncio.create_task(read_capped(process.stderr, MAX_TEXT)),
-    ]
-    try:
-        async with asyncio.timeout(timeout):
-            out, _ = await asyncio.gather(*tasks)
-            if await process.wait() != 0:
-                raise IsolationError("sandbox CLI failed; diagnostics withheld")
-            return out
-    finally:
-        for task in tasks:
-            task.cancel()
-        await asyncio.gather(*tasks, return_exceptions=True)
-        await _kill(process)
 
 
 def _json(data: bytes) -> Any:
@@ -157,7 +133,7 @@ async def _transfer(name: str, image: str, timeout: float = 180) -> None:
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
-        await asyncio.gather(*(_kill(process) for process in processes))
+        await asyncio.gather(*(kill(process) for process in processes))
 
 
 class Sandbox:

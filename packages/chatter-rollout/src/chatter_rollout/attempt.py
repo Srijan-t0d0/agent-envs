@@ -16,7 +16,8 @@ import httpx
 from sqlalchemy.engine import URL
 
 from chatter_rollout.scenario import ACTOR, SCENARIOS, VERSION
-from harness.code_container import IsolationError, docker_command, read_capped
+from harness.docker_cli import docker_command, read_capped
+from harness.errors import IsolationError
 from harness.evidence import save
 from harness.sandbox import recover_sandbox
 

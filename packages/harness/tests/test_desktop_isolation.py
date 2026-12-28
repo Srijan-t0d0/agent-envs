@@ -8,7 +8,7 @@ from typing import Any
 import pytest
 
 from harness import desktop_isolation, desktop_runtime
-from harness.code_container import IsolationError
+from harness.errors import IsolationError
 
 CONFINED: dict[str, Any] = {
     "uid": 1000,

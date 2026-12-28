@@ -14,12 +14,18 @@ import zlib
 from typing import Any
 from urllib.parse import urlsplit
 
+from harness.docker_cli import MAX_REPLY, MAX_TEXT, read_capped
+from harness.errors import (
+    IsolationError,
+    WorkerError,
+    WorkerOutputError,
+    WorkerProtocolError,
+)
 from harness.protocol import ProtocolError, strict_object
 from harness.provider import Message
+from harness.sandbox import Sandbox
 
-# Bound IPC, text, image and memory consumption before trusting any worker output.
-MAX_REPLY = 12 * 1024 * 1024  # Maximum reply bytes.
-MAX_TEXT = 16 * 1024  # Maximum text bytes.
+# Bound image and memory consumption before trusting any worker output.
 MAX_IMAGE = 4 * 1024 * 1024  # Maximum image bytes.
 MEMORY = 768 * 1024 * 1024  # Container memory limit.
 # Unexpected environment names fail closed instead of forwarding ambient credentials/proxies.
@@ -47,70 +53,6 @@ except OSError as error:
     vsock_blocked=error.errno in (errno.EPERM,errno.EACCES,errno.EAFNOSUPPORT,errno.EPROTONOSUPPORT)
 print(json.dumps({'uid':os.getuid(),'seccomp':status['Seccomp'].strip(),'no_new_privileges':status['NoNewPrivs'].strip(),'effective_caps':status['CapEff'].strip(),'up_interfaces':[name for _,name in socket.if_nameindex() if int(Path('/sys/class/net',name,'flags').read_text(),16)&1],'route_lines':len(Path('/proc/net/route').read_text().splitlines()),'vsock_blocked':vsock_blocked,'cgroup':{name:Path('/sys/fs/cgroup',name).read_text().strip() for name in ('memory.max','memory.swap.max','pids.max','cpu.max')}}))
 """
-
-
-# Distinguish failed isolation from worker transport and output failures.
-class IsolationError(Exception):
-    pass
-
-
-class WorkerError(Exception):
-    pass
-
-
-class WorkerProtocolError(WorkerError):
-    pass
-
-
-class WorkerOutputError(WorkerError):
-    pass
-
-
-# Read process output within byte limits.
-async def read_capped(stream: asyncio.StreamReader, cap: int) -> bytes:
-    result = bytearray()  # Accumulated output bytes.
-    # Read bounded chunks.
-    while chunk := await stream.read(min(65536, cap + 1 - len(result))):
-        result.extend(chunk)
-        if len(result) > cap:
-            raise WorkerProtocolError("output limit exceeded")
-    return bytes(result)
-
-
-# Run Docker with bounded subprocess output.
-async def docker_command(
-    *args: str, timeout: float = 10, cap: int = MAX_REPLY
-) -> bytes:
-    """Bound both pipes and reap the trusted CLI, even on cancellation/overflow."""
-    process = await asyncio.create_subprocess_exec(  # Trusted Docker CLI process.
-        "docker",
-        *args,
-        stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.PIPE,
-    )
-    assert process.stdout is not None and process.stderr is not None
-    readers = [  # Concurrent bounded pipe readers.
-        asyncio.create_task(read_capped(process.stdout, cap)),
-        asyncio.create_task(read_capped(process.stderr, MAX_TEXT)),
-    ]
-    try:
-        async with asyncio.timeout(timeout):
-            output, _ = await asyncio.gather(*readers)  # Collect both streams.
-            if await process.wait() != 0:
-                raise IsolationError("Docker operation failed; diagnostics withheld")
-            return output
-    finally:
-        for reader in readers:  # Cancel unfinished readers.
-            if not reader.done():
-                reader.cancel()
-        await asyncio.gather(*readers, return_exceptions=True)
-        if process.returncode is None:
-            try:
-                process.kill()
-            except ProcessLookupError:
-                pass
-            async with asyncio.timeout(2):
-                await process.wait()
 
 
 # Validate PNG structure, not pixel truth.
@@ -274,8 +216,6 @@ class CodeContainer:
         self.owned: list[str] = []  # Attempted container names.
         self.created_ids: dict[str, str] = {}  # Verified creation IDs.
         self._busy = False  # Exchange in progress.
-        from harness.sandbox import Sandbox
-
         self.sandbox = Sandbox(self.prefix, image)  # Owned sandbox transport.
 
     # Run Docker through the sandbox.

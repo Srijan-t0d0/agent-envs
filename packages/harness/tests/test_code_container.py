@@ -11,16 +11,17 @@ import pytest
 
 from harness.code_container import (
     MAX_IMAGE,
-    MAX_TEXT,
     MEMORY,
     CodeContainer,
+    png_bytes,
+    validate_response,
+)
+from harness.docker_cli import MAX_TEXT, docker_command
+from harness.errors import (
     IsolationError,
     WorkerError,
     WorkerOutputError,
     WorkerProtocolError,
-    docker_command,
-    png_bytes,
-    validate_response,
 )
 
 # Container integration tests require an explicitly supplied local immutable image.
@@ -213,7 +214,7 @@ def test_trusted_hooks_and_loopback_validation(monkeypatch: pytest.MonkeyPatch) 
 
 
 def test_transport_routes_and_fails_closed(monkeypatch: pytest.MonkeyPatch) -> None:
-    from harness import code_container
+    from harness import docker_cli
 
     async def scenario() -> None:
         runtime = CodeContainer("sha256:" + "0" * 64)
@@ -237,7 +238,7 @@ def test_transport_routes_and_fails_closed(monkeypatch: pytest.MonkeyPatch) -> N
         async def close() -> list[dict[str, str]]:
             return [{"resource": runtime.prefix, "type": "IsolationError"}]
 
-        monkeypatch.setattr(code_container, "docker_command", forbidden)
+        monkeypatch.setattr(docker_cli, "docker_command", forbidden)
         monkeypatch.setattr(runtime.sandbox, "command", command)
         monkeypatch.setattr(runtime.sandbox, "spawn", spawn)
         monkeypatch.setattr(runtime.sandbox, "start", unavailable)

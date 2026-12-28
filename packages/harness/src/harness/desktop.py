@@ -11,7 +11,8 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, field_validator
 
-from harness.code_container import png_bytes, read_capped
+from harness.code_container import png_bytes
+from harness.docker_cli import read_capped
 
 WIDTH, HEIGHT = 1280, 720
 TARGET = "/workspace/note.txt"

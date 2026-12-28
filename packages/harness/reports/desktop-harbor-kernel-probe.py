@@ -5,7 +5,7 @@ import json
 import uuid
 from pathlib import Path
 
-from harness.code_container import docker_command
+from harness.docker_cli import docker_command
 from harness.evidence import save
 
 IMAGE = "sha256:b18b261e1b4974b4f321451ad5251ded85abb22c2b8b262da527dda1d031ab30"

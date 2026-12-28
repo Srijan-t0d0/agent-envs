@@ -11,7 +11,8 @@ from typing import Any, cast, override
 import pytest
 
 from harness import browser_code
-from harness.code_container import CodeContainer, IsolationError
+from harness.code_container import CodeContainer
+from harness.errors import IsolationError
 from harness.provider import Message, ScriptedProvider
 
 
@@ -689,7 +690,7 @@ def test_artifact_basename_and_size_boundary(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     # Artifact names and size limits prevent traversal and oversized writes.
-    from harness.code_container import WorkerProtocolError
+    from harness.errors import WorkerProtocolError
 
     evidence = browser_code.Evidence(tmp_path / "bounded")
     try:

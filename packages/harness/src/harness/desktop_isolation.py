@@ -3,10 +3,10 @@
 import json
 from typing import Any
 
-from harness.code_container import IsolationError
 from harness.desktop import command
 from harness.desktop_observer import observer_auth
 from harness.desktop_runtime import Desktop
+from harness.errors import IsolationError
 from harness.evidence import save
 
 ISOLATION_PROBE = r"""import json,os,socket,struct,sys

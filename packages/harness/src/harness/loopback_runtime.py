@@ -10,11 +10,9 @@ from urllib.parse import urlsplit
 
 import httpx
 
-from harness.code_container import (
-    CodeContainer,
-    IsolationError,
-    read_capped,
-)
+from harness.code_container import CodeContainer
+from harness.docker_cli import read_capped
+from harness.errors import IsolationError
 from harness.evidence import save
 from harness.provider import Message
 from harness.sandbox import Sandbox

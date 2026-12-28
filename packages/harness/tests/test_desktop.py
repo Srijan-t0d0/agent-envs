@@ -11,7 +11,7 @@ import pytest
 from pydantic import ValidationError
 
 from harness import desktop, desktop_files, desktop_runtime
-from harness.code_container import WorkerProtocolError
+from harness.errors import WorkerProtocolError
 
 
 def png(width: int = 1280, height: int = 720) -> bytes:

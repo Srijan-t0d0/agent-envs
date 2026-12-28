@@ -5,7 +5,8 @@ from typing import Any
 import pytest
 
 from chatter_rollout import code_runtime
-from harness.code_container import CodeContainer, IsolationError
+from harness.code_container import CodeContainer
+from harness.errors import IsolationError
 from harness.loopback_runtime import LoopbackContainer
 
 IMAGE = "sha256:" + "0" * 64

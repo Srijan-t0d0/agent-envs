@@ -10,16 +10,9 @@ from collections.abc import Awaitable
 from datetime import UTC, datetime
 from pathlib import Path
 
-from harness.code_container import (
-    MAX_IMAGE,
-    MAX_REPLY,
-    MAX_TEXT,
-    CodeContainer,
-    IsolationError,
-    WorkerOutputError,
-    WorkerProtocolError,
-    png_bytes,
-)
+from harness.code_container import MAX_IMAGE, CodeContainer, png_bytes
+from harness.docker_cli import MAX_REPLY, MAX_TEXT
+from harness.errors import IsolationError, WorkerOutputError, WorkerProtocolError
 from harness.evidence import observation_message, sanitize
 from harness.protocol import (
     ProtocolError,

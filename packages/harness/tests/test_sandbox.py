@@ -8,7 +8,7 @@ from typing import Any
 import pytest
 
 from harness import sandbox as module
-from harness.code_container import IsolationError, WorkerProtocolError
+from harness.errors import IsolationError, WorkerProtocolError
 
 IMAGE = "sha256:" + "a" * 64
 IDENT = str(uuid.uuid4())
