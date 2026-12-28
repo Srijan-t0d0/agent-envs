@@ -14,7 +14,10 @@ REPOSITORY = "rollout"
 
 
 async def build_and_push(folder: Path, registry: str, log: Path) -> str:
-    built = await docker("build", "--quiet", str(folder), timeout=BUILD_SECONDS)
+    # Provenance holds the time of the build, so it would give every build a new name.
+    built = await docker(
+        *("build", "--quiet", "--provenance=false", str(folder)), timeout=BUILD_SECONDS
+    )
     return await push(built.decode().strip(), registry, log)
 
 

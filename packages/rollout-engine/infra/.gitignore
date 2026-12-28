@@ -1,0 +1,6 @@
+# State and variable files hold account details. The .terraform.lock.hcl files are kept.
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfplan
