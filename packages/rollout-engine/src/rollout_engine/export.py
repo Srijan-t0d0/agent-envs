@@ -31,6 +31,16 @@ def _scan(value: Any, secrets: list[str], path: tuple[str, ...] = ()) -> None:
                 or type(item) is int
                 or (type(item) is float and math.isfinite(item))
             )
+            # Token data for a trainer: numbers only, so no credential fits in it.
+            numbers = (
+                (name == "record_tokens" and isinstance(item, bool))
+                or (name == "tokens" and isinstance(item, dict))
+                or (
+                    name in {"prompt_token_ids", "reply_token_ids"}
+                    and isinstance(item, list)
+                    and all(type(entry) is int for entry in item)
+                )
+            )
             hashes = (
                 name == "token"
                 and path[-1:] == ("tables",)
@@ -40,7 +50,7 @@ def _scan(value: Any, secrets: list[str], path: tuple[str, ...] = ()) -> None:
                     for entry in item
                 )
             )
-            if _SECRET_KEY.search(name) and not (count or hashes):
+            if _SECRET_KEY.search(name) and not (count or hashes or numbers):
                 raise ValueError("Credential-bearing key in export")
             _scan(item, secrets, (*path, name))
     elif isinstance(value, list):

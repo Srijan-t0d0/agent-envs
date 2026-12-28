@@ -41,8 +41,14 @@ def read_cluster_options(args: argparse.Namespace) -> ClusterSettings | None:
 
 def read_model_server(args: argparse.Namespace) -> ModelServer | None:
     if args.model_url is None:
+        if args.record_tokens:
+            raise SystemExit("--record-tokens needs --model-url")
         return None
-    return ModelServer(url=args.model_url, model=args.model or "")
+    return ModelServer(
+        url=args.model_url,
+        model=args.model or "",
+        record_tokens=args.record_tokens,
+    )
 
 
 def parser() -> argparse.ArgumentParser:
@@ -74,6 +80,11 @@ def parser() -> argparse.ArgumentParser:
     attempt.add_argument(
         "--model-url",
         help="ask --model on your own OpenAI-compatible server; needs no approval",
+    )
+    attempt.add_argument(
+        "--record-tokens",
+        action="store_true",
+        help="save token IDs and log-probabilities; needs --model-url",
     )
     attempt.add_argument("--image", help="gateway image ID, for browser_code")
     add_cluster_options(attempt)

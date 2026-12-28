@@ -3,13 +3,14 @@
 import os
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
-from dataclasses import dataclass, fields
-from typing import Any
+from dataclasses import asdict, dataclass, fields
+from typing import Any, override
 from urllib.parse import urlsplit
 
 import httpx
 
 from harness.openrouter import OpenRouterProvider
+from harness.token_data import REQUEST, read_token_data
 
 # Optional: many private servers take no key. It is never a setting, so never saved.
 KEY_NAME = "MODEL_SERVER_API_KEY"
@@ -19,6 +20,7 @@ KEY_NAME = "MODEL_SERVER_API_KEY"
 class ModelServer:
     url: str  # up to and including /v1
     model: str
+    record_tokens: bool = False  # a call that cannot return them then fails
 
     def __post_init__(self) -> None:
         parts = urlsplit(self.url)
@@ -44,6 +46,20 @@ class ModelServerProvider(OpenRouterProvider):
     name = "The model server"
     default_provider = "model server"
 
+    def __init__(
+        self, http: httpx.AsyncClient, model: str, *, record_tokens: bool = False
+    ) -> None:
+        super().__init__(http, model)
+        self.record_tokens = record_tokens
+
+    @override
+    def request_options(self) -> dict[str, Any]:
+        return REQUEST if self.record_tokens else {}
+
+    @override
+    def extra_facts(self, data: dict[str, Any]) -> dict[str, Any]:
+        return {"tokens": asdict(read_token_data(data))} if self.record_tokens else {}
+
 
 def server_key() -> dict[str, str]:
     """The key as an environment for another process; empty when there is none."""
@@ -61,4 +77,6 @@ async def open_model_server(
         headers={"Authorization": f"Bearer {key}"} if key else {},
         timeout=timeout,
     ) as http:
-        yield ModelServerProvider(http, server.model)
+        yield ModelServerProvider(
+            http, server.model, record_tokens=server.record_tokens
+        )

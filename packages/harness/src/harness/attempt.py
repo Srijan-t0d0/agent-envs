@@ -61,8 +61,13 @@ class ProviderCalls:
     def totals(self, decisions: int) -> Message:
         rows = self.rows()
         usages = [row["usage"] for row in rows]
+        # The decisions keep the tokens; thousands of them would bury a summary.
+        facts = [
+            {name: value for name, value in row.items() if name != "tokens"}
+            for row in rows
+        ]
         return {
-            "provider_calls": rows,
+            "provider_calls": facts,
             "failed_provider_calls": getattr(self.provider, "failed_calls", [])[
                 self.failed_start :
             ],

@@ -134,7 +134,13 @@ def test_queue_rows_round_trip(tmp_path: Path) -> None:
     rows = queue.rows(job)
     attempt = root / "artifacts" / claimed["id"]
     attempt.mkdir(parents=True)
-    snapshot = {"tables": {"token": ["b" * 64]}, "usage": result["usage"]}
+    tokens = {"prompt_token_ids": [1, 2], "reply_token_ids": [3]}
+    snapshot = {
+        "tables": {"token": ["b" * 64]},
+        "usage": result["usage"],
+        "record_tokens": True,
+        "tokens": tokens,
+    }
     (attempt / "snapshot.json").write_text(json.dumps(snapshot))
     (attempt / "trajectory.jsonl").write_text(json.dumps(snapshot) + "\n")
     export_attempts(root, rows, metadata, archive)
@@ -160,6 +166,7 @@ def test_queue_rows_round_trip(tmp_path: Path) -> None:
         r'{"message":"private\u002dexample\u002dvalue"}',
         r'{"message":"Bearer\u0020abc123"}',
         '{"prompt_tokens":"secret"}',
+        '{"prompt_token_ids":["secret"]}',
         '{"total_tokens":true}',
         '{"token":"' + "b" * 64 + '"}',
         '{"tables":{"token":["not-a-digest"]}}',

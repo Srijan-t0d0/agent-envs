@@ -149,6 +149,7 @@ async def tools(world: World) -> Message:
         command += ["--script", "/tmp/script.json"]
     elif server is not None:
         command += ["--model-url", server.url]
+        command += ["--record-tokens"] if server.record_tokens else []
         env = server_key()
     else:
         env["OPENROUTER_API_KEY"] = os.environ["OPENROUTER_API_KEY"]

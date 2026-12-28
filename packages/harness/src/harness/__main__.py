@@ -40,6 +40,11 @@ async def main() -> int:
         help="ask --model on this OpenAI-compatible server, such as http://HOST:8000/v1",
     )
     parser.add_argument(
+        "--record-tokens",
+        action="store_true",
+        help="log token IDs and log-probabilities; needs --model-url",
+    )
+    parser.add_argument(
         "--log",
         type=Path,
         default=Path("runs/episode.jsonl"),
@@ -76,11 +81,15 @@ async def main() -> int:
     routing = pinned(args.only) or ({"sort": args.sort} if args.sort else None)
     if routing and args.model_url is not None:
         raise SystemExit("--only and --sort are for OpenRouter, not for --model-url")
+    if args.record_tokens and args.model_url is None:
+        raise SystemExit("--record-tokens needs --model-url")
     model: AbstractAsyncContextManager[ScriptedProvider | OpenRouterProvider]
     if args.script is not None:
         model = nullcontext(ScriptedProvider(load_script(args.script)))
     elif args.model_url is not None:
-        server = ModelServer(url=args.model_url, model=args.model)
+        server = ModelServer(
+            url=args.model_url, model=args.model, record_tokens=args.record_tokens
+        )
         model = open_model_server(server, timeout=120)
     else:
         model = open_provider(args.model, key, routing=routing, timeout=120)
