@@ -8,9 +8,9 @@ async function prepare(page: Page) {
   await page.getByRole("button", { name: "Add people", exact: true }).click();
   await page.getByRole("radio", { name: /Create a new channel/ }).check();
   await page.getByRole("button", { name: "Continue" }).click();
-  await page.getByRole("combobox", { name: "Add specific people" }).fill("Ben");
+  await page.getByRole("combobox", { name: "Coworkers" }).fill("Ben");
   await page.keyboard.press("Enter");
-  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await page.getByRole("button", { name: "Done", exact: true }).click();
   return page.getByRole("alertdialog", { name: /Create a new channel/ });
 }
 
@@ -65,9 +65,7 @@ test("rejection preserves state and permits correction", async ({
   await expect(confirm.getByRole("alert")).toContainText("user_not_found");
   expect(await world.memberRows()).toEqual(before);
   await confirm.getByRole("button", { name: "Back" }).click();
-  await expect(
-    page.getByRole("combobox", { name: "Add specific people" }),
-  ).toBeFocused();
+  await expect(page.getByRole("combobox", { name: "Coworkers" })).toBeFocused();
 });
 
 test("late replacement does not override navigation", async ({ page }) => {

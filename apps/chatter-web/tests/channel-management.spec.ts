@@ -1,4 +1,5 @@
 import { test, expect } from "./world";
+import { createChannel } from "./steps";
 
 test("channel metadata events appear immediately and persist without message actions", async ({
   page,
@@ -13,7 +14,7 @@ test("channel metadata events appear immediately and persist without message act
       .click();
     await page.getByRole("button", { name: `Edit ${label}` }).click();
     await page.getByLabel(label, { exact: true }).fill(value);
-    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await page.getByRole("button", { name: /^Save( Changes)?$/ }).click();
     await page.getByRole("button", { name: "Close details" }).click();
   }
   await edit("general", "Channel name", "general-renamed");
@@ -28,7 +29,7 @@ test("channel metadata events appear immediately and persist without message act
   await expect(
     page.getByText("Ana Silva set the description to “New description”."),
   ).toBeVisible();
-  await expect(page.getByLabel("Message #general-renamed")).toHaveValue(
+  await expect(page.getByLabel("Message #general-renamed")).toHaveText(
     "Unsent channel draft",
   );
   const response = await page.request.get(
@@ -63,9 +64,11 @@ test("channel metadata events appear immediately and persist without message act
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
   await page.getByRole("button", { name: "Edit Channel name" }).click();
   await page.getByLabel("Channel name", { exact: true }).fill("engineering");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: "Save Changes" }).click();
   await expect(
-    page.getByRole("dialog", { name: "Edit channel name" }).getByRole("alert"),
+    page
+      .getByRole("dialog", { name: "Rename this channel" })
+      .getByRole("alert"),
   ).toContainText("name_taken");
   expect((await world.snapshot()).message).toEqual(before.message);
   await page.reload();
@@ -86,11 +89,7 @@ test("create and edit channel persist; rejected rename leaves SQL unchanged", as
 }) => {
   await page.goto("/");
   const before = await world.snapshot();
-  await page.getByRole("button", { name: "Add channels" }).click();
-  await page.getByRole("button", { name: "Create channel" }).click();
-  await page.getByLabel("Channel name").fill("ui-project");
-  await page.getByRole("button", { name: "Next" }).click();
-  await page.getByRole("button", { name: "Create", exact: true }).click();
+  await createChannel(page, "ui-project");
   await expect(
     page.getByRole("button", { name: "Details for ui-project" }),
   ).toBeVisible();
@@ -113,7 +112,9 @@ test("create and edit channel persist; rejected rename leaves SQL unchanged", as
   await dialog.getByLabel("Channel name", { exact: true }).fill("general");
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect(
-    page.getByRole("dialog", { name: "Edit channel name" }).getByRole("alert"),
+    page
+      .getByRole("dialog", { name: "Rename this channel" })
+      .getByRole("alert"),
   ).toContainText("name_taken");
   expect((await world.snapshot()).channel).toEqual(saved.channel);
   await page.reload();

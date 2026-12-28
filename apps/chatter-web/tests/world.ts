@@ -169,7 +169,11 @@ async function startWorld(): Promise<World> {
       if (child.exitCode !== null || child.signalCode !== null)
         throw new Error("World server exited");
       try {
-        await fetch(`${backend}/ui/bootstrap`);
+        // A user's first look at Activity notes which reactions are old. Take it
+        // here, so that snapshots show only what a test does.
+        await fetch(`${backend}/ui/activity`, {
+          headers: { Authorization: "Bearer xoxp-ana" },
+        });
         break;
       } catch {
         if (Date.now() > deadline)

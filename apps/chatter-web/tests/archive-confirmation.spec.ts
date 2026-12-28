@@ -1,13 +1,10 @@
 import { test, expect } from "./world";
+import { createChannel } from "./steps";
 import type { Page } from "@playwright/test";
 
 async function openTestChannel(page: Page) {
   await page.goto("/");
-  await page.getByRole("button", { name: "Add channels" }).click();
-  await page.getByRole("button", { name: "Create channel" }).click();
-  await page.getByLabel("Channel name").fill("archive-test");
-  await page.getByRole("button", { name: "Next" }).click();
-  await page.getByRole("button", { name: "Create", exact: true }).click();
+  await createChannel(page, "archive-test");
   await page.getByRole("button", { name: "Details for archive-test" }).click();
   await page.getByRole("tab", { name: "Settings" }).click();
 }

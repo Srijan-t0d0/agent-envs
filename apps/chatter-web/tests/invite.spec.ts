@@ -1,21 +1,24 @@
 import { test, expect } from "./world";
+import { createChannel, preferDisplayNames } from "./steps";
 import type { Page } from "@playwright/test";
 
+/** The invite dialog, which names its channel under the title. */
+function inviteDialog(page: Page, channel: string) {
+  return page
+    .getByRole("dialog", { name: "Add people to channel" })
+    .filter({ hasText: `Add people to ${channel}` });
+}
 async function openInvite(page: Page) {
   await page.goto("/");
-  await page.getByRole("button", { name: "Add channels" }).click();
-  await page.getByRole("button", { name: "Create channel" }).click();
-  await page.getByLabel("Channel name").fill("invite-test");
-  await page.getByRole("button", { name: "Next" }).click();
-  await page.getByRole("button", { name: "Create", exact: true }).click();
+  await createChannel(page, "invite-test");
   await page.getByRole("button", { name: "Details for invite-test" }).click();
   await page.getByRole("tab", { name: /^Members/ }).click();
   const trigger = page.getByRole("button", { name: "Add people", exact: true });
   await trigger.click();
-  return page.getByRole("dialog", { name: "Add people to # invite-test" });
+  return inviteDialog(page, "#invite-test");
 }
 async function pick(page: Page, name: string) {
-  const input = page.getByRole("combobox", { name: "Add specific people" });
+  const input = page.getByRole("combobox", { name: "Coworkers" });
   await input.fill(name);
   await page.keyboard.press("Enter");
 }
@@ -25,6 +28,7 @@ test("display-name search invites the matched user", async ({
   world,
 }) => {
   await world.addDisplayNameFixture();
+  await preferDisplayNames(page);
   const modal = await openInvite(page);
   const input = modal.getByRole("combobox");
   for (const query of ["ben", "Okafor", "tAnGeRiNe"]) {
@@ -37,7 +41,7 @@ test("display-name search invites the matched user", async ({
   await expect(
     modal.getByRole("button", { name: "Remove Tangerine Voyager" }),
   ).toBeVisible();
-  await modal.getByRole("button", { name: "Add", exact: true }).click();
+  await modal.getByRole("button", { name: "Done", exact: true }).click();
   await expect(modal).toBeHidden();
   const channel = new URL(page.url()).searchParams.get("channel");
   expect(
@@ -73,7 +77,7 @@ test("search, remove, cancel and invite two people with persisted membership", a
   expect(await world.memberRows()).toEqual(before);
   expect(calls).toBe(0);
   await page.getByRole("button", { name: "Add people", exact: true }).click();
-  modal = page.getByRole("dialog", { name: "Add people to # invite-test" });
+  modal = inviteDialog(page, "#invite-test");
   await pick(page, "Ben");
   await modal.getByRole("combobox").fill("o");
   await page.keyboard.press("ArrowDown");
@@ -82,7 +86,7 @@ test("search, remove, cancel and invite two people with persisted membership", a
   await expect(
     modal.getByRole("button", { name: "Remove Cho Min-jun" }),
   ).toBeVisible();
-  await modal.getByRole("button", { name: "Add", exact: true }).click();
+  await modal.getByRole("button", { name: "Done", exact: true }).click();
   await expect(modal).toBeHidden();
   const channel = new URL(page.url()).searchParams.get("channel");
   const members = (await world.memberRows())
@@ -117,9 +121,9 @@ test("private history disclosure precedes selection and cancellation never write
     "New members will be able to see all history in #leads.",
   );
   await expect(warning.getByRole("button", { name: "Continue" })).toBeFocused();
-  await expect(
-    page.getByRole("combobox", { name: "Add specific people" }),
-  ).toHaveCount(0);
+  await expect(page.getByRole("combobox", { name: "Coworkers" })).toHaveCount(
+    0,
+  );
   await page.keyboard.press("Escape");
   await expect(warning).toBeHidden();
   await expect(trigger).toBeFocused();
@@ -128,7 +132,7 @@ test("private history disclosure precedes selection and cancellation never write
   await expect(trigger).toBeFocused();
   await trigger.click();
   await page.keyboard.press("Enter");
-  let modal = page.getByRole("dialog", { name: "Add people to # leads" });
+  let modal = inviteDialog(page, "🔒leads");
   await expect(modal.getByRole("combobox")).toBeFocused();
   await pick(page, "Ben");
   await page.keyboard.press("Escape");
@@ -137,9 +141,9 @@ test("private history disclosure precedes selection and cancellation never write
   expect(await world.memberRows()).toEqual(before);
   await trigger.click();
   await warning.getByRole("button", { name: "Continue" }).click();
-  modal = page.getByRole("dialog", { name: "Add people to # leads" });
+  modal = inviteDialog(page, "🔒leads");
   await pick(page, "Ben");
-  await modal.getByRole("button", { name: "Add", exact: true }).click();
+  await modal.getByRole("button", { name: "Done", exact: true }).click();
   await expect(modal).toBeHidden();
   expect(
     (await world.memberRows())
@@ -168,7 +172,7 @@ test("multi-user rejection is atomic and displays per-user errors", async ({
       postData: JSON.stringify({ ...data, users: "U0000BEN,UNKNOWN,U0000ANA" }),
     });
   });
-  await modal.getByRole("button", { name: "Add", exact: true }).click();
+  await modal.getByRole("button", { name: "Done", exact: true }).click();
   await expect(modal.getByRole("alert")).toContainText(
     "UNKNOWN: user_not_found",
   );
@@ -201,7 +205,7 @@ test("pending and unknown outcome cannot dispatch again", async ({
   });
   await pick(page, "Ben");
   await pick(page, "Cho");
-  await modal.getByRole("button", { name: "Add", exact: true }).click();
+  await modal.getByRole("button", { name: "Done", exact: true }).click();
   await started;
   await page.keyboard.press("Escape");
   await expect(modal).toBeVisible();
@@ -209,7 +213,7 @@ test("pending and unknown outcome cannot dispatch again", async ({
   release();
   await expect(modal.getByRole("alert")).toContainText("outcome unknown");
   await expect(
-    modal.getByRole("button", { name: "Add", exact: true }),
+    modal.getByRole("button", { name: "Done", exact: true }),
   ).toBeDisabled();
   const channel = new URL(page.url()).searchParams.get("channel");
   expect(

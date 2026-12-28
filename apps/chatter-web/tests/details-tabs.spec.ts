@@ -1,4 +1,5 @@
 import { test, expect } from "./world";
+import { unsentDraftRow } from "./steps";
 
 test("channel tabs support keyboard navigation and announce member search", async ({
   page,
@@ -136,22 +137,10 @@ test("group intro lists all other participants and opens their read-only profile
     await to.fill(name);
     await page.getByRole("option", { name, exact: true }).click();
   }
-  const draftId = new URL(page.url()).searchParams.get("compose");
+  const draftId = new URL(page.url()).searchParams.get("compose")!;
   await expect
     .poll(() => world.composeDraftRows())
-    .toEqual([
-      {
-        user_id: "U0000ANA",
-        id: draftId,
-        users: ["U0000BEN", "U0000CHO", "U0000DIA"],
-        channel: "",
-        name: "",
-        expected_name: "",
-        text: "",
-        revision: expect.any(Number),
-        deleted: false,
-      },
-    ]);
+    .toEqual([unsentDraftRow(draftId, ["U0000BEN", "U0000CHO", "U0000DIA"])]);
   const afterSelection = await world.snapshot();
   expect(afterSelection).toEqual({
     ...before,
@@ -187,12 +176,18 @@ test("group details do not expose channel settings", async ({ page }) => {
   await page.getByLabel("Message Ben Okafor, Cho Min-jun").press("Enter");
   await page.getByRole("link", { name: "Ben Okafor, Cho Min-jun" }).click();
   await page.getByRole("button", { name: /Details for/ }).click();
-  await expect(page.getByRole("tab", { name: "Settings" })).toHaveCount(0);
+  await page.getByRole("tab", { name: "Settings" }).click();
+  const settings = page.getByRole("tabpanel", { name: "Settings" });
+  await expect(settings.getByText("Huddles", { exact: true })).toBeVisible();
+  for (const name of [/Archive channel/, /Delete this channel/, /private/])
+    await expect(settings.getByRole("button", { name })).toHaveCount(0);
+  // Adding people starts another conversation; it never opens the channel invite.
   await page.getByRole("tab", { name: /^Members/ }).click();
+  await page.getByRole("button", { name: "Add people", exact: true }).click();
   await expect(
-    page.getByRole("button", { name: "Add people", exact: true }),
-  ).toHaveCount(0);
+    page.getByRole("dialog", { name: "Add people to this conversation" }),
+  ).toBeVisible();
   await expect(
-    page.getByRole("button", { name: /Archive channel/ }),
+    page.getByRole("dialog", { name: "Add people to channel" }),
   ).toHaveCount(0);
 });
