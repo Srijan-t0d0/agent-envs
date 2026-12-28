@@ -24,7 +24,8 @@ from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from chatter.arguments import validate_text
-from chatter.files import file_object, positive
+from chatter.file_store import file_object
+from chatter.files import positive
 from chatter.links import message_url, workspace_url
 from chatter.models import (
     Channel,

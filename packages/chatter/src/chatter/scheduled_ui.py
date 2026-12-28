@@ -17,6 +17,7 @@ from chatter.conversations import (
     validate_post_message,
 )
 from chatter.forwarding import lock_channels, resolve_delivery_link
+from chatter.group_names import locked_group, update_group_name
 from chatter.models import (
     Channel,
     ComposeDraft,
@@ -26,11 +27,7 @@ from chatter.models import (
     User,
     WorldMeta,
 )
-from chatter.scheduling import (
-    enqueue,
-    pending_projection,
-    validate_schedule_time,
-)
+from chatter.scheduling import enqueue, pending_projection, validate_schedule_time
 from chatter.wire import ApiError, make_ts
 
 
@@ -142,8 +139,6 @@ def detach_working(draft: ComposeDraft) -> None:
 async def resolve_compose(
     session: AsyncSession, user: User, draft: ComposeDraft
 ) -> tuple[str, Any]:
-    from chatter.ui import locked_group
-
     data = compose_drafts.projection(draft.id, draft)
     await compose_drafts.validate_target(session, user, data)
     if draft.message_link is not None:
@@ -173,8 +168,6 @@ async def resolve_compose(
 
 async def apply_group(session: AsyncSession, user: User, group: Any) -> None:
     if group is not None:
-        from chatter.ui import update_group_name
-
         await update_group_name(session, user, *group)
 
 

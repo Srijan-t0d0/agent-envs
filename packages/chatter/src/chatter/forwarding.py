@@ -18,6 +18,7 @@ from chatter.models import (
     MessageReference,
     User,
 )
+from chatter.rich_text import fallback
 from chatter.wire import ApiError, make_ts
 
 
@@ -241,8 +242,6 @@ def body_contains_canonical_link(
 def append_link(
     text: str, blocks: list[dict[str, Any]] | None, link: MessageReference
 ) -> tuple[str, list[dict[str, Any]]]:
-    from chatter.rich_text import fallback
-
     result = copy.deepcopy(blocks) if blocks is not None else []
     if not blocks and text:
         result.append(

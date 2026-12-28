@@ -10,6 +10,7 @@ from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from chatter.arguments import require, timestamp_value
+from chatter.identity import keywords_of
 from chatter.models import (
     ActivityMark,
     Channel,
@@ -58,7 +59,6 @@ def mention_of(user: User | str) -> Any:
     tag = col(Message.text).contains(f"<@{user_id}>", autoescape=True)
     if isinstance(user, str):
         return tag
-    from chatter.identity import keywords_of
 
     keywords = [
         col(Message.text).icontains(k, autoescape=True) for k in keywords_of(user)
@@ -68,7 +68,6 @@ def mention_of(user: User | str) -> Any:
 
 def mentions_text(user: User, text: str) -> bool:
     """Python twin of mention_of(user) for one message's text."""
-    from chatter.identity import keywords_of
 
     lowered = text.lower()
     return f"<@{user.id}>" in text or any(k in lowered for k in keywords_of(user))

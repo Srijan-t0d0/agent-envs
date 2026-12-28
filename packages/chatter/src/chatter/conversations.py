@@ -22,6 +22,7 @@ from chatter.arguments import (
     validate_text,
 )
 from chatter.clock import world_seconds, world_us
+from chatter.file_store import delete_rows, message_files, share
 from chatter.forwarding import (
     message_link_projection,
     snapshot_projection,
@@ -32,6 +33,7 @@ from chatter.models import (
     Channel,
     Emoji,
     Ephemeral,
+    File,
     ForwardSnapshot,
     Member,
     Message,
@@ -41,7 +43,9 @@ from chatter.models import (
     WorldMeta,
 )
 from chatter.rich_text import fallback, validate_blocks
+from chatter.thread_follows import auto_follow, subscribed_roots
 from chatter.ui_auth import current_user, json_body
+from chatter.unreads import read_states, set_marker
 from chatter.wire import (
     ApiError,
     cursor_from,
@@ -250,8 +254,6 @@ async def conversations_info(
         if channel.kind == "im":
             result["user"] = next((uid for uid in ids if uid != user.id), user.id)
     if member is not None:
-        from chatter.unreads import read_states
-
         state = (await read_states(session, user, channel.id))[channel.id]
         result["last_read"] = state["last_read"]
         result["unread_count"] = state["unread_count"]
@@ -801,7 +803,6 @@ async def message_objects(
         grouped.setdefault(reaction.message_ts, {}).setdefault(
             reaction.name, []
         ).append(reaction.user_id)
-    from chatter.files import message_files
 
     files = await message_files(session, channel_id, page_ts)
     pinned: dict[int, str] = {}
@@ -813,8 +814,6 @@ async def message_objects(
     bots = await bot_profiles(session, {row.user_id for row in rows})
     subscribed: set[int] = set()
     if display and viewer is not None:
-        from chatter.threads import subscribed_roots
-
         subscribed = await subscribed_roots(
             session,
             viewer,
@@ -1133,17 +1132,12 @@ async def chat_post_message(
     session.add(message)
     await session.flush()
     if parent_ts is not None:
-        from chatter.threads import auto_follow
-
         await auto_follow(session, channel.id, parent_ts, user.id, body)
     if trusted_files:
-        from chatter.files import share
-
         share(trusted_files, channel.id, message.ts, parent_ts)
         for row in trusted_files:
             session.add(row)
         await session.flush()
-    from chatter.unreads import set_marker
 
     # Posting reads everything up to the new message, as in Slack.
     await set_marker(
@@ -1268,8 +1262,6 @@ async def chat_delete(
     message.message_link = None
     message.edited_ts = None
     session.add(message)
-    from chatter.files import delete_rows
-    from chatter.models import File
 
     # Deleting the sharing message also deletes its files.
     await delete_rows(

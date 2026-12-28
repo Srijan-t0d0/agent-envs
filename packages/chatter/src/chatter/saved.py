@@ -16,7 +16,7 @@ from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from chatter import channel_prefs
-from chatter.arguments import timestamp_value, validate_text
+from chatter.arguments import cursor_page, timestamp_value, validate_text
 from chatter.clock import lock_clock, world_seconds, world_us
 from chatter.conversations import (
     chat_post_message,
@@ -178,8 +178,6 @@ async def saved_rows(
 async def stars_list(
     session: AsyncSession, user: User, args: dict[str, Any]
 ) -> dict[str, Any]:
-    from chatter.apps import cursor_page
-
     count, page = paging_args(args)
     # Messages and starred conversations, newest star first.
     rows: list[SavedItem | ChannelPref] = [

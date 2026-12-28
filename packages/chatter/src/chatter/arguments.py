@@ -2,7 +2,7 @@
 
 from typing import Any
 
-from chatter.wire import ApiError, ts_key
+from chatter.wire import ApiError, cursor_from, cursor_text, ts_key
 
 
 def require(args: dict[str, Any], name: str) -> Any:
@@ -61,3 +61,27 @@ def timestamp_value(value: Any, error: str) -> int:
         return timestamp
     except ValueError as exc:
         raise ApiError(error) from exc
+
+
+def offset_cursor(offset: int) -> str:
+    return cursor_from(f"offset:{offset}")
+
+
+def read_offset_cursor(args: dict[str, Any]) -> int:
+    cursor = page_cursor(args)
+    if not cursor:
+        return 0
+    try:
+        kind, value = cursor_text(cursor).split(":", 1)
+        if kind != "offset" or not value.isdigit():
+            raise ValueError("Invalid offset cursor")
+        return int(value)
+    except ValueError as exc:
+        raise ApiError("invalid_cursor") from exc
+
+
+def cursor_page(items: list[Any], args: dict[str, Any]) -> tuple[list[Any], str]:
+    """Offset cursor pagination for small, stably ordered result lists."""
+    start = read_offset_cursor(args)
+    end = start + page_limit(args)
+    return items[start:end], offset_cursor(end) if end < len(items) else ""

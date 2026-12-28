@@ -17,8 +17,8 @@ from sqlmodel import Session
 
 from chatter import seed
 from chatter.api import METHODS
-from chatter.apps import METHOD_SCOPES
 from chatter.models import Token
+from chatter.scopes import METHOD_SCOPES
 from chatter.ui import create_ui_app
 from chatter.world import drop_world, fresh_world
 

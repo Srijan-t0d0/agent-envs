@@ -7,6 +7,7 @@ from uuid import UUID, uuid4
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from chatter import compose_drafts
 from chatter.arguments import page_cursor, page_limit, require, validate_text
 from chatter.clock import lock_clock
 from chatter.conversations import chat_post_message, validate_post_message
@@ -15,7 +16,9 @@ from chatter.forwarding import (
     lock_channels,
     resolve_delivery_link,
 )
+from chatter.identity import expire_identity
 from chatter.models import Channel, Member, MessageLink, ScheduledMessage, User
+from chatter.saved import deliver_reminders
 from chatter.wire import ApiError, cursor_from, cursor_text, make_ts
 
 
@@ -342,8 +345,6 @@ async def advance_clock(
         )
     ).all()
     # Compose mutexes must precede every channel lock, including across jobs.
-    from chatter import compose_drafts
-
     for row in sorted(
         (row for row in rows if row.origin == "ui"),
         key=lambda row: (row.user_id, row.id),
@@ -400,11 +401,7 @@ async def advance_clock(
             row.error = error.code
             row.revision += 1
             await session.flush()
-    from chatter.saved import deliver_reminders
-
     await deliver_reminders(session, new_clock)
-    from chatter.identity import expire_identity
-
     await expire_identity(session, new_clock)
     if commit:
         await session.commit()

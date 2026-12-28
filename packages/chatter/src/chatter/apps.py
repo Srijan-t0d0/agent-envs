@@ -1,4 +1,4 @@
-"""App/bot identity, OAuth scopes and common Slack SDK methods."""
+"""App, team and bot lookups, plus the Slack SDK's smaller methods."""
 
 from typing import Any
 
@@ -6,13 +6,7 @@ from sqlalchemy import func
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from chatter.arguments import (
-    page_cursor,
-    page_limit,
-    require,
-    timestamp_value,
-    validate_text,
-)
+from chatter.arguments import cursor_page, require, timestamp_value, validate_text
 from chatter.clock import world_seconds
 from chatter.conversations import (
     bot_object,
@@ -36,90 +30,7 @@ from chatter.models import (
 )
 from chatter.standard_emoji import STANDARD_EMOJI
 from chatter.users import user_object
-from chatter.wire import ApiError, cursor_from, cursor_text
-
-# The one scope each public method needs; None means any valid token.
-METHOD_SCOPES: dict[str, str | None] = {
-    "auth.test": None,
-    "bots.info": "users:read",
-    "team.info": "team:read",
-    "emoji.list": "emoji:read",
-    "users.list": "users:read",
-    "users.info": "users:read",
-    "users.getPresence": "users:read",
-    "users.setPresence": "users:write",
-    "users.lookupByEmail": "users:read.email",
-    "users.conversations": "channels:read",
-    "users.profile.get": "users.profile:read",
-    "users.profile.set": "users.profile:write",
-    "dnd.info": "dnd:read",
-    "dnd.setSnooze": "dnd:write",
-    "dnd.endSnooze": "dnd:write",
-    "conversations.list": "channels:read",
-    "conversations.info": "channels:read",
-    "conversations.members": "channels:read",
-    "conversations.history": "channels:history",
-    "conversations.replies": "channels:history",
-    "conversations.mark": "channels:write",
-    "conversations.open": "im:write",
-    "conversations.join": "channels:join",
-    "conversations.create": "channels:manage",
-    "conversations.leave": "channels:manage",
-    "conversations.invite": "channels:manage",
-    "conversations.kick": "channels:manage",
-    "conversations.rename": "channels:manage",
-    "conversations.setTopic": "channels:manage",
-    "conversations.setPurpose": "channels:manage",
-    "conversations.archive": "channels:manage",
-    "conversations.unarchive": "channels:manage",
-    "chat.postMessage": "chat:write",
-    "chat.postEphemeral": "chat:write",
-    "chat.update": "chat:write",
-    "chat.delete": "chat:write",
-    "chat.getPermalink": None,
-    "chat.scheduleMessage": "chat:write",
-    "chat.scheduledMessages.list": "chat:write",
-    "chat.deleteScheduledMessage": "chat:write",
-    "reactions.add": "reactions:write",
-    "reactions.remove": "reactions:write",
-    "reactions.get": "reactions:read",
-    "reactions.list": "reactions:read",
-    "files.upload": "files:write",
-    "files.getUploadURLExternal": "files:write",
-    "files.completeUploadExternal": "files:write",
-    "files.delete": "files:write",
-    "files.info": "files:read",
-    "files.list": "files:read",
-    "search.all": "search:read",
-    "search.files": "search:read",
-    "search.messages": "search:read",
-    "stars.add": "stars:write",
-    "stars.remove": "stars:write",
-    "stars.list": "stars:read",
-    "pins.add": "pins:write",
-    "pins.remove": "pins:write",
-    "pins.list": "pins:read",
-    "reminders.add": "reminders:write",
-    "reminders.complete": "reminders:write",
-    "reminders.delete": "reminders:write",
-    "reminders.list": "reminders:read",
-    "reminders.info": "reminders:read",
-}
-USER_SCOPES = sorted({scope for scope in METHOD_SCOPES.values() if scope})
-
-
-def granted_scopes(stored: str | None) -> list[str]:
-    return USER_SCOPES if stored is None else [s for s in stored.split(",") if s]
-
-
-def check_scope(method: str, scopes: list[str]) -> None:
-    needed = METHOD_SCOPES.get(method)
-    if needed is not None and needed not in scopes:
-        raise ApiError("missing_scope", needed=needed, provided=",".join(scopes))
-
-
-def can_see_email(session: AsyncSession) -> bool:
-    return "users:read.email" in session.info.get("scopes", USER_SCOPES)
+from chatter.wire import ApiError
 
 
 async def can_read(session: AsyncSession, user: User, channel_id: str) -> bool:
@@ -145,30 +56,6 @@ async def readable_channel(
     if not await can_read(session, user, channel_id):
         raise ApiError("channel_not_found")
     return channel_id
-
-
-def offset_cursor(offset: int) -> str:
-    return cursor_from(f"offset:{offset}")
-
-
-def read_offset_cursor(args: dict[str, Any]) -> int:
-    cursor = page_cursor(args)
-    if not cursor:
-        return 0
-    try:
-        kind, value = cursor_text(cursor).split(":", 1)
-        if kind != "offset" or not value.isdigit():
-            raise ValueError("Invalid offset cursor")
-        return int(value)
-    except ValueError as exc:
-        raise ApiError("invalid_cursor") from exc
-
-
-def cursor_page(items: list[Any], args: dict[str, Any]) -> tuple[list[Any], str]:
-    """Offset cursor pagination for small, stably ordered result lists."""
-    start = read_offset_cursor(args)
-    end = start + page_limit(args)
-    return items[start:end], offset_cursor(end) if end < len(items) else ""
 
 
 async def team_object(session: AsyncSession) -> dict[str, Any]:

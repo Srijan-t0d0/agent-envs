@@ -13,8 +13,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from starlette.exceptions import HTTPException
 
 from chatter.apps import METHODS as APP_METHODS
-from chatter.apps import check_scope, granted_scopes
-from chatter.arguments import require, validate_text
+from chatter.arguments import validate_text
 from chatter.conversations import (
     chat_delete,
     chat_post_message,
@@ -43,6 +42,7 @@ from chatter.identity import METHODS as IDENTITY_METHODS
 from chatter.models import Bot, Token, User, WorldMeta
 from chatter.saved import METHODS as SAVED_METHODS
 from chatter.scheduling import delete_scheduled, list_scheduled, schedule_message
+from chatter.scopes import check_scope, granted_scopes
 from chatter.search import METHODS as SEARCH_METHODS
 from chatter.unreads import conversations_mark
 from chatter.users import users_info, users_list
@@ -55,7 +55,6 @@ __all__ = [
     "auth_test",
     "create_app",
     "read_call",
-    "require",
 ]
 
 Handler = Callable[[AsyncSession, User, dict[str, Any]], Awaitable[dict[str, Any]]]

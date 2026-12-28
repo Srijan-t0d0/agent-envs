@@ -1,68 +1,29 @@
-"""Thread follow state and the Threads view.
-
-Slack users follow a thread they started, replied in or were mentioned in,
-and can turn that off ("Turn off notifications for replies") or back on
-("Get notified about new replies"). Explicit choices are ``ThreadSubscription``
-rows; replying or being mentioned in a reply follows the thread again.
+"""The Threads view, thread subscriptions and reply broadcasts.
 
 Private UI routes (like Slack's client-only ``subscriptions.thread.*``):
 ``GET/POST /ui/thread-subscription`` and ``GET /ui/threads``.
 """
 
-import re
 from typing import Any
 
 from fastapi import FastAPI, Request
-from sqlalchemy import func, or_, tuple_
-from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy import func, tuple_
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from chatter.arguments import require
+from chatter.conversations import message_objects, mutation_target
+from chatter.drafts import send_draft
 from chatter.models import Member, Message, ReadMarker, ThreadSubscription, User
+from chatter.thread_follows import following, implicit_follows, set_following
 from chatter.ui_auth import current_user, json_body
+from chatter.unreads import format_ts, member_channel, parse_ts, set_marker
 from chatter.wire import ApiError, make_ts
-
-MENTION = re.compile(r"<@([A-Z0-9]+)>")
-
-
-async def _upsert(
-    session: AsyncSession, user_id: str, channel_id: str, root: int, following: bool
-) -> None:
-    statement = insert(ThreadSubscription).values(
-        user_id=user_id, channel_id=channel_id, thread_ts=root, following=following
-    )
-    await session.exec(  # pyright: ignore[reportCallIssue,reportArgumentType]
-        statement.on_conflict_do_update(
-            index_elements=["user_id", "channel_id", "thread_ts"],
-            set_={"following": following},
-        )
-    )
-
-
-async def auto_follow(
-    session: AsyncSession, channel_id: str, root: int, poster_id: str, text: str
-) -> None:
-    """A reply follows the thread for its author and the members it mentions."""
-    users = {poster_id} | set(MENTION.findall(text or ""))
-    members = set(
-        (
-            await session.exec(
-                select(Member.user_id).where(
-                    Member.channel_id == channel_id, col(Member.user_id).in_(users)
-                )
-            )
-        ).all()
-    )
-    for user_id in sorted(users & (members | {poster_id})):
-        await _upsert(session, user_id, channel_id, root, True)
 
 
 async def _thread_root(
     session: AsyncSession, user: User, args: dict[str, Any]
 ) -> tuple[str, int]:
-    from chatter.unreads import member_channel, parse_ts
-
     channel = await member_channel(session, user, args)
     ts = parse_ts(require(args, "thread_ts"))
     message = await session.get(Message, (channel.id, ts))
@@ -74,69 +35,10 @@ async def _thread_root(
     )
 
 
-async def _implicit(
-    session: AsyncSession, user: User, channel_id: str | None = None
-) -> set[tuple[str, int]]:
-    from chatter.unreads import mention_of
-
-    root = func.coalesce(Message.thread_ts, Message.ts)
-    query = select(Message.channel_id, root).where(
-        col(Message.channel_id).in_(
-            select(Member.channel_id).where(Member.user_id == user.id)
-        ),
-        ~col(Message.deleted),
-        col(Message.subtype).is_(None),
-        or_(col(Message.user_id) == user.id, mention_of(user.id)),
-    )
-    if channel_id is not None:
-        query = query.where(Message.channel_id == channel_id)
-    return {
-        (channel, int(ts))
-        for channel, ts in (await session.exec(query.distinct())).all()
-    }
-
-
-async def following(
-    session: AsyncSession, user: User, channel_id: str, root: int
-) -> bool:
-    row = await session.get(ThreadSubscription, (user.id, channel_id, root))
-    if row is not None:
-        return row.following
-    return (channel_id, root) in await _implicit(session, user, channel_id)
-
-
-async def subscribed_roots(
-    session: AsyncSession, user: User, channel_id: str, roots: list[int]
-) -> set[int]:
-    """Which of these thread roots the user follows (Slack's ``subscribed``)."""
-    if not roots:
-        return set()
-    result = {
-        root
-        for channel, root in await _implicit(session, user, channel_id)
-        if root in roots
-    }
-    for row in (
-        await session.exec(
-            select(ThreadSubscription).where(
-                ThreadSubscription.user_id == user.id,
-                ThreadSubscription.channel_id == channel_id,
-                col(ThreadSubscription.thread_ts).in_(roots),
-            )
-        )
-    ).all():
-        if row.following:
-            result.add(row.thread_ts)
-        else:
-            result.discard(row.thread_ts)
-    return result
-
-
 async def mark_unread(
     session: AsyncSession, user: User, args: dict[str, Any]
 ) -> dict[str, Any]:
     """Thread "Mark unread": the thread read boundary moves to just before ts."""
-    from chatter.unreads import format_ts, parse_ts, set_marker
 
     channel_id, root = await _thread_root(session, user, args)
     ts = parse_ts(require(args, "ts"))
@@ -156,7 +58,7 @@ async def subscription(
         value = args.get("following")
         if not isinstance(value, bool):
             raise ApiError("invalid_arguments")
-        await _upsert(session, user.id, channel_id, root, value)
+        await set_following(session, user.id, channel_id, root, value)
         await session.commit()
     return {
         "channel": channel_id,
@@ -169,9 +71,8 @@ async def followed_threads(
     session: AsyncSession, user: User, limit: int = 50, preview: int = 3
 ) -> dict[str, Any]:
     """Followed threads with replies, newest reply first, with unread state."""
-    from chatter.conversations import message_objects
 
-    keys = await _implicit(session, user)
+    keys = await implicit_follows(session, user)
     explicit = (
         await session.exec(
             select(ThreadSubscription).where(
@@ -262,9 +163,6 @@ async def send_broadcast_draft(
 
     Wraps the draft send (owned by drafts.py) and then flags the new reply.
     """
-    from chatter.conversations import message_objects
-    from chatter.drafts import send_draft
-    from chatter.unreads import parse_ts
 
     if not args.get("thread_ts"):
         raise ApiError("invalid_arguments")
@@ -290,7 +188,6 @@ async def set_reply_broadcast(
     Toggles the channel copy of an existing own thread reply (Slack's
     ``thread_broadcast``); the reply itself always stays in its thread.
     """
-    from chatter.conversations import message_objects, mutation_target
 
     value = args.get("broadcast")
     if not isinstance(value, bool):

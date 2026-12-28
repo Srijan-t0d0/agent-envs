@@ -8,6 +8,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from chatter.arguments import boolean_argument, page_cursor, page_limit, validate_text
 from chatter.models import User, WorldMeta
+from chatter.scopes import can_see_email
 from chatter.wire import ApiError, cursor_from, cursor_text
 
 
@@ -65,7 +66,6 @@ def user_object(user: User, team_id: str, with_locale: bool = False) -> dict[str
 
 def private_email(session: AsyncSession, item: dict[str, Any]) -> dict[str, Any]:
     """Emails are disclosed only to tokens holding users:read.email."""
-    from chatter.apps import can_see_email
 
     if not can_see_email(session):
         item["profile"].pop("email", None)

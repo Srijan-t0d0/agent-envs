@@ -9,7 +9,7 @@ from sqlalchemy import create_engine
 from sqlmodel import Session, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from chatter import ui
+from chatter import group_names, ui
 from chatter.conversations import chat_post_message, conversations_open
 from chatter.models import Channel, ComposeDraft, Draft, Member, Message, User
 from chatter.ui import create_ui_app
@@ -153,7 +153,7 @@ def test_compose_lifecycle_send_and_rollback(
             with pytest.raises(RuntimeError, match="after flush"):
                 await client.post("/ui/compose-send", json=payload)
             monkeypatch.setattr(ui, "chat_post_message", original)
-            original_update = ui.update_group_name
+            original_update = group_names.update_group_name
 
             async def fail_after_name(
                 session: AsyncSession, user: User, channel: Channel, name: str

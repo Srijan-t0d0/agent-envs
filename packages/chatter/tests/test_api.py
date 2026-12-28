@@ -17,7 +17,8 @@ from slack_sdk.web.slack_response import SlackResponse
 from sqlmodel import Session, col, create_engine, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from chatter.api import METHODS, create_app, require
+from chatter.api import METHODS, create_app
+from chatter.arguments import require
 from chatter.models import Channel, Reaction
 from chatter.wire import ApiError
 from chatter.world import User
