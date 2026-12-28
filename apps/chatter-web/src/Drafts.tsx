@@ -180,9 +180,17 @@ export function Drafts({
         if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
         event.preventDefault();
         const index = tabEntries.findIndex(([id]) => id === tab);
-        const next = tabEntries[(index + (event.key === "ArrowRight" ? 1 : tabEntries.length - 1)) % tabEntries.length][0];
+        const next =
+          tabEntries[
+            (index + (event.key === "ArrowRight" ? 1 : tabEntries.length - 1)) %
+              tabEntries.length
+          ][0];
         chooseTab(next);
-        requestAnimationFrame(() => document.querySelector<HTMLElement>(`.draft-tabs [data-tab="${next}"]`)?.focus());
+        requestAnimationFrame(() =>
+          document
+            .querySelector<HTMLElement>(`.draft-tabs [data-tab="${next}"]`)
+            ?.focus(),
+        );
       }}
     >
       {tabEntries.map(([id, label]) => (
@@ -207,16 +215,25 @@ export function Drafts({
           <h1>Drafts &amp; sent</h1>
         </header>
         {tabs}
-        {tab === "sent" ? <Sent load={loadSent} workspace={workspace} onOpen={onOpenSent} onMissingChannels={onMissingChannels} /> : <ScheduledList
-          scheduled={scheduled}
-          workspace={workspace}
-          onEdit={onEditScheduled}
-          onSend={onSendScheduled}
-          onCancelDraft={onCancelScheduled}
-          onRefresh={async () => {
-            await Promise.all([scheduled.refresh(), composeDrafts.refresh()]);
-          }}
-        />}
+        {tab === "sent" ? (
+          <Sent
+            load={loadSent}
+            workspace={workspace}
+            onOpen={onOpenSent}
+            onMissingChannels={onMissingChannels}
+          />
+        ) : (
+          <ScheduledList
+            scheduled={scheduled}
+            workspace={workspace}
+            onEdit={onEditScheduled}
+            onSend={onSendScheduled}
+            onCancelDraft={onCancelScheduled}
+            onRefresh={async () => {
+              await Promise.all([scheduled.refresh(), composeDrafts.refresh()]);
+            }}
+          />
+        )}
       </section>
     );
   return (
@@ -390,7 +407,9 @@ export function Drafts({
               ×
             </button>
           </header>
-          <p id="draft-delete-body">Are you sure you want to delete this draft?</p>
+          <p id="draft-delete-body">
+            Are you sure you want to delete this draft?
+          </p>
           <div className="draft-delete-actions">
             <button onClick={closeDelete}>Cancel</button>
             <button
@@ -448,7 +467,9 @@ export function Drafts({
             const stamp = row.updated ? (
               <time
                 className="draft-time"
-                dateTime={new Date(Math.floor(row.updated / 1000)).toISOString()}
+                dateTime={new Date(
+                  Math.floor(row.updated / 1000),
+                ).toISOString()}
               >
                 {draftTime(row.updated, workspace.worldTime)}
               </time>
@@ -456,7 +477,9 @@ export function Drafts({
             if (row.kind === "draft") {
               const value = row.value;
               const { channel: id, thread_ts: thread } = value.saved;
-              const channel = workspace.channels.find((item) => item.id === id)!;
+              const channel = workspace.channels.find(
+                (item) => item.id === id,
+              )!;
               const busy = Boolean(value.saving) || Boolean(value.error);
               return (
                 <li key={ordinaryKey(id, thread)}>

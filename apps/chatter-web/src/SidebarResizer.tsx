@@ -1,4 +1,9 @@
-import { useEffect, useState, type KeyboardEvent, type PointerEvent } from "react";
+import {
+  useEffect,
+  useState,
+  type KeyboardEvent,
+  type PointerEvent,
+} from "react";
 
 // Slack-style draggable sidebar edge. The width lives in the `--sidebar-width`
 // CSS variable (read by `.workspace-shell`) and persists across reloads.

@@ -312,7 +312,13 @@ export function useDrafts() {
       if (submitted.text !== text || !sameBlocks(submitted.blocks, blocks))
         throw new Error("Draft changed before sending.");
       const generation = value.generation;
-      const posted = postMessage(channel, text, thread || undefined, submitted, fileIds);
+      const posted = postMessage(
+        channel,
+        text,
+        thread || undefined,
+        submitted,
+        fileIds,
+      );
       const work = posted
         .then(() => {
           value.saved = {

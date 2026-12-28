@@ -1,6 +1,11 @@
 /* Parity batch 6 (G3): Activity toolbar, "+" tabs and per-row mark read. */
-.activity-tabs-row { display: flex; align-items: center; }
-.activity-plus { position: relative; }
+.activity-tabs-row {
+  display: flex;
+  align-items: center;
+}
+.activity-plus {
+  position: relative;
+}
 .activity-plus > button,
 .activity-toolbar button,
 .activity-toolbar input[type="search"],
@@ -13,7 +18,11 @@
   font-size: 13px;
   cursor: pointer;
 }
-.activity-plus > button { border-radius: 14px; font-size: 15px; padding: 2px 10px; }
+.activity-plus > button {
+  border-radius: 14px;
+  font-size: 15px;
+  padding: 2px 10px;
+}
 .activity-plus ul {
   position: absolute;
   left: 0;
@@ -28,26 +37,92 @@
   border-radius: 8px;
   box-shadow: 0 6px 20px #0008;
 }
-.activity-plus ul button { display: block; width: 100%; text-align: left; border: 0; background: none; color: inherit; padding: 6px 14px; cursor: pointer; }
-.activity-plus ul button:hover { background: #1164a3; color: #fff; }
-.activity-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 0 20px 8px; font-size: 13px; }
-.activity-toolbar input[type="search"] { cursor: text; min-width: 180px; }
-.activity-toolbar button:disabled { opacity: 0.45; cursor: default; }
-.activity-toggle { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
-.activity-density { display: inline-flex; }
-.activity-density button { border-radius: 0; }
-.activity-density button:first-child { border-radius: 6px 0 0 6px; }
-.activity-density button:last-child { border-radius: 0 6px 6px 0; border-left: 0; }
-.activity-density button[aria-pressed="true"] { background: #fff; color: #1a1d21; }
-.activity-row { position: relative; }
-.activity-mark { position: absolute; right: 120px; top: 8px; opacity: 0; background: #222529; }
+.activity-plus ul button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: 0;
+  background: none;
+  color: inherit;
+  padding: 6px 14px;
+  cursor: pointer;
+}
+.activity-plus ul button:hover {
+  background: #1164a3;
+  color: #fff;
+}
+.activity-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 0 20px 8px;
+  font-size: 13px;
+}
+.activity-toolbar input[type="search"] {
+  cursor: text;
+  min-width: 180px;
+}
+.activity-toolbar button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.activity-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+.activity-density {
+  display: inline-flex;
+}
+.activity-density button {
+  border-radius: 0;
+}
+.activity-density button:first-child {
+  border-radius: 6px 0 0 6px;
+}
+.activity-density button:last-child {
+  border-radius: 0 6px 6px 0;
+  border-left: 0;
+}
+.activity-density button[aria-pressed="true"] {
+  background: #fff;
+  color: #1a1d21;
+}
+.activity-row {
+  position: relative;
+}
+.activity-mark {
+  position: absolute;
+  right: 120px;
+  top: 8px;
+  opacity: 0;
+  background: #222529;
+}
 .activity-row:hover .activity-mark,
-.activity-mark:focus-visible { opacity: 1; }
-.activity-view.is-dense .activity-item { padding: 5px 12px; }
+.activity-mark:focus-visible {
+  opacity: 1;
+}
+.activity-view.is-dense .activity-item {
+  padding: 5px 12px;
+}
 /* B4 (AT2/AT3): header Actions, row hover buttons, selection, Filter by dialog. */
-.activity-header { display: flex; align-items: center; gap: 10px; }
-.activity-header h1 { margin-right: auto; }
-.activity-actions { display: flex; align-items: center; gap: 8px; font-size: 13px; padding-right: 20px; }
+.activity-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.activity-header h1 {
+  margin-right: auto;
+}
+.activity-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  padding-right: 20px;
+}
 .activity-actions button,
 .activity-toolbar .later-menu > button,
 .activity-hover button {
@@ -61,16 +136,48 @@
 }
 .activity-actions .later-menu-list button,
 .activity-hover .later-menu-list button,
-.activity-toolbar .later-menu-list button { border: 0; border-radius: 0; padding: 6px 14px; }
-.activity-toolbar .later-menu-list { left: 0; right: auto; }
-.activity-hover { position: absolute; right: 120px; top: 6px; display: flex; gap: 4px; opacity: 0; background: #222529; border-radius: 6px; }
-.activity-hover .activity-mark { position: static; opacity: 1; }
+.activity-toolbar .later-menu-list button {
+  border: 0;
+  border-radius: 0;
+  padding: 6px 14px;
+}
+.activity-toolbar .later-menu-list {
+  left: 0;
+  right: auto;
+}
+.activity-hover {
+  position: absolute;
+  right: 120px;
+  top: 6px;
+  display: flex;
+  gap: 4px;
+  opacity: 0;
+  background: #222529;
+  border-radius: 6px;
+}
+.activity-hover .activity-mark {
+  position: static;
+  opacity: 1;
+}
 .activity-row:hover .activity-hover,
-.activity-hover:focus-within { opacity: 1; }
-.activity-row.is-selecting { display: flex; align-items: flex-start; }
-.activity-row.is-selecting .activity-item { flex: 1; }
-.activity-select { margin: 14px 0 0 16px; }
-.activity-notice { font-size: 13px; opacity: 0.8; padding: 0 20px; }
+.activity-hover:focus-within {
+  opacity: 1;
+}
+.activity-row.is-selecting {
+  display: flex;
+  align-items: flex-start;
+}
+.activity-row.is-selecting .activity-item {
+  flex: 1;
+}
+.activity-select {
+  margin: 14px 0 0 16px;
+}
+.activity-notice {
+  font-size: 13px;
+  opacity: 0.8;
+  padding: 0 20px;
+}
 .activity-dialog {
   width: min(460px, calc(100vw - 32px));
   padding: 20px 24px;
@@ -79,13 +186,56 @@
   background: #1a1d21;
   color: inherit;
 }
-.activity-dialog::backdrop { background: #0009; }
-.activity-dialog header { display: flex; justify-content: space-between; align-items: center; }
-.activity-dialog h2 { margin: 0 0 8px; }
-.activity-dialog header button { border: 0; background: none; color: inherit; font-size: 24px; cursor: pointer; }
-.activity-dialog fieldset { border: 0; padding: 0; margin: 10px 0; display: grid; gap: 6px; }
-.activity-dialog legend { font-weight: 700; margin-bottom: 6px; }
-.activity-dialog label { display: flex; gap: 8px; align-items: center; }
-.activity-dialog footer { display: flex; justify-content: flex-end; gap: 8px; }
-.activity-dialog footer button { border: 1px solid #ffffff30; border-radius: 6px; padding: 5px 12px; background: none; color: inherit; cursor: pointer; }
-.activity-dialog .activity-primary { background: #007a5a; border-color: #007a5a; color: #fff; font-weight: 600; }
+.activity-dialog::backdrop {
+  background: #0009;
+}
+.activity-dialog header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.activity-dialog h2 {
+  margin: 0 0 8px;
+}
+.activity-dialog header button {
+  border: 0;
+  background: none;
+  color: inherit;
+  font-size: 24px;
+  cursor: pointer;
+}
+.activity-dialog fieldset {
+  border: 0;
+  padding: 0;
+  margin: 10px 0;
+  display: grid;
+  gap: 6px;
+}
+.activity-dialog legend {
+  font-weight: 700;
+  margin-bottom: 6px;
+}
+.activity-dialog label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.activity-dialog footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.activity-dialog footer button {
+  border: 1px solid #ffffff30;
+  border-radius: 6px;
+  padding: 5px 12px;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+.activity-dialog .activity-primary {
+  background: #007a5a;
+  border-color: #007a5a;
+  color: #fff;
+  font-weight: 600;
+}

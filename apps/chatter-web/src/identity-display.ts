@@ -11,7 +11,9 @@ export function applyPreferences(preferences: Preferences) {
   // Color Mode "System" follows the OS setting.
   document.documentElement.dataset.theme =
     preferences.theme === "system"
-      ? window.matchMedia?.("(prefers-color-scheme: light)").matches ? "light" : "dark"
+      ? window.matchMedia?.("(prefers-color-scheme: light)").matches
+        ? "light"
+        : "dark"
       : preferences.theme;
 }
 export function preferences() {
@@ -21,7 +23,9 @@ export function preferences() {
 // Batch 7: components outside the Preferences dialog (the VIP toggle on a
 // profile) save preferences too; App registers the sink that stores them.
 let sink: ((preferences: Preferences) => void) | undefined;
-export function setPreferencesSink(next: ((preferences: Preferences) => void) | undefined) {
+export function setPreferencesSink(
+  next: ((preferences: Preferences) => void) | undefined,
+) {
   sink = next;
 }
 export function preferencesSaved(preferences: Preferences) {
@@ -29,7 +33,11 @@ export function preferencesSaved(preferences: Preferences) {
   sink?.(preferences);
 }
 
-type Person = User & { display_name?: string; status_emoji?: string; status_text?: string };
+type Person = User & {
+  display_name?: string;
+  status_emoji?: string;
+  status_text?: string;
+};
 
 /** The author label used in messages, per the "display name vs full name" preference. */
 export function personName(user: Person | undefined): string | undefined {
@@ -44,10 +52,16 @@ export function personName(user: Person | undefined): string | undefined {
 function zone(): string | undefined {
   return current.timezone || undefined;
 }
-export function formatDateTime(date: Date, options: Intl.DateTimeFormatOptions, timeZone = zone()): string {
+export function formatDateTime(
+  date: Date,
+  options: Intl.DateTimeFormatOptions,
+  timeZone = zone(),
+): string {
   try {
     return new Intl.DateTimeFormat("en-US", {
-      ...(options.hour ? { hourCycle: current.time_format === "24h" ? "h23" : "h12" } : {}),
+      ...(options.hour
+        ? { hourCycle: current.time_format === "24h" ? "h23" : "h12" }
+        : {}),
       ...options,
       ...(timeZone ? { timeZone } : {}),
     }).format(date);
@@ -60,11 +74,20 @@ export function formatClock(date: Date, timeZone = zone()): string {
 }
 /** "Oct 31, 5:00 PM" in the user's zone. */
 export function formatShortDateTime(date: Date): string {
-  return formatDateTime(date, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  return formatDateTime(date, {
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
 }
 /** Calendar day key (YYYY-MM-DD) in the user's zone, for same-day comparisons. */
 export function dayKey(date: Date): string {
-  return formatDateTime(date, { year: "numeric", month: "2-digit", day: "2-digit" }).replace(/(\d+)\/(\d+)\/(\d+)/, "$3-$1-$2");
+  return formatDateTime(date, {
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).replace(/(\d+)\/(\d+)\/(\d+)/, "$3-$1-$2");
 }
 
 export const emojiGlyphs: Record<string, string> = {
@@ -96,8 +119,12 @@ export function statusGlyph(emoji: string | undefined): string {
   return emojiGlyphs[name] ?? emojiGlyph(name) ?? emoji;
 }
 
-export function statusOf(user: Person | undefined): { emoji: string; text: string } | undefined {
+export function statusOf(
+  user: Person | undefined,
+): { emoji: string; text: string } | undefined {
   const emoji = user?.status_emoji ?? user?.profile?.status_emoji;
   const text = user?.status_text ?? user?.profile?.status_text;
-  return emoji || text ? { emoji: statusGlyph(emoji), text: text ?? "" } : undefined;
+  return emoji || text
+    ? { emoji: statusGlyph(emoji), text: text ?? "" }
+    : undefined;
 }

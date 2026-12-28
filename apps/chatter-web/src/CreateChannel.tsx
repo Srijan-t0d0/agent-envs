@@ -54,8 +54,7 @@ export function CreateChannel({
           event.preventDefault();
           if (step === 1) {
             if (name.trim() && !isTaken) setStep(2);
-          }
-          else if (!pending && !unknown) onCreate();
+          } else if (!pending && !unknown) onCreate();
         }}
       >
         <header>
@@ -79,12 +78,18 @@ export function CreateChannel({
                 maxLength={80}
                 value={name}
                 // Slack normalises as you type: lowercase, spaces → "-".
-                onChange={(event) => onName(event.target.value.toLowerCase().replace(/\s/g, "-"))}
+                onChange={(event) =>
+                  onName(event.target.value.toLowerCase().replace(/\s/g, "-"))
+                }
               />
               <span>{80 - name.length}</span>
             </div>
             {isTaken ? (
-              <p id="create-channel-taken" className="create-error" role="alert">
+              <p
+                id="create-channel-taken"
+                className="create-error"
+                role="alert"
+              >
                 That name is already taken by a channel, username, or user group
                 in {team}.
               </p>
@@ -151,7 +156,9 @@ export function CreateChannel({
             <button
               className="create-primary"
               type="submit"
-              disabled={step === 1 ? !name.trim() || isTaken : pending || unknown}
+              disabled={
+                step === 1 ? !name.trim() || isTaken : pending || unknown
+              }
             >
               {step === 1 ? "Next" : pending ? "Creating…" : "Create"}
             </button>

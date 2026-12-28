@@ -1,6 +1,23 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { formatClock, personName, statusOf } from "./identity-display";
-import { getPermalink, loadReplies, markThreadUnread, setReplyBroadcast, setReplyChannelCopy, setThreadFollowing, type LiveMessage, type Message, type User, type Channel } from "./api";
+import {
+  getPermalink,
+  loadReplies,
+  markThreadUnread,
+  setReplyBroadcast,
+  setReplyChannelCopy,
+  setThreadFollowing,
+  type LiveMessage,
+  type Message,
+  type User,
+  type Channel,
+} from "./api";
 import { RichMessage } from "./RichMessage";
 import "./threads.css";
 import { RichEditor } from "./RichEditor";
@@ -34,8 +51,15 @@ type Props = {
   channels: Channel[];
   onUser(id: string): void;
   onChannel(id: string, ts?: string): void;
-  onForwardSource(snapshot: import("./api").MessageTarget, opener: HTMLButtonElement): void;
-  onForward?(message: LiveMessage, opener: HTMLButtonElement | null, rootHasLiveReplies?: boolean): void;
+  onForwardSource(
+    snapshot: import("./api").MessageTarget,
+    opener: HTMLButtonElement,
+  ): void;
+  onForward?(
+    message: LiveMessage,
+    opener: HTMLButtonElement | null,
+    rootHasLiveReplies?: boolean,
+  ): void;
   messageTarget: string | null;
   navigationEpoch: number;
   onMessageUnavailable(): void;
@@ -69,7 +93,10 @@ type Props = {
 function highlightTarget(element: HTMLElement) {
   element.classList.add("is-search-highlight");
   element.setAttribute("data-highlighted", "true");
-  setTimeout(() => { element.classList.remove("is-search-highlight"); element.removeAttribute("data-highlighted"); }, 6000);
+  setTimeout(() => {
+    element.classList.remove("is-search-highlight");
+    element.removeAttribute("data-highlighted");
+  }, 6000);
 }
 
 export function ThreadView({
@@ -110,12 +137,19 @@ export function ThreadView({
   const [notice, setNotice] = useState("");
   const [headerMenu, setHeaderMenu] = useState(false);
   const headerMenuButton = useRef<HTMLButtonElement>(null);
-  const conversationLabel = threadConversationLabel(sourceChannel, users, currentUserId);
+  const conversationLabel = threadConversationLabel(
+    sourceChannel,
+    users,
+    currentUserId,
+  );
   useEffect(() => {
     setBroadcast(false);
     setReplyBroadcast(channel, root, false);
   }, [channel, root, composer.confirmed.length]);
-  useEffect(() => () => setReplyBroadcast(channel, root, false), [channel, root]);
+  useEffect(
+    () => () => setReplyBroadcast(channel, root, false),
+    [channel, root],
+  );
   useEffect(() => {
     if (!notice) return;
     const timer = setTimeout(() => setNotice(""), 4000);
@@ -124,7 +158,10 @@ export function ThreadView({
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
   const content = useRef<HTMLDivElement>(null);
-  const [loadedNavigation, setLoadedNavigation] = useState<{ epoch: number; target: string | null }>();
+  const [loadedNavigation, setLoadedNavigation] = useState<{
+    epoch: number;
+    target: string | null;
+  }>();
   const scrolledNavigation = useRef("");
   const parentCallback = useRef(onParent);
   parentCallback.current = onParent;
@@ -151,7 +188,14 @@ export function ThreadView({
       const parent = result.find((row) => row.ts === root);
       if (!parent || result.some((row) => row.thread_ts !== root))
         throw new Error("Invalid thread response.");
-      const targetMissing = messageTarget && !result.some((row) => row.ts === messageTarget && !row.deleted) && !(messageTarget === root && parent.deleted && result.some((row) => row.ts !== root && !row.deleted));
+      const targetMissing =
+        messageTarget &&
+        !result.some((row) => row.ts === messageTarget && !row.deleted) &&
+        !(
+          messageTarget === root &&
+          parent.deleted &&
+          result.some((row) => row.ts !== root && !row.deleted)
+        );
       result.sort((a, b) =>
         BigInt(a.ts.replace(".", "")) < BigInt(b.ts.replace(".", ""))
           ? -1
@@ -165,36 +209,72 @@ export function ThreadView({
         setFollowOverride(undefined);
         parentCallback.current(parent);
         if (targetMissing) onMessageUnavailable();
-        else setLoadedNavigation({ epoch: navigationEpoch, target: messageTarget });
+        else
+          setLoadedNavigation({
+            epoch: navigationEpoch,
+            target: messageTarget,
+          });
       }
     }
     void read().catch((reason: unknown) => {
-      if (active) setError(reason instanceof Error ? reason.message : "Thread unavailable.");
+      if (active)
+        setError(
+          reason instanceof Error ? reason.message : "Thread unavailable.",
+        );
     });
     return () => {
       active = false;
       abort.abort();
     };
-  }, [channel, root, attempt, composer.confirmed.length, messageEpoch, navigationEpoch, messageTarget]);
+  }, [
+    channel,
+    root,
+    attempt,
+    composer.confirmed.length,
+    messageEpoch,
+    navigationEpoch,
+    messageTarget,
+  ]);
   useLayoutEffect(() => {
     const intent = JSON.stringify([navigationEpoch, messageTarget]);
-    if (!messageTarget || loadedNavigation?.epoch !== navigationEpoch || loadedNavigation.target !== messageTarget || scrolledNavigation.current === intent) return;
-    const element = [...(content.current?.querySelectorAll<HTMLElement>("[data-thread-ts]") ?? [])].find((item) => item.dataset.threadTs === messageTarget);
-    if (element) { scrolledNavigation.current = intent; element.scrollIntoView({ block: "center" }); highlightTarget(element); }
+    if (
+      !messageTarget ||
+      loadedNavigation?.epoch !== navigationEpoch ||
+      loadedNavigation.target !== messageTarget ||
+      scrolledNavigation.current === intent
+    )
+      return;
+    const element = [
+      ...(content.current?.querySelectorAll<HTMLElement>("[data-thread-ts]") ??
+        []),
+    ].find((item) => item.dataset.threadTs === messageTarget);
+    if (element) {
+      scrolledNavigation.current = intent;
+      element.scrollIntoView({ block: "center" });
+      highlightTarget(element);
+    }
   }, [messageTarget, navigationEpoch, loadedNavigation, messages]);
   const byTimestamp = new Map(
     composer.confirmed.map((message) => [message.ts, message]),
   );
   for (const message of messages ?? []) byTimestamp.set(message.ts, message);
   const rootMessage = messages?.find((item) => item.ts === root);
-  const following = followOverride ?? (rootMessage && !rootMessage.deleted ? Boolean(rootMessage.subscribed) : false);
+  const following =
+    followOverride ??
+    (rootMessage && !rootMessage.deleted
+      ? Boolean(rootMessage.subscribed)
+      : false);
   const toggleFollowing = () => {
     const next = !following;
     setFollowOverride(next);
     void setThreadFollowing(channel, root, next)
       .then((value) => {
         setFollowOverride(value);
-        setNotice(value ? "You’ll be notified about new replies." : "You won’t be notified about new replies.");
+        setNotice(
+          value
+            ? "You’ll be notified about new replies."
+            : "You won’t be notified about new replies.",
+        );
       })
       .catch(() => {
         setFollowOverride(!next);
@@ -207,11 +287,22 @@ export function ThreadView({
   const changeChannelCopy = (message: LiveMessage, on: boolean) =>
     setReplyChannelCopy(channel, message.ts, on).then(
       (updated) => {
-        setMessages((old) => old?.map((item) => (item.ts === updated.ts ? updated : item)));
+        setMessages((old) =>
+          old?.map((item) => (item.ts === updated.ts ? updated : item)),
+        );
         onBroadcastChange?.(updated);
-        setNotice(on ? "Reply also sent to the channel." : "Reply removed from the channel.");
+        setNotice(
+          on
+            ? "Reply also sent to the channel."
+            : "Reply removed from the channel.",
+        );
       },
-      () => setNotice(on ? "Couldn’t send the reply to the channel." : "Couldn’t remove the reply from the channel."),
+      () =>
+        setNotice(
+          on
+            ? "Couldn’t send the reply to the channel."
+            : "Couldn’t remove the reply from the channel.",
+        ),
     );
   const displayed = [...byTimestamp.values()]
     .map(resolveMessage)
@@ -276,7 +367,11 @@ export function ThreadView({
               }
             />
           ) : null}
-          <button aria-label="Close thread" className="thread-close" onClick={onClose}>
+          <button
+            aria-label="Close thread"
+            className="thread-close"
+            onClick={onClose}
+          >
             ×
           </button>
         </div>
@@ -320,7 +415,16 @@ export function ThreadView({
                   tabIndex={0}
                   aria-label={`Message from ${name}, ${formatClock(new Date(Number(message.ts.split(".")[0]) * 1000))}.`}
                 >
-                  <button type="button" className="thread-avatar author-avatar" aria-hidden="true" tabIndex={-1} onClick={(event) => { event.currentTarget.focus(); if (message.user) onUser(message.user); }}>
+                  <button
+                    type="button"
+                    className="thread-avatar author-avatar"
+                    aria-hidden="true"
+                    tabIndex={-1}
+                    onClick={(event) => {
+                      event.currentTarget.focus();
+                      if (message.user) onUser(message.user);
+                    }}
+                  >
                     {name
                       .split(" ")
                       .map((part) => part[0])
@@ -329,10 +433,22 @@ export function ThreadView({
                   </button>
                   <div>
                     <strong>
-                      <button type="button" className="author-name" onClick={(event) => { event.currentTarget.focus(); if (message.user) onUser(message.user); }}>{name}</button>
+                      <button
+                        type="button"
+                        className="author-name"
+                        onClick={(event) => {
+                          event.currentTarget.focus();
+                          if (message.user) onUser(message.user);
+                        }}
+                      >
+                        {name}
+                      </button>
                     </strong>
                     {statusOf(user) ? (
-                      <span className="status-emoji" title={statusOf(user)!.text}>
+                      <span
+                        className="status-emoji"
+                        title={statusOf(user)!.text}
+                      >
                         {statusOf(user)!.emoji}
                       </span>
                     ) : null}{" "}
@@ -349,7 +465,18 @@ export function ThreadView({
                       onEdit={(text, blocks, removeForward) =>
                         onChangeMessage(message, text, blocks, removeForward)
                       }
-                      onForward={onForward && canForwardMessage(sourceChannel, message) ? (opener) => onForward(message, opener, displayed.some((item) => item.ts !== root && !item.deleted)) : undefined}
+                      onForward={
+                        onForward && canForwardMessage(sourceChannel, message)
+                          ? (opener) =>
+                              onForward(
+                                message,
+                                opener,
+                                displayed.some(
+                                  (item) => item.ts !== root && !item.deleted,
+                                ),
+                              )
+                          : undefined
+                      }
                       onForwardSource={onForwardSource}
                       onDelete={() => onChangeMessage(message)}
                       users={users}
@@ -358,23 +485,48 @@ export function ThreadView({
                       onChannel={onChannel}
                       channelId={channel}
                       canPin={writable}
-                      hoverActions={<ReactionPicker {...reactionControls(message)} />}
+                      hoverActions={
+                        <ReactionPicker {...reactionControls(message)} />
+                      }
                       replyNotifications={replyNotifications}
                       extraItems={
-                        writable && message.ts !== root && message.user === currentUserId
-                          ? [message.broadcast
-                              ? { key: "unbroadcast", label: "Remove reply from channel…", run: () => setRemoving(message) }
-                              : { key: "broadcast", label: "Send reply to this channel", run: () => void changeChannelCopy(message, true) }]
+                        writable &&
+                        message.ts !== root &&
+                        message.user === currentUserId
+                          ? [
+                              message.broadcast
+                                ? {
+                                    key: "unbroadcast",
+                                    label: "Remove reply from channel…",
+                                    run: () => setRemoving(message),
+                                  }
+                                : {
+                                    key: "broadcast",
+                                    label: "Send reply to this channel",
+                                    run: () =>
+                                      void changeChannelCopy(message, true),
+                                  },
+                            ]
                           : undefined
                       }
                       onMarkUnread={() =>
                         void markThreadUnread(channel, root, message.ts)
-                          .then(() => setNotice("Marked unread. New replies from here on show in Threads."))
-                          .catch(() => setNotice("Couldn’t mark this message unread."))
+                          .then(() =>
+                            setNotice(
+                              "Marked unread. New replies from here on show in Threads.",
+                            ),
+                          )
+                          .catch(() =>
+                            setNotice("Couldn’t mark this message unread."),
+                          )
                       }
                     />
                     {message.broadcast && message.ts !== root ? (
-                      <button type="button" className="thread-broadcast-label" onClick={() => onChannel(channel, message.ts)}>
+                      <button
+                        type="button"
+                        className="thread-broadcast-label"
+                        onClick={() => onChannel(channel, message.ts)}
+                      >
                         Also sent to the channel
                       </button>
                     ) : null}
@@ -419,8 +571,21 @@ export function ThreadView({
               if (!composer.sendDisabled) onSend();
             }}
             disabled={!writable || composer.pending}
-            onEditLast={() => editLastReply(content.current, currentUserId, displayed, root)}
-            attach={composer.onAttach ? <AttachButton disabled={!writable || composer.pending} onFiles={composer.onAttach} channels={channels} channelId={channel} threadTs={root} currentUserId={currentUserId} /> : undefined}
+            onEditLast={() =>
+              editLastReply(content.current, currentUserId, displayed, root)
+            }
+            attach={
+              composer.onAttach ? (
+                <AttachButton
+                  disabled={!writable || composer.pending}
+                  onFiles={composer.onAttach}
+                  channels={channels}
+                  channelId={channel}
+                  threadTs={root}
+                  currentUserId={currentUserId}
+                />
+              ) : undefined
+            }
             actions={
               <>
                 <button
@@ -431,7 +596,9 @@ export function ThreadView({
                     !writable ||
                     (!hasRichContent(composer.draft, composer.blocks) &&
                       !composer.files?.some((f) => f.status === "ready")) ||
-                    Boolean(composer.files?.some((f) => f.status === "uploading")) ||
+                    Boolean(
+                      composer.files?.some((f) => f.status === "uploading"),
+                    ) ||
                     composer.pending ||
                     composer.sendDisabled
                   }
@@ -442,7 +609,10 @@ export function ThreadView({
               </>
             }
           >
-            <PendingChips items={composer.files ?? []} onRemove={(id) => composer.onRemoveFile?.(id)} />
+            <PendingChips
+              items={composer.files ?? []}
+              onRemove={(id) => composer.onRemoveFile?.(id)}
+            />
             <label className="thread-broadcast">
               <input
                 type="checkbox"
@@ -480,16 +650,37 @@ export function ThreadView({
  * B6 (CO1): ↑ in an empty composer edits your last message, via the
  * message row's own "E" shortcut. Returns false when there is none.
  */
-export function editLastMessage(list: HTMLElement | null, selector: string, ts: string | undefined) {
+export function editLastMessage(
+  list: HTMLElement | null,
+  selector: string,
+  ts: string | undefined,
+) {
   if (!list || !ts) return false;
-  const row = [...list.querySelectorAll<HTMLElement>(selector)].find((item) => (item.dataset.messageTs ?? item.dataset.threadTs) === ts);
+  const row = [...list.querySelectorAll<HTMLElement>(selector)].find(
+    (item) => (item.dataset.messageTs ?? item.dataset.threadTs) === ts,
+  );
   if (!row) return false;
   row.scrollIntoView({ block: "nearest" });
-  row.dispatchEvent(new KeyboardEvent("keydown", { key: "e", bubbles: true, cancelable: true }));
+  row.dispatchEvent(
+    new KeyboardEvent("keydown", { key: "e", bubbles: true, cancelable: true }),
+  );
   return true;
 }
-function editLastReply(list: HTMLElement | null, currentUserId: string, messages: Message[], root: string) {
-  const own = [...messages].reverse().find((item) => !item.deleted && item.user === currentUserId && !item.subtype && (item.ts !== root || messages.length === 1));
+function editLastReply(
+  list: HTMLElement | null,
+  currentUserId: string,
+  messages: Message[],
+  root: string,
+) {
+  const own = [...messages]
+    .reverse()
+    .find(
+      (item) =>
+        !item.deleted &&
+        item.user === currentUserId &&
+        !item.subtype &&
+        (item.ts !== root || messages.length === 1),
+    );
   return editLastMessage(list, "[data-thread-ts]", own?.ts);
 }
 
@@ -513,7 +704,9 @@ export function RemoveFromChannelDialog({
   useEffect(() => {
     dialog.current?.showModal();
   }, []);
-  const author = personName(users.find((user) => user.id === message.user)) || "Unknown user";
+  const author =
+    personName(users.find((user) => user.id === message.user)) ||
+    "Unknown user";
   return (
     <dialog
       ref={dialog}
@@ -530,14 +723,27 @@ export function RemoveFromChannelDialog({
     >
       <div className="snippet-dialog-form">
         <h2>Remove from channel</h2>
-        <p>Are you sure you want to remove this message from the channel? The original reply will still be visible in its thread.</p>
+        <p>
+          Are you sure you want to remove this message from the channel? The
+          original reply will still be visible in its thread.
+        </p>
         <blockquote className="remove-from-channel-preview">
           <strong>{author}</strong>
-          <RichMessage text={message.text} blocks={message.blocks} users={users} channels={channels} currentUserId={currentUserId} />
+          <RichMessage
+            text={message.text}
+            blocks={message.blocks}
+            users={users}
+            channels={channels}
+            currentUserId={currentUserId}
+          />
         </blockquote>
         <div className="snippet-dialog-actions">
-          <button type="button" onClick={onCancel}>Cancel</button>
-          <button type="button" className="danger" autoFocus onClick={onRemove}>Remove Message</button>
+          <button type="button" onClick={onCancel}>
+            Cancel
+          </button>
+          <button type="button" className="danger" autoFocus onClick={onRemove}>
+            Remove Message
+          </button>
         </div>
       </div>
     </dialog>
@@ -545,10 +751,15 @@ export function RemoveFromChannelDialog({
 }
 
 /** "# general", a DM partner's name, or a group DM's member names. */
-export function threadConversationLabel(channel: Channel | undefined, users: User[], currentUserId: string) {
+export function threadConversationLabel(
+  channel: Channel | undefined,
+  users: User[],
+  currentUserId: string,
+) {
   if (!channel) return "";
   if (channel.is_im) {
-    const other = channel.members?.find((id) => id !== currentUserId) ?? currentUserId;
+    const other =
+      channel.members?.find((id) => id !== currentUserId) ?? currentUserId;
     return personName(users.find((user) => user.id === other)) || channel.name;
   }
   if (channel.is_mpim) return channel.group_display_name || channel.name;
@@ -574,10 +785,16 @@ function ThreadHeaderMenu({
 }) {
   const menu = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    menu.current?.querySelector<HTMLButtonElement>("[role=menuitem]:not(:disabled)")?.focus();
+    menu.current
+      ?.querySelector<HTMLButtonElement>("[role=menuitem]:not(:disabled)")
+      ?.focus();
     const outside = (event: MouseEvent) => {
       const target = event.target as Node;
-      if (!menu.current?.contains(target) && !(target instanceof Element && target.closest(".thread-kebab"))) onClose();
+      if (
+        !menu.current?.contains(target) &&
+        !(target instanceof Element && target.closest(".thread-kebab"))
+      )
+        onClose();
     };
     document.addEventListener("mousedown", outside);
     return () => document.removeEventListener("mousedown", outside);
@@ -600,19 +817,35 @@ function ThreadHeaderMenu({
         }
         if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
         event.preventDefault();
-        const items = [...(menu.current?.querySelectorAll<HTMLButtonElement>("[role=menuitem]:not(:disabled)") ?? [])];
-        const index = items.indexOf(document.activeElement as HTMLButtonElement);
-        items[(index + (event.key === "ArrowDown" ? 1 : -1) + items.length) % items.length]?.focus();
+        const items = [
+          ...(menu.current?.querySelectorAll<HTMLButtonElement>(
+            "[role=menuitem]:not(:disabled)",
+          ) ?? []),
+        ];
+        const index = items.indexOf(
+          document.activeElement as HTMLButtonElement,
+        );
+        items[
+          (index + (event.key === "ArrowDown" ? 1 : -1) + items.length) %
+            items.length
+        ]?.focus();
       }}
     >
       <button type="button" role="menuitem" onClick={run(onToggleFollowing)}>
-        {following ? "Turn off notifications for replies" : "Get notified about new replies"}
+        {following
+          ? "Turn off notifications for replies"
+          : "Get notified about new replies"}
       </button>
       <button type="button" role="menuitem" onClick={run(onCopyLink)}>
         Copy link
       </button>
       <hr />
-      <button type="button" role="menuitem" disabled title="Split view is not available in Chatter">
+      <button
+        type="button"
+        role="menuitem"
+        disabled
+        title="Split view is not available in Chatter"
+      >
         Open in split view
       </button>
     </div>

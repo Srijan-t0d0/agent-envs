@@ -1,22 +1,49 @@
 import { useEffect, useRef, useState } from "react";
 import { loadProfile, savePreferences, setOwnPresence, type User } from "./api";
 import { Icon, Unavailable } from "./icons";
-import { formatClock, preferences, preferencesSaved, statusGlyph } from "./identity-display";
+import {
+  formatClock,
+  preferences,
+  preferencesSaved,
+  statusGlyph,
+} from "./identity-display";
 
 /** Which own-profile section an edit opens (Slack edits the profile in sections). */
-export type ProfileSection = "header" | "pronunciation" | "contact" | "about" | "start";
+export type ProfileSection =
+  | "header"
+  | "pronunciation"
+  | "contact"
+  | "about"
+  | "start";
 
 function formatStartDate(value: string) {
   const date = new Date(`${value}T00:00:00Z`);
   return Number.isFinite(date.getTime())
-    ? new Intl.DateTimeFormat("en-US", { year: "numeric", month: "long", day: "numeric", timeZone: "UTC" }).format(date)
+    ? new Intl.DateTimeFormat("en-US", {
+        year: "numeric",
+        month: "long",
+        day: "numeric",
+        timeZone: "UTC",
+      }).format(date)
     : value;
 }
 
 /** Profile › More › View files: Search's Files tab filtered to this person (via the URL + popstate). */
 function viewFiles(userId: string) {
   const url = new URL(window.location.href);
-  for (const name of ["message", "thread", "tab", "stype", "from", "in", "date", "on", "has", "sort"]) url.searchParams.delete(name);
+  for (const name of [
+    "message",
+    "thread",
+    "tab",
+    "stype",
+    "from",
+    "in",
+    "date",
+    "on",
+    "has",
+    "sort",
+  ])
+    url.searchParams.delete(name);
   url.searchParams.set("view", "search");
   url.searchParams.set("q", "");
   url.searchParams.set("stype", "files");
@@ -25,7 +52,11 @@ function viewFiles(userId: string) {
   window.dispatchEvent(new PopStateEvent("popstate"));
 }
 /** Own-profile extras for the More menu. */
-type OwnActions = { away?: boolean; onPreferences?(): void; onChanged?(): void };
+type OwnActions = {
+  away?: boolean;
+  onPreferences?(): void;
+  onChanged?(): void;
+};
 
 /** The profile "More" menu (Slack's order); the own profile adds preferences and away. */
 function MoreMenu({ user, own }: { user: User; own?: OwnActions }) {
@@ -66,21 +97,43 @@ function MoreMenu({ user, own }: { user: User; own?: OwnActions }) {
         }
       }}
     >
-      <button aria-label="More" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <button
+        aria-label="More"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      >
         <Icon name="more" />
       </button>
       {open ? (
-        <div className="profile-more-menu" role="menu" aria-label="More profile actions">
-          <button role="menuitem" autoFocus onClick={() => void copy(`@${display}`, "Display name")}>
+        <div
+          className="profile-more-menu"
+          role="menu"
+          aria-label="More profile actions"
+        >
+          <button
+            role="menuitem"
+            autoFocus
+            onClick={() => void copy(`@${display}`, "Display name")}
+          >
             Copy display name: @{display}
           </button>
           {own ? (
             <>
-              <button role="menuitem" disabled={!own.onPreferences} onClick={() => run(() => own.onPreferences?.())}>
+              <button
+                role="menuitem"
+                disabled={!own.onPreferences}
+                onClick={() => run(() => own.onPreferences?.())}
+              >
                 View preferences
               </button>
-              <Unavailable name="Account settings">Account settings</Unavailable>
-              <button role="menuitem" onClick={() => run(() => viewFiles(user.id))}>
+              <Unavailable name="Account settings">
+                Account settings
+              </Unavailable>
+              <button
+                role="menuitem"
+                onClick={() => run(() => viewFiles(user.id))}
+              >
                 View your files
               </button>
               <button
@@ -89,7 +142,9 @@ function MoreMenu({ user, own }: { user: User; own?: OwnActions }) {
                   run(() => {
                     void setOwnPresence(own.away ? "auto" : "away")
                       .then(() => own.onChanged?.())
-                      .catch(() => setNote("Could not change your availability."));
+                      .catch(() =>
+                        setNote("Could not change your availability."),
+                      );
                   })
                 }
               >
@@ -97,14 +152,23 @@ function MoreMenu({ user, own }: { user: User; own?: OwnActions }) {
               </button>
             </>
           ) : (
-            <button role="menuitem" onClick={() => run(() => viewFiles(user.id))}>
+            <button
+              role="menuitem"
+              onClick={() => run(() => viewFiles(user.id))}
+            >
               View files
             </button>
           )}
-          <button role="menuitem" onClick={() => void copy(user.id, "Member ID")}>
+          <button
+            role="menuitem"
+            onClick={() => void copy(user.id, "Member ID")}
+          >
             Copy member ID
           </button>
-          <button role="menuitem" onClick={() => void copy(link, "Link to profile")}>
+          <button
+            role="menuitem"
+            onClick={() => void copy(link, "Link to profile")}
+          >
             Copy link to profile
           </button>
         </div>
@@ -119,7 +183,15 @@ function MoreMenu({ user, own }: { user: User; own?: OwnActions }) {
 }
 
 /** Own profile › View as: preview the profile as a coworker or an external contact. */
-function ViewAsMenu({ team, value, onChange }: { team: string; value: "coworker" | "external"; onChange(next: "coworker" | "external"): void }) {
+function ViewAsMenu({
+  team,
+  value,
+  onChange,
+}: {
+  team: string;
+  value: "coworker" | "external";
+  onChange(next: "coworker" | "external"): void;
+}) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -141,7 +213,11 @@ function ViewAsMenu({ team, value, onChange }: { team: string; value: "coworker"
         }
       }}
     >
-      <button aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <button
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      >
         View as ▾
       </button>
       {open ? (
@@ -190,11 +266,17 @@ function VipToggle({ user }: { user: User }) {
           try {
             preferencesSaved(
               await savePreferences({
-                vip_users: on ? vips.filter((id) => id !== user.id) : [...vips, user.id],
+                vip_users: on
+                  ? vips.filter((id) => id !== user.id)
+                  : [...vips, user.id],
               }),
             );
           } catch (reason) {
-            setError(reason instanceof Error ? reason.message : "Could not update VIPs.");
+            setError(
+              reason instanceof Error
+                ? reason.message
+                : "Could not update VIPs.",
+            );
           } finally {
             setBusy(false);
           }
@@ -243,7 +325,10 @@ export function OwnProfilePanel({
     loadProfile(userId, controller.signal)
       .then(setUser)
       .catch((reason: unknown) => {
-        if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : "Profile unavailable.");
+        if (!controller.signal.aborted)
+          setError(
+            reason instanceof Error ? reason.message : "Profile unavailable.",
+          );
       });
     return () => controller.abort();
   }, [userId, refreshKey]);
@@ -335,14 +420,23 @@ export function Profile({
         ) : null}
       </h2>
       {editable ? (
-        <button className="profile-edit-link" aria-label="Edit Header Section" onClick={() => onEditProfile?.("header")}>
+        <button
+          className="profile-edit-link"
+          aria-label="Edit Header Section"
+          onClick={() => onEditProfile?.("header")}
+        >
           Edit
         </button>
       ) : null}
       {profile?.name_pronunciation ? (
-        <p className="profile-pronunciation">Pronounced {profile.name_pronunciation}</p>
+        <p className="profile-pronunciation">
+          Pronounced {profile.name_pronunciation}
+        </p>
       ) : editable ? (
-        <button className="profile-edit-link" onClick={() => onEditProfile?.("pronunciation")}>
+        <button
+          className="profile-edit-link"
+          onClick={() => onEditProfile?.("pronunciation")}
+        >
           Add name pronunciation
         </button>
       ) : null}
@@ -368,23 +462,31 @@ export function Profile({
         </p>
       ) : null}
       <div className="profile-actions">
-        {self && onSetStatus ? <button onClick={onSetStatus}>Set a status</button> : null}
-        {self && onEditProfile && !onSetStatus ? (
-          <button onClick={() => onEditProfile?.("header")}>Edit Profile</button>
+        {self && onSetStatus ? (
+          <button onClick={onSetStatus}>Set a status</button>
         ) : null}
-        {self && onSetStatus ? null : <button
-          onClick={() => onMessage(user.id)}
-          disabled={user.deleted}
-          title={user.deleted ? "Deactivated account" : undefined}
-        >
-          {user.deleted
-            ? "Deactivated account"
-            : user.id === currentUserId
-              ? "Message yourself"
-              : "Message"}
-        </button>}
+        {self && onEditProfile && !onSetStatus ? (
+          <button onClick={() => onEditProfile?.("header")}>
+            Edit Profile
+          </button>
+        ) : null}
+        {self && onSetStatus ? null : (
+          <button
+            onClick={() => onMessage(user.id)}
+            disabled={user.deleted}
+            title={user.deleted ? "Deactivated account" : undefined}
+          >
+            {user.deleted
+              ? "Deactivated account"
+              : user.id === currentUserId
+                ? "Message yourself"
+                : "Message"}
+          </button>
+        )}
         {self ? (
-          onSetStatus ? <ViewAsMenu team={team} value={viewAs} onChange={setViewAs} /> : null
+          onSetStatus ? (
+            <ViewAsMenu team={team} value={viewAs} onChange={setViewAs} />
+          ) : null
         ) : (
           <>
             {!user.deleted && !user.is_bot ? <VipToggle user={user} /> : null}
@@ -405,7 +507,11 @@ export function Profile({
           <div className="profile-section-head">
             <h3>Contact information</h3>
             {editable ? (
-              <button className="profile-edit-link" aria-label="Edit Contact Information" onClick={() => onEditProfile?.("contact")}>
+              <button
+                className="profile-edit-link"
+                aria-label="Edit Contact Information"
+                onClick={() => onEditProfile?.("contact")}
+              >
                 Edit
               </button>
             ) : null}
@@ -459,12 +565,22 @@ export function Profile({
           <div className="profile-section-head">
             <h3>About me</h3>
             {editable ? (
-              <button className="profile-edit-link" aria-label="Edit about me" onClick={() => onEditProfile?.("about")}>
+              <button
+                className="profile-edit-link"
+                aria-label="Edit about me"
+                onClick={() => onEditProfile?.("about")}
+              >
                 Edit
               </button>
             ) : null}
           </div>
-          {profile?.about_me ? <p>{profile.about_me}</p> : <p className="profile-muted">Tell people a little about yourself.</p>}
+          {profile?.about_me ? (
+            <p>{profile.about_me}</p>
+          ) : (
+            <p className="profile-muted">
+              Tell people a little about yourself.
+            </p>
+          )}
         </section>
       ) : null}
       {profile?.start_date ? (
@@ -472,7 +588,11 @@ export function Profile({
           <div className="profile-section-head">
             <h3>Start date</h3>
             {editable ? (
-              <button className="profile-edit-link" aria-label="Edit Start Date" onClick={() => onEditProfile?.("start")}>
+              <button
+                className="profile-edit-link"
+                aria-label="Edit Start Date"
+                onClick={() => onEditProfile?.("start")}
+              >
                 Edit
               </button>
             ) : null}
@@ -480,7 +600,10 @@ export function Profile({
           <p>{formatStartDate(profile.start_date)}</p>
         </section>
       ) : editable ? (
-        <button className="profile-edit-link profile-add-start" onClick={() => onEditProfile?.("start")}>
+        <button
+          className="profile-edit-link profile-add-start"
+          onClick={() => onEditProfile?.("start")}
+        >
           Add Start Date
         </button>
       ) : null}

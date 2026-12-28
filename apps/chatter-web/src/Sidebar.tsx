@@ -50,9 +50,21 @@ export type MenuItem =
       items?: MenuItem[];
     };
 
-type Opened = { x: number; y: number; label: string; items: MenuItem[]; opener: HTMLElement | null };
+type Opened = {
+  x: number;
+  y: number;
+  label: string;
+  items: MenuItem[];
+  opener: HTMLElement | null;
+};
 
-export function ContextMenu({ menu, onClose }: { menu: Opened; onClose(restore: boolean): void }) {
+export function ContextMenu({
+  menu,
+  onClose,
+}: {
+  menu: Opened;
+  onClose(restore: boolean): void;
+}) {
   const root = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState({ left: menu.x, top: menu.y });
   const [sub, setSub] = useState<number | null>(null);
@@ -63,7 +75,11 @@ export function ContextMenu({ menu, onClose }: { menu: Opened; onClose(restore: 
       left: Math.max(4, Math.min(menu.x, window.innerWidth - box.width - 4)),
       top: Math.max(4, Math.min(menu.y, window.innerHeight - box.height - 4)),
     });
-    root.current?.querySelector<HTMLElement>('[role^="menuitem"]:not([aria-disabled="true"])')?.focus();
+    root.current
+      ?.querySelector<HTMLElement>(
+        '[role^="menuitem"]:not([aria-disabled="true"])',
+      )
+      ?.focus();
   }, [menu]);
   useEffect(() => {
     const away = (event: Event) => {
@@ -83,14 +99,22 @@ export function ContextMenu({ menu, onClose }: { menu: Opened; onClose(restore: 
   function onKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
     const target = event.target as HTMLElement;
     const list = target.closest('[role="menu"]');
-    const items = [...(list?.querySelectorAll<HTMLElement>(':scope > [role^="menuitem"], :scope > .menu-entry > [role^="menuitem"]') ?? [])];
+    const items = [
+      ...(list?.querySelectorAll<HTMLElement>(
+        ':scope > [role^="menuitem"], :scope > .menu-entry > [role^="menuitem"]',
+      ) ?? []),
+    ];
     const index = items.indexOf(target);
     if (event.key === "Escape") {
       event.preventDefault();
       event.stopPropagation();
       if (list !== root.current) {
         setSub(null);
-        (list?.parentElement?.querySelector('[aria-haspopup="menu"]') as HTMLElement | null)?.focus();
+        (
+          list?.parentElement?.querySelector(
+            '[aria-haspopup="menu"]',
+          ) as HTMLElement | null
+        )?.focus();
       } else onClose(true);
     } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
@@ -99,7 +123,11 @@ export function ContextMenu({ menu, onClose }: { menu: Opened; onClose(restore: 
     } else if (event.key === "ArrowLeft" && list !== root.current) {
       event.preventDefault();
       setSub(null);
-      (list?.parentElement?.querySelector('[aria-haspopup="menu"]') as HTMLElement | null)?.focus();
+      (
+        list?.parentElement?.querySelector(
+          '[aria-haspopup="menu"]',
+        ) as HTMLElement | null
+      )?.focus();
     } else if (event.key === "Tab") {
       event.preventDefault();
       onClose(true);
@@ -107,7 +135,8 @@ export function ContextMenu({ menu, onClose }: { menu: Opened; onClose(restore: 
   }
   function render(items: MenuItem[], nested: boolean): ReactNode {
     return items.map((item, index) => {
-      if ("separator" in item) return <div key={index} role="separator" className="menu-separator" />;
+      if ("separator" in item)
+        return <div key={index} role="separator" className="menu-separator" />;
       const role = item.radio ? "menuitemradio" : "menuitem";
       const common = {
         role,
@@ -119,27 +148,45 @@ export function ContextMenu({ menu, onClose }: { menu: Opened; onClose(restore: 
       if (item.items) {
         const open = !nested && sub === index;
         return (
-          <div key={index} className="menu-entry" onMouseEnter={() => !nested && setSub(index)}>
+          <div
+            key={index}
+            className="menu-entry"
+            onMouseEnter={() => !nested && setSub(index)}
+          >
             <button
               {...common}
               aria-haspopup="menu"
               aria-expanded={open}
               onClick={() => setSub(open ? null : index)}
               onKeyDown={(event) => {
-                if (event.key === "ArrowRight" || event.key === "Enter" || event.key === " ") {
+                if (
+                  event.key === "ArrowRight" ||
+                  event.key === "Enter" ||
+                  event.key === " "
+                ) {
                   event.preventDefault();
                   setSub(index);
                   requestAnimationFrame(() =>
-                    root.current?.querySelector<HTMLElement>('.sidebar-submenu [role^="menuitem"]:not([aria-disabled="true"])')?.focus(),
+                    root.current
+                      ?.querySelector<HTMLElement>(
+                        '.sidebar-submenu [role^="menuitem"]:not([aria-disabled="true"])',
+                      )
+                      ?.focus(),
                   );
                 }
               }}
             >
               <span>{item.label}</span>
-              <span className="menu-arrow" aria-hidden="true">▸</span>
+              <span className="menu-arrow" aria-hidden="true">
+                ▸
+              </span>
             </button>
             {open ? (
-              <div className="sidebar-menu sidebar-submenu" role="menu" aria-label={item.label}>
+              <div
+                className="sidebar-menu sidebar-submenu"
+                role="menu"
+                aria-label={item.label}
+              >
                 {render(item.items, true)}
               </div>
             ) : null}
@@ -157,7 +204,11 @@ export function ContextMenu({ menu, onClose }: { menu: Opened; onClose(restore: 
             item.onSelect();
           }}
         >
-          {item.radio ? <span className="menu-radio" aria-hidden="true">{item.checked ? "●" : "○"}</span> : null}
+          {item.radio ? (
+            <span className="menu-radio" aria-hidden="true">
+              {item.checked ? "●" : "○"}
+            </span>
+          ) : null}
           <span>{item.label}</span>
           {item.hint ? <kbd>{item.hint}</kbd> : null}
         </button>
@@ -209,14 +260,27 @@ type Props = {
 /** Slack's muted-conversation glyph: a bell with a slash. */
 function MutedIcon() {
   return (
-    <svg className="icon sidebar-muted-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg
+      className="icon sidebar-muted-icon"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.65"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
       <path d="M5 17h14l-2-4V9a5 5 0 0 0-10 0v4l-2 4Zm5 3h4M3 3l18 18" />
     </svg>
   );
 }
 
 /** Integration: batch 4 stars and notification prefs, as the sidebar sees them. */
-type SidebarPrefs = { starred: string[]; muted: string[]; notifications: Record<string, ChannelNotificationLevel> };
+type SidebarPrefs = {
+  starred: string[];
+  muted: string[];
+  notifications: Record<string, ChannelNotificationLevel>;
+};
 const paid = "Available on paid plans";
 const unavailable = "Not available in this workspace";
 
@@ -232,14 +296,21 @@ export function Sidebar(props: Props) {
   const [inviting, setInviting] = useState(false); // B5: Invite people dialog
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [sort, setSort] = useState<SortOrder>(() =>
-    localStorage.getItem("chatter.sidebar.sort") === "recent" ? "recent" : "alpha",
+    localStorage.getItem("chatter.sidebar.sort") === "recent"
+      ? "recent"
+      : "alpha",
   );
   const [closed, setClosed] = useState<string[]>([]);
   const [savedCount, setSavedCount] = useState(0);
   const [signedOut, setSignedOut] = useState(false);
   const skipReopen = useRef<string | null>(null);
-  const [prefs, setPrefs] = useState<SidebarPrefs>({ starred: [], muted: [], notifications: {} });
-  const currentId = current && "conversation" in current ? current.conversation : null;
+  const [prefs, setPrefs] = useState<SidebarPrefs>({
+    starred: [],
+    muted: [],
+    notifications: {},
+  });
+  const currentId =
+    current && "conversation" in current ? current.conversation : null;
   const currentView = current && "view" in current ? current.view : null;
 
   // DMs closed with "Close conversation"; the server reopens on new messages.
@@ -250,14 +321,22 @@ export function Sidebar(props: Props) {
   useEffect(() => {
     if (!workspace) return;
     const controller = new AbortController();
-    loadClosedConversations(controller.signal).then(setClosed).catch(() => {});
+    loadClosedConversations(controller.signal)
+      .then(setClosed)
+      .catch(() => {});
     return () => controller.abort();
   }, [workspace?.userId, latestDm]);
   // Opening a closed DM (from search, the DM picker, a link…) reopens it.
   useEffect(() => {
     if (skipReopen.current !== currentId) skipReopen.current = null;
-    if (currentId && closed.includes(currentId) && skipReopen.current !== currentId)
-      setConversationClosed(currentId, false).then(setClosed).catch(() => {});
+    if (
+      currentId &&
+      closed.includes(currentId) &&
+      skipReopen.current !== currentId
+    )
+      setConversationClosed(currentId, false)
+        .then(setClosed)
+        .catch(() => {});
   }, [currentId, closed]);
   // "Saved" appears in the sidebar once something has been saved; refetched
   // on "chatter:saved" (Add to saved / remove / to-do changes).
@@ -271,7 +350,9 @@ export function Sidebar(props: Props) {
     if (!workspace) return;
     const controller = new AbortController();
     loadSaved("in_progress", controller.signal, "saved")
-      .then((value) => setSavedCount(value.counts.in_progress + value.counts.completed))
+      .then((value) =>
+        setSavedCount(value.counts.in_progress + value.counts.completed),
+      )
       .catch(() => {});
     return () => controller.abort();
   }, [workspace?.userId, currentView, savedVersion]);
@@ -283,15 +364,21 @@ export function Sidebar(props: Props) {
       muted: workspace?.mutedChannels ?? [],
       notifications: workspace?.channelNotifications ?? {},
     });
-  }, [workspace?.starredChannels, workspace?.mutedChannels, workspace?.channelNotifications]);
+  }, [
+    workspace?.starredChannels,
+    workspace?.mutedChannels,
+    workspace?.channelNotifications,
+  ]);
   useEffect(() => {
     const onChange = (event: Event) => {
       const detail = (event as CustomEvent<ChannelPrefs>).detail;
       if (!detail?.channel) return;
       setPrefs((old) => {
-        const without = (list: string[]) => list.filter((id) => id !== detail.channel);
+        const without = (list: string[]) =>
+          list.filter((id) => id !== detail.channel);
         const notifications = { ...old.notifications };
-        if (detail.notifications === "default") delete notifications[detail.channel];
+        if (detail.notifications === "default")
+          delete notifications[detail.channel];
         else notifications[detail.channel] = detail.notifications;
         return {
           starred: detail.starred
@@ -299,7 +386,9 @@ export function Sidebar(props: Props) {
               ? old.starred
               : [...old.starred, detail.channel]
             : without(old.starred),
-          muted: detail.muted ? [...without(old.muted), detail.channel] : without(old.muted),
+          muted: detail.muted
+            ? [...without(old.muted), detail.channel]
+            : without(old.muted),
           notifications,
         };
       });
@@ -313,7 +402,11 @@ export function Sidebar(props: Props) {
     return () => window.clearTimeout(timer);
   }, [notice]);
 
-  function open(event: MouseEvent<HTMLElement> | ReactKeyboardEvent<HTMLElement>, label: string, items: MenuItem[]) {
+  function open(
+    event: MouseEvent<HTMLElement> | ReactKeyboardEvent<HTMLElement>,
+    label: string,
+    items: MenuItem[],
+  ) {
     event.preventDefault();
     const element = event.currentTarget as HTMLElement;
     const box = element.getBoundingClientRect();
@@ -327,9 +420,14 @@ export function Sidebar(props: Props) {
     });
   }
   const contextKeys = (label: string, items: () => MenuItem[]) => ({
-    onContextMenu: (event: MouseEvent<HTMLElement>) => open(event, label, items()),
+    onContextMenu: (event: MouseEvent<HTMLElement>) =>
+      open(event, label, items()),
     onKeyDown: (event: ReactKeyboardEvent<HTMLElement>) => {
-      if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) open(event, label, items());
+      if (
+        event.key === "ContextMenu" ||
+        (event.shiftKey && event.key === "F10")
+      )
+        open(event, label, items());
     },
   });
   function copy(text: string, done: string) {
@@ -339,28 +437,56 @@ export function Sidebar(props: Props) {
       .catch(() => setNotice("Could not copy to the clipboard."));
   }
   // B3 MS8: the same workspace host as message permalinks (team.info url).
-  const copyLink = (channel: Channel) => void conversationLink(channel.id).then((url) => copy(url, "Link copied."), () => setNotice("Could not copy to the clipboard."));
+  const copyLink = (channel: Channel) =>
+    void conversationLink(channel.id).then(
+      (url) => copy(url, "Link copied."),
+      () => setNotice("Could not copy to the clipboard."),
+    );
   async function markAllRead(channels: Channel[]) {
-    const targets = channels.filter((c) => c.is_member && unreads[c.id]?.unread_count && unreads[c.id]?.latest);
-    await Promise.all(targets.map((c) => markConversation(c.id, unreads[c.id]!.latest).catch(() => {})));
-    setNotice(targets.length ? "Marked all as read." : "Everything is already read.");
+    const targets = channels.filter(
+      (c) =>
+        c.is_member && unreads[c.id]?.unread_count && unreads[c.id]?.latest,
+    );
+    await Promise.all(
+      targets.map((c) =>
+        markConversation(c.id, unreads[c.id]!.latest).catch(() => {}),
+      ),
+    );
+    setNotice(
+      targets.length ? "Marked all as read." : "Everything is already read.",
+    );
     props.onReadChanged();
   }
   const isStarred = (id: string) => prefs.starred.includes(id);
   const isMuted = (id: string) => prefs.muted.includes(id);
   function publish(next: ChannelPrefs) {
-    window.dispatchEvent(new CustomEvent(CHANNEL_PREFS_EVENT, { detail: next }));
+    window.dispatchEvent(
+      new CustomEvent(CHANNEL_PREFS_EVENT, { detail: next }),
+    );
   }
   function toggleStar(channel: Channel) {
     const starred = !isStarred(channel.id);
     void setChannelStarred(channel.id, starred)
       .then(() => loadChannelPrefs(channel.id))
       .then(publish)
-      .catch(() => setNotice(starred ? "Could not star the conversation." : "Could not unstar the conversation."));
+      .catch(() =>
+        setNotice(
+          starred
+            ? "Could not star the conversation."
+            : "Could not unstar the conversation.",
+        ),
+      );
   }
-  function setNotifications(channel: Channel, choice: "all" | "mentions" | "mute" | "unmute") {
+  function setNotifications(
+    channel: Channel,
+    choice: "all" | "mentions" | "mute" | "unmute",
+  ) {
     const changes =
-      choice === "mute" ? { muted: true } : choice === "unmute" ? { muted: false } : { notifications: choice, muted: false };
+      choice === "mute"
+        ? { muted: true }
+        : choice === "unmute"
+          ? { muted: false }
+          : { notifications: choice, muted: false };
     void saveChannelPrefs(channel.id, changes)
       .then(publish)
       .catch(() => setNotice("Could not change notifications."));
@@ -376,9 +502,24 @@ export function Sidebar(props: Props) {
       workspace?.preferences.notifications ?? "mentions",
     );
     return [
-      { label: "All new posts", radio: true, checked: choice === "all", onSelect: () => setNotifications(channel, "all") },
-      { label: "Just mentions", radio: true, checked: choice === "mentions", onSelect: () => setNotifications(channel, "mentions") },
-      { label: "Mute and hide", radio: true, checked: choice === "mute", onSelect: () => setNotifications(channel, "mute") },
+      {
+        label: "All new posts",
+        radio: true,
+        checked: choice === "all",
+        onSelect: () => setNotifications(channel, "all"),
+      },
+      {
+        label: "Just mentions",
+        radio: true,
+        checked: choice === "mentions",
+        onSelect: () => setNotifications(channel, "mentions"),
+      },
+      {
+        label: "Mute and hide",
+        radio: true,
+        checked: choice === "mute",
+        onSelect: () => setNotifications(channel, "mute"),
+      },
     ];
   };
   function channelMenu(channel: Channel): MenuItem[] {
@@ -387,13 +528,19 @@ export function Sidebar(props: Props) {
       {
         label: "Copy",
         items: [
-          { label: "Copy name", onSelect: () => copy(`#${channel.name}`, "Channel name copied.") },
+          {
+            label: "Copy name",
+            onSelect: () => copy(`#${channel.name}`, "Channel name copied."),
+          },
           { label: "Copy link", onSelect: () => copyLink(channel) },
           { label: "Copy huddle link", disabled: unavailable },
         ],
       },
       { separator: true },
-      { label: isStarred(channel.id) ? "Unstar channel" : "Star channel", onSelect: () => toggleStar(channel) },
+      {
+        label: isStarred(channel.id) ? "Unstar channel" : "Star channel",
+        onSelect: () => toggleStar(channel),
+      },
       { separator: true },
       ...notifications(channel),
       { separator: true },
@@ -402,7 +549,9 @@ export function Sidebar(props: Props) {
         items: [
           {
             label: "Mark as read",
-            disabled: unreads[channel.id]?.unread_count ? undefined : "Nothing unread",
+            disabled: unreads[channel.id]?.unread_count
+              ? undefined
+              : "Nothing unread",
             onSelect: () => void markAllRead([channel]),
           },
           { label: "Move channel", disabled: paid },
@@ -412,39 +561,62 @@ export function Sidebar(props: Props) {
       { separator: true },
       channel.is_member
         ? { label: `Leave channel`, onSelect: () => props.onLeave(channel) }
-        : { label: "Leave channel", disabled: "You are not a member of this channel" },
+        : {
+            label: "Leave channel",
+            disabled: "You are not a member of this channel",
+          },
     ];
   }
   function dmMenu(channel: Channel): MenuItem[] {
     return [
-      { label: "Conversation details", onSelect: () => props.onDetails(channel) },
+      {
+        label: "Conversation details",
+        onSelect: () => props.onDetails(channel),
+      },
       {
         label: "Copy",
         items: [
-          { label: "Copy name", onSelect: () => copy(dmName(channel), "Name copied.") },
+          {
+            label: "Copy name",
+            onSelect: () => copy(dmName(channel), "Name copied."),
+          },
           { label: "Copy link", onSelect: () => copyLink(channel) },
           { label: "Copy huddle link", disabled: unavailable },
         ],
       },
       { separator: true },
-      { label: isStarred(channel.id) ? "Unstar conversation" : "Star conversation", onSelect: () => toggleStar(channel) },
       {
-        label: isMuted(channel.id) ? "Unmute conversation" : "Mute conversation",
-        onSelect: () => setNotifications(channel, isMuted(channel.id) ? "unmute" : "mute"),
+        label: isStarred(channel.id)
+          ? "Unstar conversation"
+          : "Star conversation",
+        onSelect: () => toggleStar(channel),
+      },
+      {
+        label: isMuted(channel.id)
+          ? "Unmute conversation"
+          : "Mute conversation",
+        onSelect: () =>
+          setNotifications(channel, isMuted(channel.id) ? "unmute" : "mute"),
       },
       { label: "Open in split view", disabled: unavailable },
-      ...(selfDm(channel) ? [] : [{ separator: true } as const, {
-        label: "Close conversation",
-        onSelect: () =>
-          void setConversationClosed(channel.id, true)
-            .then((ids) => {
-              // Closing the open DM hides it once you navigate elsewhere.
-              if (channel.id === currentId) skipReopen.current = channel.id;
-              setClosed(ids);
-              setNotice(`Closed ${dmName(channel)}.`);
-            })
-            .catch(() => setNotice("Could not close the conversation.")),
-      }]),
+      ...(selfDm(channel)
+        ? []
+        : [
+            { separator: true } as const,
+            {
+              label: "Close conversation",
+              onSelect: () =>
+                void setConversationClosed(channel.id, true)
+                  .then((ids) => {
+                    // Closing the open DM hides it once you navigate elsewhere.
+                    if (channel.id === currentId)
+                      skipReopen.current = channel.id;
+                    setClosed(ids);
+                    setNotice(`Closed ${dmName(channel)}.`);
+                  })
+                  .catch(() => setNotice("Could not close the conversation.")),
+            },
+          ]),
     ];
   }
   const channelSectionMenu = (channels: Channel[]): MenuItem[] => [
@@ -465,8 +637,18 @@ export function Sidebar(props: Props) {
     {
       label: "Filter and sort",
       items: [
-        { label: "Sort alphabetically", radio: true, checked: sort === "alpha", onSelect: () => chooseSort("alpha") },
-        { label: "Sort by most recent", radio: true, checked: sort === "recent", onSelect: () => chooseSort("recent") },
+        {
+          label: "Sort alphabetically",
+          radio: true,
+          checked: sort === "alpha",
+          onSelect: () => chooseSort("alpha"),
+        },
+        {
+          label: "Sort by most recent",
+          radio: true,
+          checked: sort === "recent",
+          onSelect: () => chooseSort("recent"),
+        },
       ],
     },
     { label: "Create a section", disabled: paid },
@@ -483,8 +665,12 @@ export function Sidebar(props: Props) {
     [...list].sort((a, b) => {
       if (sort === "recent") {
         const [x, y] = [recent.indexOf(a.id), recent.indexOf(b.id)];
-        const [ka, kb] = [tsKey(unreads[a.id]?.latest), tsKey(unreads[b.id]?.latest)];
-        if (ka[0] !== kb[0] || ka[1] !== kb[1]) return kb[0] - ka[0] || kb[1] - ka[1];
+        const [ka, kb] = [
+          tsKey(unreads[a.id]?.latest),
+          tsKey(unreads[b.id]?.latest),
+        ];
+        if (ka[0] !== kb[0] || ka[1] !== kb[1])
+          return kb[0] - ka[0] || kb[1] - ka[1];
         if (x !== y) return (x < 0 ? Infinity : x) - (y < 0 ? Infinity : y);
       }
       return label(a).localeCompare(label(b));
@@ -493,11 +679,19 @@ export function Sidebar(props: Props) {
   // Slack moves starred conversations out of Channels / Direct messages.
   const channels = ordered(
     workspace?.channels.filter(
-      (c) => !c.is_im && !c.is_mpim && !c.is_archived && (c.is_member || c.id === selected) && !isStarred(c.id),
+      (c) =>
+        !c.is_im &&
+        !c.is_mpim &&
+        !c.is_archived &&
+        (c.is_member || c.id === selected) &&
+        !isStarred(c.id),
     ) ?? [],
     (c) => c.name,
   );
-  const selfDm = (c: Channel) => Boolean(c.is_im && c.members?.length === 1 && c.members[0] === workspace?.userId);
+  const selfDm = (c: Channel) =>
+    Boolean(
+      c.is_im && c.members?.length === 1 && c.members[0] === workspace?.userId,
+    );
   const dms = ordered(
     workspace?.channels.filter(
       (c) =>
@@ -518,22 +712,34 @@ export function Sidebar(props: Props) {
   // and group DMs use at_mention_count (real @mentions only).
   const mutedMentions = (id: string) => {
     const channel = byId.get(id);
-    return channel?.is_im || channel?.is_mpim ? (unreads[id]?.at_mention_count ?? 0) : (unreads[id]?.mention_count ?? 0);
+    return channel?.is_im || channel?.is_mpim
+      ? (unreads[id]?.at_mention_count ?? 0)
+      : (unreads[id]?.mention_count ?? 0);
   };
   const isUnread = (id: string) =>
     Boolean(isMuted(id) ? mutedMentions(id) : unreads[id]?.unread_count);
   const unreadBadge = (id: string, dm: boolean) => {
     const state = unreads[id];
-    const count = isMuted(id) ? mutedMentions(id) : dm ? state?.unread_count : state?.mention_count;
+    const count = isMuted(id)
+      ? mutedMentions(id)
+      : dm
+        ? state?.unread_count
+        : state?.mention_count;
     const mentions = !dm || isMuted(id);
     return count ? (
-      <span className="unread-badge" aria-label={`${count} ${!mentions ? "unread" : count === 1 ? "mention" : "mentions"}`}>
+      <span
+        className="unread-badge"
+        aria-label={`${count} ${!mentions ? "unread" : count === 1 ? "mention" : "mentions"}`}
+      >
         {count}
       </span>
     ) : null;
   };
   const section = (key: string, label: string, items: () => MenuItem[]) => (
-    <h2 className="sidebar-section-header" {...contextKeys(`${label} section`, items)}>
+    <h2
+      className="sidebar-section-header"
+      {...contextKeys(`${label} section`, items)}
+    >
       <button
         className="sidebar-section-toggle"
         aria-expanded={!collapsed[key]}
@@ -554,11 +760,17 @@ export function Sidebar(props: Props) {
   );
   // A collapsed section still shows the current and unread conversations.
   const visible = (key: string, list: Channel[]) =>
-    collapsed[key] ? list.filter((c) => c.id === currentId || isUnread(c.id)) : list;
+    collapsed[key]
+      ? list.filter((c) => c.id === currentId || isUnread(c.id))
+      : list;
   const rowClass = (id: string) =>
-    [isUnread(id) ? "is-unread" : "", isMuted(id) ? "is-muted" : ""].filter(Boolean).join(" ") || undefined;
+    [isUnread(id) ? "is-unread" : "", isMuted(id) ? "is-muted" : ""]
+      .filter(Boolean)
+      .join(" ") || undefined;
   const rowDescription = (id: string) =>
-    [isUnread(id) ? "unread" : "", isMuted(id) ? "muted" : ""].filter(Boolean).join(", ") || undefined;
+    [isUnread(id) ? "unread" : "", isMuted(id) ? "muted" : ""]
+      .filter(Boolean)
+      .join(", ") || undefined;
   const channelRow = (item: Channel) => (
     <a
       key={item.id}
@@ -578,7 +790,10 @@ export function Sidebar(props: Props) {
     </a>
   );
   const dmRow = (item: Channel) => {
-    const otherId = item.is_im ? (item.members?.find((id) => id !== workspace!.userId) ?? workspace!.userId) : undefined;
+    const otherId = item.is_im
+      ? (item.members?.find((id) => id !== workspace!.userId) ??
+        workspace!.userId)
+      : undefined;
     const other = workspace!.users.find((u) => u.id === otherId);
     const status = statusOf(other);
     return (
@@ -597,7 +812,11 @@ export function Sidebar(props: Props) {
           {selfDm(item) ? <span className="sidebar-you"> (you)</span> : null}
         </span>
         {status ? (
-          <span className="status-emoji" title={status.text} aria-label={`Status: ${status.text}`}>
+          <span
+            className="status-emoji"
+            title={status.text}
+            aria-label={`Status: ${status.text}`}
+          >
             {status.emoji}
           </span>
         ) : null}
@@ -620,8 +839,14 @@ export function Sidebar(props: Props) {
     {
       label: "Tools & settings",
       items: [
-        { label: "Workspace settings", disabled: "Only workspace admins can change settings" },
-        { label: "Manage members", disabled: "Only workspace admins can manage members" },
+        {
+          label: "Workspace settings",
+          disabled: "Only workspace admins can change settings",
+        },
+        {
+          label: "Manage members",
+          disabled: "Only workspace admins can manage members",
+        },
         { label: "Manage apps", disabled: unavailable },
         { label: "Customize workspace", disabled: unavailable },
       ],
@@ -632,7 +857,9 @@ export function Sidebar(props: Props) {
     { separator: true },
     { label: `Sign out of ${team}`, onSelect: () => setSignedOut(true) },
   ];
-  const starredSectionMenu = (): MenuItem[] => [{ label: "Mark all as read", onSelect: () => void markAllRead(starred) }];
+  const starredSectionMenu = (): MenuItem[] => [
+    { label: "Mark all as read", onSelect: () => void markAllRead(starred) },
+  ];
   return (
     <aside className="sidebar" aria-label="Channel sidebar">
       <header className="sidebar-header">
@@ -695,19 +922,27 @@ export function Sidebar(props: Props) {
             ) : null}
           </button>
           {savedCount || currentView === "saved" ? (
-            <button aria-current={currentView === "saved" ? "page" : undefined} onClick={props.onSaved}>
+            <button
+              aria-current={currentView === "saved" ? "page" : undefined}
+              onClick={props.onSaved}
+            >
               <Icon name="star" />
               Saved
             </button>
           ) : null}
-          <button aria-current={currentView === "directories" ? "page" : undefined} onClick={props.onDirectories}>
+          <button
+            aria-current={currentView === "directories" ? "page" : undefined}
+            onClick={props.onDirectories}
+          >
             <Icon name="directory" />
             Directories
           </button>
         </nav>
         <nav className="channel-list sidebar-starred" aria-label="Starred">
           {section("starred", "Starred", starredSectionMenu)}
-          {visible("starred", starred).map((item) => (item.is_im || item.is_mpim ? dmRow(item) : channelRow(item)))}
+          {visible("starred", starred).map((item) =>
+            item.is_im || item.is_mpim ? dmRow(item) : channelRow(item),
+          )}
           {workspace && !starred.length && !collapsed.starred ? (
             <p className="starred-empty">Drag and drop important stuff here</p>
           ) : null}
@@ -724,7 +959,10 @@ export function Sidebar(props: Props) {
             aria-haspopup="menu"
             onClick={(event) =>
               open(event, "Add channels", [
-                { label: "Create a new channel", onSelect: props.onCreateChannel },
+                {
+                  label: "Create a new channel",
+                  onSelect: props.onCreateChannel,
+                },
                 { label: "Browse channels", onSelect: props.onBrowseChannels },
               ])
             }
@@ -740,7 +978,10 @@ export function Sidebar(props: Props) {
             <>
               <button onClick={props.onCompose}>New direct message</button>
               {/* B5 (ID9): Invite people opens the same dialog as Directories › Invite People. */}
-              <button className="sidebar-invite" onClick={() => setInviting(true)}>
+              <button
+                className="sidebar-invite"
+                onClick={() => setInviting(true)}
+              >
                 <Icon name="plus" />
                 Invite people
               </button>
@@ -777,7 +1018,9 @@ export function Sidebar(props: Props) {
           }}
         />
       ) : null}
-      {signedOut ? <SignedOut team={team} onSignIn={() => setSignedOut(false)} /> : null}
+      {signedOut ? (
+        <SignedOut team={team} onSignIn={() => setSignedOut(false)} />
+      ) : null}
     </aside>
   );
 }

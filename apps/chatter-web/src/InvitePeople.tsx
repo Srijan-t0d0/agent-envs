@@ -40,7 +40,10 @@ export function InvitePeople({
   useEffect(() => {
     if (!loadMembers) return;
     const controller = new AbortController();
-    loadDetails(channel.id, controller.signal).then((d) => setMembers(d.members), () => {});
+    loadDetails(channel.id, controller.signal).then(
+      (d) => setMembers(d.members),
+      () => {},
+    );
     return () => controller.abort();
   }, [channel.id, loadMembers]);
   users = users.filter((user) => !members.includes(user.id));
@@ -98,7 +101,13 @@ export function InvitePeople({
         event.stopPropagation();
         if (busy) return;
         // Slack: closing with nobody picked asks "Skip without inviting?".
-        if (!warning && !confirming && !skipping && !selected.length && !everyone)
+        if (
+          !warning &&
+          !confirming &&
+          !skipping &&
+          !selected.length &&
+          !everyone
+        )
           setSkipping(true);
         else cancel();
       }}
@@ -167,11 +176,15 @@ export function InvitePeople({
             <h2 id="invite-title">Skip without inviting?</h2>
           </header>
           <p>
-            You can add members later, but channels are best with at least a
-            few teammates together.
+            You can add members later, but channels are best with at least a few
+            teammates together.
           </p>
           <footer>
-            <button ref={backButton} type="button" onClick={() => setSkipping(false)}>
+            <button
+              ref={backButton}
+              type="button"
+              onClick={() => setSkipping(false)}
+            >
               Back
             </button>
             <button type="button" className="invite-add" onClick={cancel}>
@@ -245,7 +258,11 @@ export function InvitePeople({
           </header>
           <div className="invite-body">
             {isAdmin ? (
-              <div className="invite-scope" role="radiogroup" aria-label="Who to add">
+              <div
+                className="invite-scope"
+                role="radiogroup"
+                aria-label="Who to add"
+              >
                 <label>
                   <input
                     type="radio"
@@ -271,101 +288,107 @@ export function InvitePeople({
               <p className="invite-label">Add specific people</p>
             )}
             {everyone ? null : (
-            <>
-            <div className="invite-input">
-              {selected.map((user) => (
-                <span className="invite-chip" key={user.id}>
-                  {personName(user as never)}
-                  <button
-                    type="button"
+              <>
+                <div className="invite-input">
+                  {selected.map((user) => (
+                    <span className="invite-chip" key={user.id}>
+                      {personName(user as never)}
+                      <button
+                        type="button"
+                        disabled={locked}
+                        aria-label={`Remove ${personName(user as never)}`}
+                        onClick={() => {
+                          setSelected(
+                            selected.filter((item) => item.id !== user.id),
+                          );
+                          input.current?.focus();
+                        }}
+                      >
+                        ×
+                      </button>
+                    </span>
+                  ))}
+                  <input
+                    ref={input}
+                    role="combobox"
+                    aria-label="Coworkers"
+                    aria-expanded="true"
+                    aria-controls="invite-suggestions"
+                    aria-activedescendant={
+                      matches[active]
+                        ? `invite-${matches[active].id}`
+                        : undefined
+                    }
+                    autoComplete="off"
+                    placeholder={selected.length ? "" : "Enter a name or email"}
+                    value={query}
                     disabled={locked}
-                    aria-label={`Remove ${personName(user as never)}`}
-                    onClick={() => {
-                      setSelected(
-                        selected.filter((item) => item.id !== user.id),
-                      );
-                      input.current?.focus();
+                    onChange={(event) => {
+                      setQuery(event.target.value);
+                      setActive(0);
                     }}
-                  >
-                    ×
-                  </button>
-                </span>
-              ))}
-              <input
-                ref={input}
-                role="combobox"
-                aria-label="Coworkers"
-                aria-expanded="true"
-                aria-controls="invite-suggestions"
-                aria-activedescendant={
-                  matches[active] ? `invite-${matches[active].id}` : undefined
-                }
-                autoComplete="off"
-                placeholder={selected.length ? "" : "Enter a name or email"}
-                value={query}
-                disabled={locked}
-                onChange={(event) => {
-                  setQuery(event.target.value);
-                  setActive(0);
-                }}
-                onKeyDown={(event) => {
-                  if (event.key === "ArrowDown" && matches.length) {
-                    event.preventDefault();
-                    setActive((active + 1) % matches.length);
-                  } else if (event.key === "ArrowUp" && matches.length) {
-                    event.preventDefault();
-                    setActive((active - 1 + matches.length) % matches.length);
-                  } else if (event.key === "Enter") {
-                    event.preventDefault();
-                    if (matches[active]) select(matches[active]);
-                  } else if (
-                    event.key === "Backspace" &&
-                    !query &&
-                    selected.length
-                  )
-                    setSelected(selected.slice(0, -1));
-                }}
-              />
-            </div>
-            <p className="invite-label">
-              {query ? "Search results" : "Suggestions"}
-            </p>
-            <div
-              id="invite-suggestions"
-              role="listbox"
-              aria-label="Suggestions"
-              className="invite-suggestions"
-            >
-              {matches.map((user, index) => (
-                <div
-                  id={`invite-${user.id}`}
-                  role="option"
-                  aria-selected={index === active}
-                  className={
-                    index === active ? "invite-option active" : "invite-option"
-                  }
-                  key={user.id}
-                  onMouseDown={(event) => event.preventDefault()}
-                  onClick={() => select(user)}
-                >
-                  <span className="invite-avatar" aria-hidden="true">
-                    {(personName(user as never))
-                      .slice(0, 1)
-                      .toUpperCase()}
-                  </span>
-                  <span>{personName(user as never)}</span>
-                  <span className="invite-plus" aria-hidden="true">
-                    +
-                  </span>
+                    onKeyDown={(event) => {
+                      if (event.key === "ArrowDown" && matches.length) {
+                        event.preventDefault();
+                        setActive((active + 1) % matches.length);
+                      } else if (event.key === "ArrowUp" && matches.length) {
+                        event.preventDefault();
+                        setActive(
+                          (active - 1 + matches.length) % matches.length,
+                        );
+                      } else if (event.key === "Enter") {
+                        event.preventDefault();
+                        if (matches[active]) select(matches[active]);
+                      } else if (
+                        event.key === "Backspace" &&
+                        !query &&
+                        selected.length
+                      )
+                        setSelected(selected.slice(0, -1));
+                    }}
+                  />
                 </div>
-              ))}
-            </div>
-            {!matches.length ? (
-              <p role="status" className="invite-empty">
-                No people found.
-              </p>
-            ) : null}
-            </>
+                <p className="invite-label">
+                  {query ? "Search results" : "Suggestions"}
+                </p>
+                <div
+                  id="invite-suggestions"
+                  role="listbox"
+                  aria-label="Suggestions"
+                  className="invite-suggestions"
+                >
+                  {matches.map((user, index) => (
+                    <div
+                      id={`invite-${user.id}`}
+                      role="option"
+                      aria-selected={index === active}
+                      className={
+                        index === active
+                          ? "invite-option active"
+                          : "invite-option"
+                      }
+                      key={user.id}
+                      onMouseDown={(event) => event.preventDefault()}
+                      onClick={() => select(user)}
+                    >
+                      <span className="invite-avatar" aria-hidden="true">
+                        {personName(user as never)
+                          .slice(0, 1)
+                          .toUpperCase()}
+                      </span>
+                      <span>{personName(user as never)}</span>
+                      <span className="invite-plus" aria-hidden="true">
+                        +
+                      </span>
+                    </div>
+                  ))}
+                </div>
+                {!matches.length ? (
+                  <p role="status" className="invite-empty">
+                    No people found.
+                  </p>
+                ) : null}
+              </>
             )}
             {error ? (
               <p role="alert">
@@ -398,12 +421,16 @@ export function InvitePeople({
                 <button
                   type="button"
                   className="invite-add"
-                  disabled={locked || (everyone ? !users.length : !selected.length)}
+                  disabled={
+                    locked || (everyone ? !users.length : !selected.length)
+                  }
                   onClick={() =>
                     replacement
                       ? setConfirming(true)
                       : onInvite(
-                          everyone ? users.map((user) => user.id) : selected.map((user) => user.id),
+                          everyone
+                            ? users.map((user) => user.id)
+                            : selected.map((user) => user.id),
                         )
                   }
                 >

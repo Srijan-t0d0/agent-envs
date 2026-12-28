@@ -979,7 +979,9 @@ button {
   border-bottom: 1px solid var(--border);
   font-size: 14px;
 }
-.message-target-read-error button { flex: none; }
+.message-target-read-error button {
+  flex: none;
+}
 .channel-header {
   height: 49px;
   min-height: 49px;
@@ -1806,19 +1808,69 @@ button {
   color: inherit;
   background: var(--surface);
 }
-.forward-dialog::backdrop { background: rgb(0 0 0 / 65%); }
-.forward-dialog header, .forward-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.forward-dialog h2 { font-size: 20px; margin: 0 0 16px; }
-.forward-dialog label { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
-.forward-dialog input { flex: 1; min-width: 0; }
-.forward-destinations { max-height: 160px; overflow: auto; display: grid; margin-bottom: 12px; }
-.forward-destinations button { text-align: left; }
-.forward-destinations button.highlighted { background: var(--hover, rgba(255,255,255,0.08)); }
-.forward-footer { display: block; margin-top: 6px; color: var(--muted, inherit); font-size: 0.9em; }
-.forward-quote { margin: 10px 0; padding: 10px; border: 1px solid var(--border); border-radius: 4px; overflow-wrap: anywhere; }
-.forward-link { padding: 0; border: 0; background: none; color: #79b8ff; cursor: pointer; font: inherit; }
-.forward-actions { margin-top: 16px; }
-.forward-hint { font-size: 12px; }
+.forward-dialog::backdrop {
+  background: rgb(0 0 0 / 65%);
+}
+.forward-dialog header,
+.forward-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.forward-dialog h2 {
+  font-size: 20px;
+  margin: 0 0 16px;
+}
+.forward-dialog label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.forward-dialog input {
+  flex: 1;
+  min-width: 0;
+}
+.forward-destinations {
+  max-height: 160px;
+  overflow: auto;
+  display: grid;
+  margin-bottom: 12px;
+}
+.forward-destinations button {
+  text-align: left;
+}
+.forward-destinations button.highlighted {
+  background: var(--hover, rgba(255, 255, 255, 0.08));
+}
+.forward-footer {
+  display: block;
+  margin-top: 6px;
+  color: var(--muted, inherit);
+  font-size: 0.9em;
+}
+.forward-quote {
+  margin: 10px 0;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  overflow-wrap: anywhere;
+}
+.forward-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #79b8ff;
+  cursor: pointer;
+  font: inherit;
+}
+.forward-actions {
+  margin-top: 16px;
+}
+.forward-hint {
+  font-size: 12px;
+}
 
 /* V3 lean: unreads, mark read/unread and Activity. */
 .channel-list a.is-unread {
@@ -1976,9 +2028,24 @@ button {
 }
 
 /* Row 21: author name / avatar open the member profile. */
-button.author-name { padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: inherit; cursor: pointer; }
-button.author-name:hover { text-decoration: underline; }
-button.author-avatar { border: 0; cursor: pointer; font: inherit; padding: 0; }
+button.author-name {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: inherit;
+  cursor: pointer;
+}
+button.author-name:hover {
+  text-decoration: underline;
+}
+button.author-avatar {
+  border: 0;
+  cursor: pointer;
+  font: inherit;
+  padding: 0;
+}
 
 /* Draggable sidebar edge (SidebarResizer.tsx). */
 .sidebar-resizer {

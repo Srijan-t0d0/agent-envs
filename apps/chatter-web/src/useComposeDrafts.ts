@@ -213,12 +213,21 @@ export function useComposeDrafts(initialId?: string) {
         while (!sameComposeContent(value.current, value.saved)) {
           const generation = value.generation;
           const removePreview = value.removeLinkPreview;
-          const submitted = { ...value.current, revision: value.saved.revision };
+          const submitted = {
+            ...value.current,
+            revision: value.saved.revision,
+          };
           value.saved = await saveComposeDraft(submitted, removePreview);
-          value.current = generation === value.generation
-            ? { ...value.saved }
-            : { ...value.current, revision: value.saved.revision };
-          if (removePreview && (!value.saved.message_link || !value.saved.message_link.preview_enabled)) value.removeLinkPreview = false;
+          value.current =
+            generation === value.generation
+              ? { ...value.saved }
+              : { ...value.current, revision: value.saved.revision };
+          if (
+            removePreview &&
+            (!value.saved.message_link ||
+              !value.saved.message_link.preview_enabled)
+          )
+            value.removeLinkPreview = false;
           changed();
         }
       } catch (reason) {
@@ -249,8 +258,17 @@ export function useComposeDrafts(initialId?: string) {
     if (!value.fetching && value.saved.revision === 0 && value.generation === 0)
       value.known = true;
     const next = { ...value.current, ...patch };
-    if (next.message_link && !containsMessageLink(next.text, next.blocks, next.message_link.permalink)) next.message_link = null;
-    if (value.current.message_link?.preview_enabled && next.message_link && !next.message_link.preview_enabled) value.removeLinkPreview = true;
+    if (
+      next.message_link &&
+      !containsMessageLink(next.text, next.blocks, next.message_link.permalink)
+    )
+      next.message_link = null;
+    if (
+      value.current.message_link?.preview_enabled &&
+      next.message_link &&
+      !next.message_link.preview_enabled
+    )
+      value.removeLinkPreview = true;
     if (!next.message_link) value.removeLinkPreview = false;
     value.current = next;
     value.generation++;
@@ -489,7 +507,9 @@ export function useComposeDrafts(initialId?: string) {
                   scheduled_id: result.draft.scheduled_id,
                   scheduled_revision: result.draft.scheduled_revision,
                   thread_ts: result.draft.thread_ts,
-                  ...(result.draft.message_link == null ? { message_link: null } : {}),
+                  ...(result.draft.message_link == null
+                    ? { message_link: null }
+                    : {}),
                 };
           changed();
         })

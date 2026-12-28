@@ -84,13 +84,39 @@
   margin: 6px 0;
   background: #ffffff20;
 }
-.reminder-dialog { width: min(420px, calc(100vw - 32px)); }
-.reminder-dialog .reminder-field { display: grid; grid-template-columns: 56px 1fr; }
-.reminder-dialog .reminder-date { display: flex; align-items: center; gap: 8px; }
-.reminder-actions, .delete-message-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
-.reminder-actions .is-primary { background: #007a5a; color: #fff; }
-.delete-message-dialog .delete-message-actions .is-danger { background: #e01e5a; color: #fff; }
-.delete-message-preview { margin-top: 12px; padding: 10px; border: 1px solid var(--border); border-radius: 6px; }
+.reminder-dialog {
+  width: min(420px, calc(100vw - 32px));
+}
+.reminder-dialog .reminder-field {
+  display: grid;
+  grid-template-columns: 56px 1fr;
+}
+.reminder-dialog .reminder-date {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.reminder-actions,
+.delete-message-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}
+.reminder-actions .is-primary {
+  background: #007a5a;
+  color: #fff;
+}
+.delete-message-dialog .delete-message-actions .is-danger {
+  background: #e01e5a;
+  color: #fff;
+}
+.delete-message-preview {
+  margin-top: 12px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
 .message-notice-action {
   color: #36c5f0;
   text-decoration: underline;

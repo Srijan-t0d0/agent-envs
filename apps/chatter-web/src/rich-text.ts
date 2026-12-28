@@ -16,7 +16,8 @@ export const BROADCASTS: { range: BroadcastRange; description: string }[] = [
   { range: "here", description: "Notify every online member in this channel." },
   { range: "everyone", description: "Notify everyone in your workspace." },
 ];
-export const isBroadcast = (v: unknown): v is BroadcastRange => v === "here" || v === "channel" || v === "everyone";
+export const isBroadcast = (v: unknown): v is BroadcastRange =>
+  v === "here" || v === "channel" || v === "everyone";
 export type RichSection = { type: "rich_text_section"; elements: RichInline[] };
 export type RichElement =
   | RichSection
@@ -43,14 +44,21 @@ export type RichBlock =
   | { type: "divider"; block_id?: string };
 export type RichBlocks = RichBlock[];
 
-export function containsMessageLink(text: string, blocks: RichBlocks | null | undefined, url: string): boolean {
-  const literal = new RegExp(`(?<![\\w/])${url.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\w/?#=&.%+-])`);
+export function containsMessageLink(
+  text: string,
+  blocks: RichBlocks | null | undefined,
+  url: string,
+): boolean {
+  const literal = new RegExp(
+    `(?<![\\w/])${url.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\w/?#=&.%+-])`,
+  );
   const contains = (node: unknown): boolean => {
     if (Array.isArray(node)) return node.some(contains);
     if (!node || typeof node !== "object") return false;
     const value = node as Record<string, unknown>;
     if (value.type === "link") return value.url === url;
-    if (value.type === "text" || value.type === "plain_text") return typeof value.text === "string" && literal.test(value.text);
+    if (value.type === "text" || value.type === "plain_text")
+      return typeof value.text === "string" && literal.test(value.text);
     return contains(value.elements);
   };
   return blocks != null ? contains(blocks) : literal.test(text);

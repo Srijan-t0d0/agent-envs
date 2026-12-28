@@ -1,6 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { formatDateTime } from "./identity-display";
-import { deleteFile, listFiles, uploadSnippet, type Channel, type ChatFile, type HostedFile, type Workspace } from "./api";
+import {
+  deleteFile,
+  listFiles,
+  uploadSnippet,
+  type Channel,
+  type ChatFile,
+  type HostedFile,
+  type Workspace,
+} from "./api";
 import { RichEditor } from "./RichEditor";
 import type { RichBlocks } from "./rich-text";
 import { Icon } from "./icons";
@@ -42,7 +50,12 @@ const FILE_CATEGORIES: [string, (file: HostedFile) => boolean][] = [
   ["Canvases", () => false],
   ["Surfaces", () => false],
   ["PDFs", (f) => f.filetype === "pdf" || f.mimetype === "application/pdf"],
-  ["Documents", (f) => /^(txt|text|md|markdown|doc|docx|rtf|odt|post)$/.test(f.filetype) || f.mimetype.startsWith("text/")],
+  [
+    "Documents",
+    (f) =>
+      /^(txt|text|md|markdown|doc|docx|rtf|odt|post)$/.test(f.filetype) ||
+      f.mimetype.startsWith("text/"),
+  ],
   ["Spreadsheets", (f) => /^(csv|xls|xlsx|ods|tsv)$/.test(f.filetype)],
   ["Presentations", (f) => /^(ppt|pptx|key|odp)$/.test(f.filetype)],
   ["Images", (f) => f.mimetype.startsWith("image/")],
@@ -82,7 +95,9 @@ export function AttachButton({
   };
   useEffect(() => {
     if (!open) return;
-    root.current?.querySelector<HTMLButtonElement>('[role="menuitem"]:not(:disabled)')?.focus();
+    root.current
+      ?.querySelector<HTMLButtonElement>('[role="menuitem"]:not(:disabled)')
+      ?.focus();
     const dismiss = (event: PointerEvent) => {
       if (!root.current?.contains(event.target as Node)) close(false);
     };
@@ -132,9 +147,16 @@ export function AttachButton({
     if (!["ArrowDown", "ArrowUp"].includes(event.key)) return;
     event.preventDefault();
     event.stopPropagation();
-    const items = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>(':scope > [role="menuitem"]:not(:disabled)'));
+    const items = Array.from(
+      event.currentTarget.querySelectorAll<HTMLButtonElement>(
+        ':scope > [role="menuitem"]:not(:disabled)',
+      ),
+    );
     const index = items.indexOf(document.activeElement as HTMLButtonElement);
-    items[(index + (event.key === "ArrowDown" ? 1 : -1) + items.length) % items.length]?.focus();
+    items[
+      (index + (event.key === "ArrowDown" ? 1 : -1) + items.length) %
+        items.length
+    ]?.focus();
   };
   return (
     <span className="attach-control" ref={root}>
@@ -152,23 +174,68 @@ export function AttachButton({
         +
       </button>
       {open ? (
-        <div className="attach-menu" role="menu" aria-label="Attach" onKeyDown={navigateMenu}>
-          <button type="button" role="menuitem" aria-haspopup="dialog" onClick={openFiles}>
-            Files <span className="attach-badge" aria-hidden="true">New</span>
+        <div
+          className="attach-menu"
+          role="menu"
+          aria-label="Attach"
+          onKeyDown={navigateMenu}
+        >
+          <button
+            type="button"
+            role="menuitem"
+            aria-haspopup="dialog"
+            onClick={openFiles}
+          >
+            Files{" "}
+            <span className="attach-badge" aria-hidden="true">
+              New
+            </span>
           </button>
-          <button type="button" role="menuitem" disabled aria-label="List (not available)" title="Lists need a paid plan">
+          <button
+            type="button"
+            role="menuitem"
+            disabled
+            aria-label="List (not available)"
+            title="Lists need a paid plan"
+          >
             List
           </button>
-          <button type="button" role="menuitem" disabled aria-label="Enable GIFs for your team (not available)" title="GIFs are not available in Chatter">
+          <button
+            type="button"
+            role="menuitem"
+            disabled
+            aria-label="Enable GIFs for your team (not available)"
+            title="GIFs are not available in Chatter"
+          >
             Enable GIFs for your team
           </button>
-          <button type="button" role="menuitem" aria-haspopup="dialog" aria-keyshortcuts="Meta+Shift+Enter" onClick={openSnippet}>
-            Text snippet <span className="attach-hint" aria-hidden="true">⌘⇧Enter</span>
+          <button
+            type="button"
+            role="menuitem"
+            aria-haspopup="dialog"
+            aria-keyshortcuts="Meta+Shift+Enter"
+            onClick={openSnippet}
+          >
+            Text snippet{" "}
+            <span className="attach-hint" aria-hidden="true">
+              ⌘⇧Enter
+            </span>
           </button>
-          <button type="button" role="menuitem" disabled aria-label="Workflow (not available)" title="Workflows are not available in Chatter">
+          <button
+            type="button"
+            role="menuitem"
+            disabled
+            aria-label="Workflow (not available)"
+            title="Workflows are not available in Chatter"
+          >
             Workflow
           </button>
-          <button type="button" role="menuitem" aria-keyshortcuts="Meta+O" onClick={upload}>
+          <button
+            type="button"
+            role="menuitem"
+            aria-keyshortcuts="Meta+O"
+            onClick={upload}
+          >
             Upload from your computer
           </button>
         </div>
@@ -190,7 +257,9 @@ export function AttachButton({
         className="snippet-dialog attach-files-dialog"
         aria-label="Attach a file"
         onCancel={(event) => event.stopPropagation()}
-        onKeyDown={(event) => { if (event.key === "Escape") event.stopPropagation(); }}
+        onKeyDown={(event) => {
+          if (event.key === "Escape") event.stopPropagation();
+        }}
         onClose={() => button.current?.focus()}
       >
         {filesOpen ? (
@@ -214,7 +283,9 @@ export function AttachButton({
         className="snippet-dialog"
         aria-label="Create snippet"
         onCancel={(event) => event.stopPropagation()}
-        onKeyDown={(event) => { if (event.key === "Escape") event.stopPropagation(); }}
+        onKeyDown={(event) => {
+          if (event.key === "Escape") event.stopPropagation();
+        }}
         onClose={() => button.current?.focus()}
       >
         {snippetOpen ? (
@@ -253,11 +324,17 @@ function SnippetForm({
   const [shareWith, setShareWith] = useState(channelId ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const targets = (channels ?? []).filter((item) => item.is_member && !item.is_archived);
-  const label = (item: Channel) => (item.is_im || item.is_mpim ? item.group_display_name || item.name : `#${item.name}`);
+  const targets = (channels ?? []).filter(
+    (item) => item.is_member && !item.is_archived,
+  );
+  const label = (item: Channel) =>
+    item.is_im || item.is_mpim
+      ? item.group_display_name || item.name
+      : `#${item.name}`;
   const create = async () => {
     if (!content.trim() || busy) return;
-    const extension = SNIPPET_TYPES.find(([name]) => name === type)?.[1] ?? "txt";
+    const extension =
+      SNIPPET_TYPES.find(([name]) => name === type)?.[1] ?? "txt";
     const base = title.trim() || "snippet";
     const name = /\.[a-z0-9]+$/i.test(base) ? base : `${base}.${extension}`;
     setBusy(true);
@@ -266,11 +343,21 @@ function SnippetForm({
       await uploadSnippet(
         new File([content], name, { type: "text/plain" }),
         title.trim(),
-        share && shareWith ? { channel: shareWith, comment: message, threadTs: shareWith === channelId ? threadTs : undefined } : undefined,
+        share && shareWith
+          ? {
+              channel: shareWith,
+              comment: message,
+              threadTs: shareWith === channelId ? threadTs : undefined,
+            }
+          : undefined,
       );
       onClose();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Couldn't create the snippet.");
+      setError(
+        reason instanceof Error
+          ? reason.message
+          : "Couldn't create the snippet.",
+      );
       setBusy(false);
     }
   };
@@ -279,31 +366,53 @@ function SnippetForm({
       className="snippet-dialog-form"
       onKeyDown={(event) => {
         // Keep Enter inside the dialog from submitting the composer form.
-        if (event.key === "Enter" && event.target instanceof HTMLInputElement) event.preventDefault();
+        if (event.key === "Enter" && event.target instanceof HTMLInputElement)
+          event.preventDefault();
       }}
     >
       <div className="snippet-dialog-head">
         <h2>Create snippet</h2>
-        <button type="button" aria-label="Close" onClick={onClose}>×</button>
+        <button type="button" aria-label="Close" onClick={onClose}>
+          ×
+        </button>
       </div>
       <div className="snippet-row">
         <label>
           Title (optional)
-          <input value={title} placeholder="snippet.txt" onChange={(event) => setTitle(event.target.value)} />
+          <input
+            value={title}
+            placeholder="snippet.txt"
+            onChange={(event) => setTitle(event.target.value)}
+          />
         </label>
         <label>
           Type
-          <select value={type} onChange={(event) => setType(event.target.value)}>
-            {SNIPPET_TYPES.map(([name]) => <option key={name}>{name}</option>)}
+          <select
+            value={type}
+            onChange={(event) => setType(event.target.value)}
+          >
+            {SNIPPET_TYPES.map(([name]) => (
+              <option key={name}>{name}</option>
+            ))}
           </select>
         </label>
       </div>
       <label>
         Content
-        <textarea className="snippet-content" value={content} wrap={wrap ? "soft" : "off"} onChange={(event) => setContent(event.target.value)} />
+        <textarea
+          className="snippet-content"
+          value={content}
+          wrap={wrap ? "soft" : "off"}
+          onChange={(event) => setContent(event.target.value)}
+        />
       </label>
       <label className="snippet-check">
-        <input type="checkbox" checked={wrap} onChange={(event) => setWrap(event.target.checked)} /> Wrap
+        <input
+          type="checkbox"
+          checked={wrap}
+          onChange={(event) => setWrap(event.target.checked)}
+        />{" "}
+        Wrap
       </label>
       <RichEditor
         variant="edit"
@@ -320,20 +429,42 @@ function SnippetForm({
       />
       <div className="snippet-row">
         <label className="snippet-check">
-          <input type="checkbox" checked={share} onChange={(event) => setShare(event.target.checked)} /> Share this file
+          <input
+            type="checkbox"
+            checked={share}
+            onChange={(event) => setShare(event.target.checked)}
+          />{" "}
+          Share this file
         </label>
         <label>
           Share with:
-          <select value={shareWith} disabled={!share} onChange={(event) => setShareWith(event.target.value)}>
-            {!shareWith ? <option value="">Choose a conversation</option> : null}
-            {targets.map((item) => <option key={item.id} value={item.id}>{label(item)}</option>)}
+          <select
+            value={shareWith}
+            disabled={!share}
+            onChange={(event) => setShareWith(event.target.value)}
+          >
+            {!shareWith ? (
+              <option value="">Choose a conversation</option>
+            ) : null}
+            {targets.map((item) => (
+              <option key={item.id} value={item.id}>
+                {label(item)}
+              </option>
+            ))}
           </select>
         </label>
       </div>
       {error ? <p role="alert">{error}</p> : null}
       <div className="snippet-dialog-actions">
-        <button type="button" onClick={onClose}>Close</button>
-        <button type="button" className="primary" disabled={!content.trim() || busy || (share && !shareWith)} onClick={() => void create()}>
+        <button type="button" onClick={onClose}>
+          Close
+        </button>
+        <button
+          type="button"
+          className="primary"
+          disabled={!content.trim() || busy || (share && !shareWith)}
+          onClick={() => void create()}
+        >
           Create Snippet
         </button>
       </div>
@@ -356,23 +487,38 @@ function FilePicker({
   const [files, setFiles] = useState<HostedFile[]>();
   const [error, setError] = useState("");
   const [category, setCategory] = useState("All Files");
-  const [owner, setOwner] = useState<"All" | "Shared with you" | "Created by you">("All");
+  const [owner, setOwner] = useState<
+    "All" | "Shared with you" | "Created by you"
+  >("All");
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<string>();
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     const abort = new AbortController();
     listFiles(abort.signal).then(setFiles, (reason: unknown) => {
-      if (!abort.signal.aborted) setError(reason instanceof Error ? reason.message : "Files unavailable.");
+      if (!abort.signal.aborted)
+        setError(
+          reason instanceof Error ? reason.message : "Files unavailable.",
+        );
     });
     return () => abort.abort();
   }, []);
   const inOwner = (file: HostedFile) =>
-    owner === "All" || (owner === "Created by you" ? file.user === currentUserId : file.user !== currentUserId);
+    owner === "All" ||
+    (owner === "Created by you"
+      ? file.user === currentUserId
+      : file.user !== currentUserId);
   const needle = query.trim().toLowerCase();
-  const test = FILE_CATEGORIES.find(([name]) => name === category)?.[1] ?? (() => true);
+  const test =
+    FILE_CATEGORIES.find(([name]) => name === category)?.[1] ?? (() => true);
   const shown = (files ?? [])
-    .filter((file) => inOwner(file) && test(file) && (!needle || `${file.name} ${file.title}`.toLowerCase().includes(needle)))
+    .filter(
+      (file) =>
+        inOwner(file) &&
+        test(file) &&
+        (!needle ||
+          `${file.name} ${file.title}`.toLowerCase().includes(needle)),
+    )
     .sort((a, b) => b.created - a.created);
   const insert = async () => {
     const file = files?.find((item) => item.id === selected);
@@ -381,10 +527,17 @@ function FilePicker({
     setError("");
     try {
       const response = await fetch(file.url_private_download);
-      if (!response.ok) throw new Error(`The file could not be read (${response.status}).`);
-      onInsert([new File([await response.blob()], file.name, { type: file.mimetype })]);
+      if (!response.ok)
+        throw new Error(`The file could not be read (${response.status}).`);
+      onInsert([
+        new File([await response.blob()], file.name, { type: file.mimetype }),
+      ]);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "The file could not be read.");
+      setError(
+        reason instanceof Error
+          ? reason.message
+          : "The file could not be read.",
+      );
       setBusy(false);
     }
   };
@@ -392,31 +545,72 @@ function FilePicker({
     <div className="snippet-dialog-form attach-files">
       <div className="snippet-dialog-head">
         <h2>Attach a file</h2>
-        <button type="button" aria-label="Close" onClick={onClose}>×</button>
+        <button type="button" aria-label="Close" onClick={onClose}>
+          ×
+        </button>
       </div>
       <div className="attach-files-body">
-        <div role="tablist" aria-label="File types" aria-orientation="vertical" className="attach-files-categories">
+        <div
+          role="tablist"
+          aria-label="File types"
+          aria-orientation="vertical"
+          className="attach-files-categories"
+        >
           {FILE_CATEGORIES.map(([name, match]) => (
-            <button key={name} type="button" role="tab" aria-selected={category === name} onClick={() => setCategory(name)}>
+            <button
+              key={name}
+              type="button"
+              role="tab"
+              aria-selected={category === name}
+              onClick={() => setCategory(name)}
+            >
               {name}
-              {name === "All Files" ? "" : ` ${(files ?? []).filter((file) => inOwner(file) && match(file)).length}`}
+              {name === "All Files"
+                ? ""
+                : ` ${(files ?? []).filter((file) => inOwner(file) && match(file)).length}`}
             </button>
           ))}
         </div>
         <div className="attach-files-main">
-          <input type="search" role="combobox" aria-expanded="false" aria-label="Search files" placeholder="Search files" value={query} onChange={(event) => setQuery(event.target.value)} />
-          <div role="radiogroup" aria-label="Filter files" className="attach-files-owner">
-            {(["All", "Shared with you", "Created by you"] as const).map((value) => (
-              <label key={value}>
-                <input type="radio" name="attach-files-owner" checked={owner === value} onChange={() => setOwner(value)} /> {value}
-              </label>
-            ))}
+          <input
+            type="search"
+            role="combobox"
+            aria-expanded="false"
+            aria-label="Search files"
+            placeholder="Search files"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+          />
+          <div
+            role="radiogroup"
+            aria-label="Filter files"
+            className="attach-files-owner"
+          >
+            {(["All", "Shared with you", "Created by you"] as const).map(
+              (value) => (
+                <label key={value}>
+                  <input
+                    type="radio"
+                    name="attach-files-owner"
+                    checked={owner === value}
+                    onChange={() => setOwner(value)}
+                  />{" "}
+                  {value}
+                </label>
+              ),
+            )}
           </div>
           {error ? <p role="alert">{error}</p> : null}
           {!files && !error ? <p role="status">Loading files…</p> : null}
-          {files && !shown.length ? <p className="files-empty">No files found.</p> : null}
+          {files && !shown.length ? (
+            <p className="files-empty">No files found.</p>
+          ) : null}
           {shown.length ? (
-            <div role="listbox" aria-label="Files" className="attach-files-list">
+            <div
+              role="listbox"
+              aria-label="Files"
+              className="attach-files-list"
+            >
               {shown.map((file) => (
                 <div
                   key={file.id}
@@ -432,7 +626,11 @@ function FilePicker({
                   }}
                 >
                   <span className="file-name">{file.title || file.name}</span>
-                  <span className="file-meta"> — {file.pretty_type} · Created on {dateFormat.format(new Date(file.created * 1000))}</span>
+                  <span className="file-meta">
+                    {" "}
+                    — {file.pretty_type} · Created on{" "}
+                    {dateFormat.format(new Date(file.created * 1000))}
+                  </span>
                 </div>
               ))}
             </div>
@@ -440,15 +638,36 @@ function FilePicker({
         </div>
       </div>
       <div className="snippet-dialog-actions">
-        <button type="button" className="attach-files-upload" onClick={onUpload}>Upload</button>
-        <button type="button" onClick={onClose}>Cancel</button>
-        <button type="button" className="primary" disabled={!selected || busy} onClick={() => void insert()}>Insert</button>
+        <button
+          type="button"
+          className="attach-files-upload"
+          onClick={onUpload}
+        >
+          Upload
+        </button>
+        <button type="button" onClick={onClose}>
+          Cancel
+        </button>
+        <button
+          type="button"
+          className="primary"
+          disabled={!selected || busy}
+          onClick={() => void insert()}
+        >
+          Insert
+        </button>
       </div>
     </div>
   );
 }
 
-export function PendingChips({ items, onRemove }: { items: PendingFile[]; onRemove(localId: string): void }) {
+export function PendingChips({
+  items,
+  onRemove,
+}: {
+  items: PendingFile[];
+  onRemove(localId: string): void;
+}) {
   if (!items.length) return null;
   return (
     <ul className="pending-files" aria-label="Attached files">
@@ -456,9 +675,17 @@ export function PendingChips({ items, onRemove }: { items: PendingFile[]; onRemo
         <li key={item.localId} className={`pending-file is-${item.status}`}>
           <span className="pending-file-name">{item.name}</span>
           <span className="pending-file-meta">
-            {item.status === "uploading" ? "Uploading…" : item.status === "error" ? item.error || "Upload failed" : formatSize(item.size)}
+            {item.status === "uploading"
+              ? "Uploading…"
+              : item.status === "error"
+                ? item.error || "Upload failed"
+                : formatSize(item.size)}
           </span>
-          <button type="button" aria-label={`Remove ${item.name}`} onClick={() => onRemove(item.localId)}>
+          <button
+            type="button"
+            aria-label={`Remove ${item.name}`}
+            onClick={() => onRemove(item.localId)}
+          >
             ×
           </button>
         </li>
@@ -467,7 +694,13 @@ export function PendingChips({ items, onRemove }: { items: PendingFile[]; onRemo
   );
 }
 
-function FileItem({ file, currentUserId }: { file: ChatFile; currentUserId?: string }) {
+function FileItem({
+  file,
+  currentUserId,
+}: {
+  file: ChatFile;
+  currentUserId?: string;
+}) {
   const [deleted, setDeleted] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -476,40 +709,78 @@ function FileItem({ file, currentUserId }: { file: ChatFile; currentUserId?: str
     return <div className="file-tombstone">This file was deleted.</div>;
   const image = Boolean(file.thumb_360);
   return (
-    <div className={`file-card${image ? " is-image" : ""}`} aria-label={`File ${file.name}`}>
+    <div
+      className={`file-card${image ? " is-image" : ""}`}
+      aria-label={`File ${file.name}`}
+    >
       {image ? (
         <a href={file.url_private} target="_blank" rel="noreferrer">
-          <img src={file.thumb_360} alt={file.title || file.name} className="file-preview" />
+          <img
+            src={file.thumb_360}
+            alt={file.title || file.name}
+            className="file-preview"
+          />
         </a>
       ) : (
-        <div className="file-icon" aria-hidden="true">{(file.filetype || "file").slice(0, 4).toUpperCase()}</div>
+        <div className="file-icon" aria-hidden="true">
+          {(file.filetype || "file").slice(0, 4).toUpperCase()}
+        </div>
       )}
       <div className="file-info">
         <span className="file-name">{file.title || file.name}</span>
-        <span className="file-meta">{file.pretty_type} · {formatSize(file.size)}</span>
+        <span className="file-meta">
+          {file.pretty_type} · {formatSize(file.size)}
+        </span>
       </div>
       <div className="file-actions">
-        <a href={file.url_private_download} download={file.name} aria-label={`Download ${file.name}`}>
+        <a
+          href={file.url_private_download}
+          download={file.name}
+          aria-label={`Download ${file.name}`}
+        >
           Download
         </a>
         {file.user === currentUserId ? (
-          <button type="button" aria-label={`Delete file ${file.name}`} onClick={() => setConfirming(true)}>
+          <button
+            type="button"
+            aria-label={`Delete file ${file.name}`}
+            onClick={() => setConfirming(true)}
+          >
             Delete
           </button>
         ) : null}
       </div>
       {confirming ? (
-        <div className="lifecycle-confirm" role="alertdialog" aria-label="Delete file">
+        <div
+          className="lifecycle-confirm"
+          role="alertdialog"
+          aria-label="Delete file"
+        >
           <p>Delete {file.name}? This can't be undone.</p>
-          <button type="button" autoFocus disabled={busy} onClick={() => setConfirming(false)}>Cancel</button>{" "}
+          <button
+            type="button"
+            autoFocus
+            disabled={busy}
+            onClick={() => setConfirming(false)}
+          >
+            Cancel
+          </button>{" "}
           <button
             type="button"
             disabled={busy}
             onClick={() => {
               setBusy(true);
               deleteFile(file.id).then(
-                () => { setDeleted(true); setConfirming(false); },
-                (reason: unknown) => { setError(reason instanceof Error ? reason.message : "Delete failed."); setBusy(false); },
+                () => {
+                  setDeleted(true);
+                  setConfirming(false);
+                },
+                (reason: unknown) => {
+                  setError(
+                    reason instanceof Error ? reason.message : "Delete failed.",
+                  );
+                  setBusy(false);
+                },
               );
             }}
           >
@@ -522,30 +793,53 @@ function FileItem({ file, currentUserId }: { file: ChatFile; currentUserId?: str
   );
 }
 
-export function MessageFiles({ files, currentUserId }: { files: ChatFile[]; currentUserId?: string }) {
+export function MessageFiles({
+  files,
+  currentUserId,
+}: {
+  files: ChatFile[];
+  currentUserId?: string;
+}) {
   return (
     <div className="message-files">
-      {files.map((file) => <FileItem key={file.id} file={file} currentUserId={currentUserId} />)}
+      {files.map((file) => (
+        <FileItem key={file.id} file={file} currentUserId={currentUserId} />
+      ))}
     </div>
   );
 }
 
-const dateFormat = { format: (date: Date) => formatDateTime(date, { month: "short", day: "numeric", year: "numeric" }) };
+const dateFormat = {
+  format: (date: Date) =>
+    formatDateTime(date, { month: "short", day: "numeric", year: "numeric" }),
+};
 
-export function FilesView({ workspace, onOpen }: { workspace: Workspace; onOpen(file: HostedFile): void }) {
+export function FilesView({
+  workspace,
+  onOpen,
+}: {
+  workspace: Workspace;
+  onOpen(file: HostedFile): void;
+}) {
   const [files, setFiles] = useState<HostedFile[]>();
   const [error, setError] = useState("");
   const [query, setQuery] = useState("");
   useEffect(() => {
     const abort = new AbortController();
     listFiles(abort.signal).then(setFiles, (reason: unknown) => {
-      if (!abort.signal.aborted) setError(reason instanceof Error ? reason.message : "Files unavailable.");
+      if (!abort.signal.aborted)
+        setError(
+          reason instanceof Error ? reason.message : "Files unavailable.",
+        );
     });
     return () => abort.abort();
   }, []);
   const shown = useMemo(() => {
     const needle = query.trim().toLowerCase();
-    return (files ?? []).filter((file) => !needle || `${file.name} ${file.title}`.toLowerCase().includes(needle));
+    return (files ?? []).filter(
+      (file) =>
+        !needle || `${file.name} ${file.title}`.toLowerCase().includes(needle),
+    );
   }, [files, query]);
   const userName = (id: string) => {
     const user = workspace.users.find((item) => item.id === id);
@@ -555,27 +849,58 @@ export function FilesView({ workspace, onOpen }: { workspace: Workspace; onOpen(
     const channel = workspace.channels.find((item) => item.id === id);
     if (!channel) return "";
     if (channel.is_im || channel.is_mpim)
-      return (channel.members ?? []).filter((m) => m !== workspace.userId).map(userName).join(", ") || "yourself";
+      return (
+        (channel.members ?? [])
+          .filter((m) => m !== workspace.userId)
+          .map(userName)
+          .join(", ") || "yourself"
+      );
     return `#${channel.name}`;
   };
   return (
     <section className="files-view" aria-label="Files">
       <header className="files-header">
-        <h1><Icon name="files" /> Files</h1>
-        <input type="search" aria-label="Filter files by name" placeholder="Search files by name" value={query} onChange={(event) => setQuery(event.target.value)} />
+        <h1>
+          <Icon name="files" /> Files
+        </h1>
+        <input
+          type="search"
+          aria-label="Filter files by name"
+          placeholder="Search files by name"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+        />
       </header>
-      {error ? <p role="alert">{error}</p> : !files ? <p role="status">Loading files…</p> : !shown.length ? (
-        <p className="files-empty">{files.length ? "No files match your search." : "No files yet."}</p>
+      {error ? (
+        <p role="alert">{error}</p>
+      ) : !files ? (
+        <p role="status">Loading files…</p>
+      ) : !shown.length ? (
+        <p className="files-empty">
+          {files.length ? "No files match your search." : "No files yet."}
+        </p>
       ) : (
         <ul className="files-list">
           {shown.map((file) => (
             <li key={file.id}>
-              <button type="button" className="files-row" onClick={() => onOpen(file)}>
-                {file.thumb_360 ? <img src={file.thumb_360} alt="" className="files-thumb" /> : <span className="file-icon small" aria-hidden="true">{(file.filetype || "file").slice(0, 4).toUpperCase()}</span>}
+              <button
+                type="button"
+                className="files-row"
+                onClick={() => onOpen(file)}
+              >
+                {file.thumb_360 ? (
+                  <img src={file.thumb_360} alt="" className="files-thumb" />
+                ) : (
+                  <span className="file-icon small" aria-hidden="true">
+                    {(file.filetype || "file").slice(0, 4).toUpperCase()}
+                  </span>
+                )}
                 <span className="files-row-main">
                   <span className="file-name">{file.title || file.name}</span>
                   <span className="file-meta">
-                    {userName(file.user)} · {place(file.shares[0]?.channel)} · {dateFormat.format(new Date(file.created * 1000))} · {formatSize(file.size)}
+                    {userName(file.user)} · {place(file.shares[0]?.channel)} ·{" "}
+                    {dateFormat.format(new Date(file.created * 1000))} ·{" "}
+                    {formatSize(file.size)}
                   </span>
                 </span>
               </button>

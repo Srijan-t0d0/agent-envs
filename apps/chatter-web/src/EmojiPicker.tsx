@@ -15,7 +15,14 @@ import {
 import "./emoji.css";
 
 const TONES = ["✋", "✋🏻", "✋🏼", "✋🏽", "✋🏾", "✋🏿"];
-const TONE_LABELS = ["Default", "Light", "Medium-light", "Medium", "Medium-dark", "Dark"];
+const TONE_LABELS = [
+  "Default",
+  "Light",
+  "Medium-light",
+  "Medium",
+  "Medium-dark",
+  "Dark",
+];
 
 /**
  * Slack-style emoji picker: search, recently used, categories and a skin-tone
@@ -29,7 +36,12 @@ export function EmojiPicker({
   searchRef,
   label = "Search emoji",
 }: {
-  onPick(choice: { entry?: EmojiEntry; name: string; native: string; unified?: string }): void;
+  onPick(choice: {
+    entry?: EmojiEntry;
+    name: string;
+    native: string;
+    unified?: string;
+  }): void;
   allowed?: Set<string>;
   custom?: string[];
   searchRef?: Ref<HTMLInputElement>;
@@ -54,10 +66,11 @@ export function EmojiPicker({
     category === "recent"
       ? recent
       : (EMOJI_CATEGORIES.find((c) => c.id === category)?.emojis ?? []);
-  const entries = (query ? searchEmoji(query) : ids.map((id) => emojiEntry(id)))
-    .filter((e): e is EmojiEntry => !!e && permitted(e));
-  const customMatches = custom.filter(
-    (name) => (query ? name.includes(query.toLowerCase()) : category === "custom"),
+  const entries = (
+    query ? searchEmoji(query) : ids.map((id) => emojiEntry(id))
+  ).filter((e): e is EmojiEntry => !!e && permitted(e));
+  const customMatches = custom.filter((name) =>
+    query ? name.includes(query.toLowerCase()) : category === "custom",
   );
   function choose(entry: EmojiEntry) {
     const skinTone = entry.skins.length >= 6 ? tone : 1;
@@ -65,7 +78,12 @@ export function EmojiPicker({
     if (allowed && !allowed.has(name)) name = registered(entry) ?? entry.id;
     const skin = emojiSkin(entry, name.includes("::skin-tone-") ? skinTone : 1);
     recordRecentEmoji(entry.id);
-    onPick({ entry, name, native: skin.native, unified: skin.unified.toLowerCase() });
+    onPick({
+      entry,
+      name,
+      native: skin.native,
+      unified: skin.unified.toLowerCase(),
+    });
   }
   return (
     <div className="emoji-picker">
@@ -76,7 +94,10 @@ export function EmojiPicker({
           aria-label={label}
           placeholder="Search all emoji"
           value={query}
-          onChange={(event) => { setQuery(event.target.value); setHighlight(0); }}
+          onChange={(event) => {
+            setQuery(event.target.value);
+            setHighlight(0);
+          }}
           onKeyDown={(event) => {
             const total = entries.length + customMatches.length;
             if (!query || !total) return;
@@ -84,11 +105,19 @@ export function EmojiPicker({
               event.preventDefault();
               const index = Math.min(highlight, total - 1);
               if (index < entries.length) choose(entries[index]);
-              else { const name = customMatches[index - entries.length]; onPick({ name, native: `:${name}:` }); }
-            } else if (event.key === "ArrowRight" || event.key === "ArrowDown") {
-              event.preventDefault(); setHighlight((index) => Math.min(index + 1, total - 1));
+              else {
+                const name = customMatches[index - entries.length];
+                onPick({ name, native: `:${name}:` });
+              }
+            } else if (
+              event.key === "ArrowRight" ||
+              event.key === "ArrowDown"
+            ) {
+              event.preventDefault();
+              setHighlight((index) => Math.min(index + 1, total - 1));
             } else if (event.key === "ArrowLeft" || event.key === "ArrowUp") {
-              event.preventDefault(); setHighlight((index) => Math.max(index - 1, 0));
+              event.preventDefault();
+              setHighlight((index) => Math.max(index - 1, 0));
             }
           }}
         />
@@ -126,7 +155,11 @@ export function EmojiPicker({
         </div>
       ) : null}
       {query ? null : (
-        <div className="emoji-categories" role="tablist" aria-label="Emoji categories">
+        <div
+          className="emoji-categories"
+          role="tablist"
+          aria-label="Emoji categories"
+        >
           {tabs.map((tab) => (
             <button
               key={tab.id}
@@ -155,7 +188,9 @@ export function EmojiPicker({
               type="button"
               role="option"
               aria-selected={!!query && index === highlight}
-              className={query && index === highlight ? "emoji-highlighted" : undefined}
+              className={
+                query && index === highlight ? "emoji-highlighted" : undefined
+              }
               aria-label={`:${entry.id}:`}
               title={`:${entry.id}:`}
               onMouseDown={(event) => event.preventDefault()}

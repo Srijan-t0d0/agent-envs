@@ -15,22 +15,25 @@ const data = emojiData as unknown as {
   emojis: Record<string, EmojiEntry>;
   aliases: Record<string, string>;
 };
-export const EMOJI_CATEGORIES: { id: string; label: string; emojis: string[] }[] =
-  data.categories.map((c) => ({
-    id: c.id,
-    label:
-      {
-        people: "Smileys & People",
-        nature: "Animals & Nature",
-        foods: "Food & Drink",
-        activity: "Activities",
-        places: "Travel & Places",
-        objects: "Objects",
-        symbols: "Symbols",
-        flags: "Flags",
-      }[c.id] ?? c.id,
-    emojis: c.emojis,
-  }));
+export const EMOJI_CATEGORIES: {
+  id: string;
+  label: string;
+  emojis: string[];
+}[] = data.categories.map((c) => ({
+  id: c.id,
+  label:
+    {
+      people: "Smileys & People",
+      nature: "Animals & Nature",
+      foods: "Food & Drink",
+      activity: "Activities",
+      places: "Travel & Places",
+      objects: "Objects",
+      symbols: "Symbols",
+      flags: "Flags",
+    }[c.id] ?? c.id,
+  emojis: c.emojis,
+}));
 const aliasesOf: Record<string, string[]> = {};
 for (const [alias, id] of Object.entries(data.aliases))
   (aliasesOf[id] ??= []).push(alias);
@@ -72,7 +75,9 @@ export function searchEmoji(query: string, limit = Infinity): EmojiEntry[] {
   const q = query.trim().toLowerCase().replace(/^:|:$/g, "");
   if (!q) return [];
   const names = (e: EmojiEntry) => [e.id, ...(aliasesOf[e.id] ?? [])];
-  const prefix = allEntries.filter((e) => names(e).some((n) => n.startsWith(q)));
+  const prefix = allEntries.filter((e) =>
+    names(e).some((n) => n.startsWith(q)),
+  );
   const seen = new Set(prefix);
   const rest = allEntries.filter(
     (e) =>
@@ -98,7 +103,9 @@ export function recentEmoji(): string[] {
   try {
     const value = JSON.parse(localStorage.getItem(RECENT_KEY) ?? "[]");
     return Array.isArray(value)
-      ? value.filter((id): id is string => typeof id === "string" && !!emojiEntry(id))
+      ? value.filter(
+          (id): id is string => typeof id === "string" && !!emojiEntry(id),
+        )
       : [];
   } catch {
     return [];
@@ -106,7 +113,10 @@ export function recentEmoji(): string[] {
 }
 export function recordRecentEmoji(id: string) {
   try {
-    const next = [id, ...recentEmoji().filter((item) => item !== id)].slice(0, 36);
+    const next = [id, ...recentEmoji().filter((item) => item !== id)].slice(
+      0,
+      36,
+    );
     localStorage.setItem(RECENT_KEY, JSON.stringify(next));
   } catch {
     // Storage is optional.

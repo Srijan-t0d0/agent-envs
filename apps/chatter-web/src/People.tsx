@@ -1,7 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { inviteToWorkspace, loadPeople, loadProfile, type User } from "./api";
 import { Profile, type ExistingDm, type ProfileSection } from "./Profile";
-import { formatClock, formatShortDateTime, statusGlyph } from "./identity-display";
+import {
+  formatClock,
+  formatShortDateTime,
+  statusGlyph,
+} from "./identity-display";
 import { Unavailable } from "./icons";
 
 type DirectoryTab = "people" | "external" | "invitations";
@@ -42,7 +46,13 @@ export function DirectoryTabs() {
 }
 
 /** Slack's "Invite people to {workspace}" dialog: one or more email addresses. */
-export function InviteDialog({ onClose, onInvited }: { onClose(): void; onInvited(people: User[]): void }) {
+export function InviteDialog({
+  onClose,
+  onInvited,
+}: {
+  onClose(): void;
+  onInvited(people: User[]): void;
+}) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -78,7 +88,11 @@ export function InviteDialog({ onClose, onInvited }: { onClose(): void; onInvite
           try {
             onInvited(await inviteToWorkspace(emails));
           } catch (reason) {
-            setError(reason instanceof Error ? reason.message : "Could not send invitations.");
+            setError(
+              reason instanceof Error
+                ? reason.message
+                : "Could not send invitations.",
+            );
             setBusy(false);
           }
         }}
@@ -98,7 +112,11 @@ export function InviteDialog({ onClose, onInvited }: { onClose(): void; onInvite
           <button type="button" onClick={onClose}>
             Cancel
           </button>
-          <button type="submit" className="primary" disabled={busy || !emails.length}>
+          <button
+            type="submit"
+            className="primary"
+            disabled={busy || !emails.length}
+          >
             Send
           </button>
         </footer>
@@ -132,7 +150,9 @@ export function People({
   const [location, setLocation] = useState("");
   const [tab, setTab] = useState<DirectoryTab>(() => {
     const requested = new URLSearchParams(window.location.search).get("dtab");
-    return requested === "external" || requested === "invitations" ? requested : "people";
+    return requested === "external" || requested === "invitations"
+      ? requested
+      : "people";
   });
   useEffect(() => {
     // dtab only picks the opening tab; drop it so a later Directories visit starts at People.
@@ -325,14 +345,31 @@ export function People({
         </p>
       ) : null}
       {tab === "external" ? (
-        <div id="directory-external" role="tabpanel" aria-label="External" className="people-empty">
+        <div
+          id="directory-external"
+          role="tabpanel"
+          aria-label="External"
+          className="people-empty"
+        >
           <h2>No external people yet</h2>
-          <p>People from other organizations you work with in Slack Connect channels will appear here.</p>
+          <p>
+            People from other organizations you work with in Slack Connect
+            channels will appear here.
+          </p>
         </div>
       ) : tab === "invitations" ? (
-        <div id="directory-invitations" role="tabpanel" aria-label="Invitations" className="directory-invitations">
+        <div
+          id="directory-invitations"
+          role="tabpanel"
+          aria-label="Invitations"
+          className="directory-invitations"
+        >
           <div className="people-search">
-            <span>{invitations.length === 1 ? "1 pending invitation" : `${invitations.length} pending invitations`}</span>
+            <span>
+              {invitations.length === 1
+                ? "1 pending invitation"
+                : `${invitations.length} pending invitations`}
+            </span>
             <button type="button" onClick={() => setInviting(true)}>
               Invite People
             </button>
@@ -363,165 +400,178 @@ export function People({
           )}
         </div>
       ) : (
-      <div id="directory-people" role="tabpanel" aria-label="People">
-      <form
-        className="people-search"
-        onSubmit={(event) => {
-          event.preventDefault();
-          setSubmittedSearch(search);
-          setRelevant(Boolean(search.trim()));
-        }}
-      >
-        <label>
-          <span className="sr-only">Search people</span>
-          <input
-            type="search"
-            placeholder="Search for people"
-            value={search}
-            onChange={(event) => {
-              setSearch(event.target.value);
-              if (!event.target.value) {
-                setSubmittedSearch("");
-                setRelevant(false);
-              }
-            }}
-          />
-        </label>
-        <button type="button" onClick={() => setInviting(true)}>
-          Invite People
-        </button>
-      </form>
-      <div className="people-filters" role="toolbar" aria-label="Filter people">
-        <label>
-          <span className="sr-only">Title</span>
-          <select
-            value={title}
-            onChange={(event) => setTitle(event.target.value)}
-            disabled={!titles.length}
-          >
-            <option value="">Title</option>
-            {titles.map((item) => (
-              <option key={item}>{item}</option>
-            ))}
-          </select>
-        </label>
-        <label>
-          <span className="sr-only">Location</span>
-          <select
-            value={location}
-            onChange={(event) => setLocation(event.target.value)}
-            disabled={!locations.length}
-          >
-            <option value="">Location</option>
-            {locations.map((item) => (
-              <option key={item}>{item}</option>
-            ))}
-          </select>
-        </label>
-        <details
-          className="people-more"
-          ref={more}
-          onKeyDown={(event) => {
-            if (event.key === "Escape") {
+        <div id="directory-people" role="tabpanel" aria-label="People">
+          <form
+            className="people-search"
+            onSubmit={(event) => {
               event.preventDefault();
-              event.stopPropagation();
-              if (more.current) more.current.open = false;
-              more.current?.querySelector("summary")?.focus();
-            }
-          }}
-        >
-          <summary>More</summary>
-          <div className="people-more-menu">
+              setSubmittedSearch(search);
+              setRelevant(Boolean(search.trim()));
+            }}
+          >
             <label>
-              Account type{" "}
+              <span className="sr-only">Search people</span>
+              <input
+                type="search"
+                placeholder="Search for people"
+                value={search}
+                onChange={(event) => {
+                  setSearch(event.target.value);
+                  if (!event.target.value) {
+                    setSubmittedSearch("");
+                    setRelevant(false);
+                  }
+                }}
+              />
+            </label>
+            <button type="button" onClick={() => setInviting(true)}>
+              Invite People
+            </button>
+          </form>
+          <div
+            className="people-filters"
+            role="toolbar"
+            aria-label="Filter people"
+          >
+            <label>
+              <span className="sr-only">Title</span>
               <select
-                value={kind}
-                onChange={(event) => setKind(event.target.value)}
+                value={title}
+                onChange={(event) => setTitle(event.target.value)}
+                disabled={!titles.length}
               >
-                <option value="deactivated">Deactivated</option>
-                <option value="invited">Not on Slack</option>
-                <option value="all">Any account type</option>
-                <option value="owners">Owners</option>
-                <option value="admins">Admins</option>
-                <option value="regular">Regular members</option>
-                <option value="guests">Guests</option>
+                <option value="">Title</option>
+                {titles.map((item) => (
+                  <option key={item}>{item}</option>
+                ))}
               </select>
             </label>
-            <Unavailable name="Celebration filter">Celebration</Unavailable>
-            <Unavailable name="Organization filter">Organization</Unavailable>
-          </div>
-        </details>
-        <label className="people-sort">
-          <span className="sr-only">Sort</span>
-          <select
-            value={relevant ? "relevant" : sort}
-            onChange={(event) => {
-              setRelevant(event.target.value === "relevant");
-              if (event.target.value !== "relevant")
-                setSort(event.target.value);
-            }}
-          >
-            {submittedSearch.trim() ? (
-              <option value="relevant">Most relevant</option>
-            ) : null}
-            <option value="recommended">Most recommended</option>
-            <option value="ascending">A to Z</option>
-            <option value="descending">Z to A</option>
-          </select>
-        </label>
-      </div>
-      {error ? (
-        <div role="alert">
-          {error}{" "}
-          <button onClick={() => setAttempt((n) => n + 1)}>Retry</button>
-        </div>
-      ) : !people ? (
-        <p role="status">Loading people…</p>
-      ) : visible?.length ? (
-        <div className="people-grid">
-          {visible.map((person) => (
-            <button
-              className="person-card"
-              key={person.id}
-              ref={(node) => {
-                if (
-                  node &&
-                  returnFocus.current &&
-                  person.id === selectedButton.current?.dataset.personId
-                )
-                  selectedButton.current = node;
-              }}
-              data-person-id={person.id}
-              onClick={(event) => {
-                selectedButton.current = event.currentTarget;
-                setSelected(person.id);
+            <label>
+              <span className="sr-only">Location</span>
+              <select
+                value={location}
+                onChange={(event) => setLocation(event.target.value)}
+                disabled={!locations.length}
+              >
+                <option value="">Location</option>
+                {locations.map((item) => (
+                  <option key={item}>{item}</option>
+                ))}
+              </select>
+            </label>
+            <details
+              className="people-more"
+              ref={more}
+              onKeyDown={(event) => {
+                if (event.key === "Escape") {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  if (more.current) more.current.open = false;
+                  more.current?.querySelector("summary")?.focus();
+                }
               }}
             >
-              <span className="person-avatar" aria-hidden="true">
-                {person.real_name.slice(0, 1)}
-              </span>
-              <strong>
-                {person.real_name}
-                {person.profile?.status_emoji ? (
-                  <span className="status-emoji" title={person.profile.status_text}>
-                    {statusGlyph(person.profile.status_emoji)}
-                  </span>
+              <summary>More</summary>
+              <div className="people-more-menu">
+                <label>
+                  Account type{" "}
+                  <select
+                    value={kind}
+                    onChange={(event) => setKind(event.target.value)}
+                  >
+                    <option value="deactivated">Deactivated</option>
+                    <option value="invited">Not on Slack</option>
+                    <option value="all">Any account type</option>
+                    <option value="owners">Owners</option>
+                    <option value="admins">Admins</option>
+                    <option value="regular">Regular members</option>
+                    <option value="guests">Guests</option>
+                  </select>
+                </label>
+                <Unavailable name="Celebration filter">Celebration</Unavailable>
+                <Unavailable name="Organization filter">
+                  Organization
+                </Unavailable>
+              </div>
+            </details>
+            <label className="people-sort">
+              <span className="sr-only">Sort</span>
+              <select
+                value={relevant ? "relevant" : sort}
+                onChange={(event) => {
+                  setRelevant(event.target.value === "relevant");
+                  if (event.target.value !== "relevant")
+                    setSort(event.target.value);
+                }}
+              >
+                {submittedSearch.trim() ? (
+                  <option value="relevant">Most relevant</option>
                 ) : null}
-              </strong>
-              {person.id === currentUserId ? <small>That’s you!</small> : null}
-              {person.is_invited_user ? <small>Invited member</small> : null}
-              {person.profile?.title ? (
-                <small>{person.profile.title}</small>
-              ) : null}
-            </button>
-          ))}
+                <option value="recommended">Most recommended</option>
+                <option value="ascending">A to Z</option>
+                <option value="descending">Z to A</option>
+              </select>
+            </label>
+          </div>
+          {error ? (
+            <div role="alert">
+              {error}{" "}
+              <button onClick={() => setAttempt((n) => n + 1)}>Retry</button>
+            </div>
+          ) : !people ? (
+            <p role="status">Loading people…</p>
+          ) : visible?.length ? (
+            <div className="people-grid">
+              {visible.map((person) => (
+                <button
+                  className="person-card"
+                  key={person.id}
+                  ref={(node) => {
+                    if (
+                      node &&
+                      returnFocus.current &&
+                      person.id === selectedButton.current?.dataset.personId
+                    )
+                      selectedButton.current = node;
+                  }}
+                  data-person-id={person.id}
+                  onClick={(event) => {
+                    selectedButton.current = event.currentTarget;
+                    setSelected(person.id);
+                  }}
+                >
+                  <span className="person-avatar" aria-hidden="true">
+                    {person.real_name.slice(0, 1)}
+                  </span>
+                  <strong>
+                    {person.real_name}
+                    {person.profile?.status_emoji ? (
+                      <span
+                        className="status-emoji"
+                        title={person.profile.status_text}
+                      >
+                        {statusGlyph(person.profile.status_emoji)}
+                      </span>
+                    ) : null}
+                  </strong>
+                  {person.id === currentUserId ? (
+                    <small>That’s you!</small>
+                  ) : null}
+                  {person.is_invited_user ? (
+                    <small>Invited member</small>
+                  ) : null}
+                  {person.profile?.title ? (
+                    <small>{person.profile.title}</small>
+                  ) : null}
+                </button>
+              ))}
+            </div>
+          ) : (
+            <p className="people-empty" role="status">
+              No people found.
+            </p>
+          )}
         </div>
-      ) : (
-        <p className="people-empty" role="status">
-          No people found.
-        </p>
-      )}
-      </div>
       )}
     </section>
   );

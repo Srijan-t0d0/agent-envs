@@ -188,8 +188,16 @@ export function ScheduleButton({
   ];
   // Slack offers "Later today at 9:00 AM" before 9 AM local time and, later
   // in the day, the round hour at least two hours ahead (10:40 AM → 1:00 PM).
-  const laterHour = Math.ceil((Number(now.time.slice(0, 2)) * 60 + Number(now.time.slice(3, 5)) + 120) / 60);
-  const laterToday = now.time < "09:00" ? "09:00" : laterHour <= 23 ? `${String(laterHour).padStart(2, "0")}:00` : null;
+  const laterHour = Math.ceil(
+    (Number(now.time.slice(0, 2)) * 60 + Number(now.time.slice(3, 5)) + 120) /
+      60,
+  );
+  const laterToday =
+    now.time < "09:00"
+      ? "09:00"
+      : laterHour <= 23
+        ? `${String(laterHour).padStart(2, "0")}:00`
+        : null;
   if (laterToday)
     choices.push({
       label: `Later today at ${displayTime(laterToday)}`,
@@ -317,7 +325,9 @@ export function ScheduleButton({
                 Custom time
               </button>
             </div>,
-            withinDialog ? button.current?.closest("dialog") ?? document.body : document.body,
+            withinDialog
+              ? (button.current?.closest("dialog") ?? document.body)
+              : document.body,
           )
         : null}
       {modal ? (
@@ -903,7 +913,14 @@ export function ScheduledList({
                   </span>
                 </div>
                 {item.thread_ts ? <small>Just you</small> : null}
-                <p>{item.message_link ? (item.author_text || item.text).replaceAll(item.message_link.permalink, item.message_link.label) : item.author_text || item.text}</p>
+                <p>
+                  {item.message_link
+                    ? (item.author_text || item.text).replaceAll(
+                        item.message_link.permalink,
+                        item.message_link.label,
+                      )
+                    : item.author_text || item.text}
+                </p>
               </div>
               <div className="scheduled-actions">
                 <button

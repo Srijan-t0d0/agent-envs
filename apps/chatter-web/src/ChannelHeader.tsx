@@ -2,7 +2,15 @@
 // notifications, in-channel search, "More channel actions") and the tab row
 // with its "+" (Add a tab) menu.
 import { useEffect, useState, type ReactNode } from "react";
-import { conversationLink, loadDetails, loadPins, type Channel, type ChannelNotificationLevel, type PinEntry, type User } from "./api";
+import {
+  conversationLink,
+  loadDetails,
+  loadPins,
+  type Channel,
+  type ChannelNotificationLevel,
+  type PinEntry,
+  type User,
+} from "./api";
 import {
   MenuItem,
   NotificationsMenu,
@@ -16,15 +24,24 @@ import { Icon, Unavailable } from "./icons";
 export type DetailsTab = "about" | "members" | "settings" | "tabs";
 
 /** Fill the global search box with an in: modifier and focus it (Slack's "Search in channel"). */
-export function searchIn(channel: Channel, users: User[], currentUserId: string) {
+export function searchIn(
+  channel: Channel,
+  users: User[],
+  currentUserId: string,
+) {
   let scope = `#${channel.name}`;
   if (channel.is_im) {
-    const other = (channel.members ?? []).find((id) => id !== currentUserId) ?? currentUserId;
+    const other =
+      (channel.members ?? []).find((id) => id !== currentUserId) ??
+      currentUserId;
     scope = `@${users.find((user) => user.id === other)?.name ?? other}`;
   } else if (channel.is_mpim) scope = channel.id;
   const input = document.querySelector<HTMLInputElement>(".search-box input");
   if (!input) return;
-  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+  const setter = Object.getOwnPropertyDescriptor(
+    HTMLInputElement.prototype,
+    "value",
+  )?.set;
   setter?.call(input, `in:${scope} `);
   input.dispatchEvent(new Event("input", { bubbles: true }));
   input.focus();
@@ -59,7 +76,8 @@ export function ChannelHeader({
   const detailsSub = usePopup();
   const addTab = usePopup();
   const isIm = Boolean(channel.is_im);
-  const otherId = (channel.members ?? []).find((id) => id !== currentUserId) ?? currentUserId;
+  const otherId =
+    (channel.members ?? []).find((id) => id !== currentUserId) ?? currentUserId;
   // B1 (CH13): one member count everywhere — people only, like the Members tab.
   const [memberCount, setMemberCount] = useState<number>();
   useEffect(() => {
@@ -67,7 +85,12 @@ export function ChannelHeader({
     const controller = new AbortController();
     setMemberCount(undefined);
     loadDetails(channel.id, controller.signal)
-      .then((d) => setMemberCount(d.members.filter((id) => !users.find((u) => u.id === id)?.is_bot).length))
+      .then((d) =>
+        setMemberCount(
+          d.members.filter((id) => !users.find((u) => u.id === id)?.is_bot)
+            .length,
+        ),
+      )
       .catch(() => {});
     return () => controller.abort();
   }, [channel.id, channel.num_members, isDm, users]);
@@ -78,7 +101,8 @@ export function ChannelHeader({
   const [pinsRefresh, setPinsRefresh] = useState(0);
   useEffect(() => {
     const onChange = (event: Event) => {
-      if ((event as CustomEvent<string>).detail === channel.id) setPinsRefresh((n) => n + 1);
+      if ((event as CustomEvent<string>).detail === channel.id)
+        setPinsRefresh((n) => n + 1);
     };
     window.addEventListener("chatter:pins", onChange);
     return () => window.removeEventListener("chatter:pins", onChange);
@@ -91,11 +115,16 @@ export function ChannelHeader({
   }, [channel.id, channel.is_member, channel.is_private, pinsRefresh]);
   useEffect(() => setPinsOpen(false), [channel.id]);
   const [status, setStatus] = useState("");
-  const openTab = (tab: DetailsTab) => (onDetailsTab ? onDetailsTab(tab) : onDetails(tab === "members"));
+  const openTab = (tab: DetailsTab) =>
+    onDetailsTab ? onDetailsTab(tab) : onDetails(tab === "members");
   async function copyAndClose(text: Promise<string> | string, what: string) {
     actions.close();
     const ok = await copyText(await text);
-    setStatus(ok ? `${what} copied to clipboard` : `Could not copy ${what.toLowerCase()}`);
+    setStatus(
+      ok
+        ? `${what} copied to clipboard`
+        : `Could not copy ${what.toLowerCase()}`,
+    );
     setTimeout(() => setStatus(""), 3000);
   }
   const noun = isDm ? "conversation" : "channel";
@@ -109,12 +138,18 @@ export function ChannelHeader({
             onClick={() => onDetails(false)}
             aria-label={`Details for ${channel.name}`}
           >
-            {!isDm ? <Icon name={channel.is_private ? "lock" : "hash"} /> : null}
+            {!isDm ? (
+              <Icon name={channel.is_private ? "lock" : "hash"} />
+            ) : null}
             {channel.name}
           </button>
         </h1>
-        {channel.topic?.value ? <p className="channel-topic">{channel.topic.value}</p> : null}
-        {prefs.prefs?.muted || prefs.prefs?.muted_until ? <span className="channel-muted-badge">Muted</span> : null}
+        {channel.topic?.value ? (
+          <p className="channel-topic">{channel.topic.value}</p>
+        ) : null}
+        {prefs.prefs?.muted || prefs.prefs?.muted_until ? (
+          <span className="channel-muted-badge">Muted</span>
+        ) : null}
         <div className="channel-header-tools">
           {!isIm ? (
             <button
@@ -136,7 +171,9 @@ export function ChannelHeader({
               type="button"
               className="header-icon-button"
               aria-label="Mute conversation"
-              title={prefs.prefs?.muted ? "Unmute conversation" : "Mute conversation"}
+              title={
+                prefs.prefs?.muted ? "Unmute conversation" : "Mute conversation"
+              }
               aria-pressed={Boolean(prefs.prefs?.muted)}
               disabled={!prefs.prefs}
               onClick={() => void prefs.setMuted(!prefs.prefs?.muted)}
@@ -144,7 +181,12 @@ export function ChannelHeader({
               <Icon name="bell" />
             </button>
           ) : (
-            <NotificationsMenu channel={channel} control={prefs} fallback={notificationDefault} variant="bell" />
+            <NotificationsMenu
+              channel={channel}
+              control={prefs}
+              fallback={notificationDefault}
+              variant="bell"
+            />
           )}
           <button
             type="button"
@@ -155,7 +197,11 @@ export function ChannelHeader({
           >
             <Icon name="search" />
           </button>
-          <div className="channel-popup" ref={actions.root} onKeyDown={actions.onKeyDown}>
+          <div
+            className="channel-popup"
+            ref={actions.root}
+            onKeyDown={actions.onKeyDown}
+          >
             <button
               ref={actions.opener}
               type="button"
@@ -172,7 +218,11 @@ export function ChannelHeader({
               <Icon name="more" />
             </button>
             {actions.open ? (
-              <div className="channel-popup-menu is-right" role="menu" aria-label={`More ${noun} actions`}>
+              <div
+                className="channel-popup-menu is-right"
+                role="menu"
+                aria-label={`More ${noun} actions`}
+              >
                 <Submenu
                   label={isDm ? "Conversation details" : "Channel details"}
                   popup={detailsSub}
@@ -184,7 +234,9 @@ export function ChannelHeader({
                       onDetails(false);
                     }}
                   >
-                    {isDm ? "Open conversation details" : "Open channel details"}
+                    {isDm
+                      ? "Open conversation details"
+                      : "Open channel details"}
                   </MenuItem>
                   <MenuItem
                     onSelect={() => {
@@ -219,7 +271,13 @@ export function ChannelHeader({
                       if (event.key === "ArrowRight") {
                         event.preventDefault();
                         copy.setOpen(true);
-                        setTimeout(() => copy.root.current?.querySelector<HTMLElement>("[role=menu] [role=menuitem]")?.focus());
+                        setTimeout(() =>
+                          copy.root.current
+                            ?.querySelector<HTMLElement>(
+                              "[role=menu] [role=menuitem]",
+                            )
+                            ?.focus(),
+                        );
                       }
                     }}
                   >
@@ -231,20 +289,43 @@ export function ChannelHeader({
                       role="menu"
                       aria-label="Copy"
                       onKeyDown={(event) => {
-                        if (event.key === "ArrowLeft" || event.key === "Escape") {
+                        if (
+                          event.key === "ArrowLeft" ||
+                          event.key === "Escape"
+                        ) {
                           event.preventDefault();
                           event.stopPropagation();
                           copy.close();
                         }
                       }}
                     >
-                      <MenuItem onSelect={() => void copyAndClose(conversationLink(channel.id), "Link")}>
+                      <MenuItem
+                        onSelect={() =>
+                          void copyAndClose(
+                            conversationLink(channel.id),
+                            "Link",
+                          )
+                        }
+                      >
                         Copy link
                       </MenuItem>
                       {!isDm ? (
-                        <MenuItem onSelect={() => void copyAndClose(`#${channel.name}`, "Name")}>Copy name</MenuItem>
+                        <MenuItem
+                          onSelect={() =>
+                            void copyAndClose(`#${channel.name}`, "Name")
+                          }
+                        >
+                          Copy name
+                        </MenuItem>
                       ) : null}
-                      <MenuItem onSelect={() => void copyAndClose(channel.id, isDm ? "Conversation ID" : "Channel ID")}>
+                      <MenuItem
+                        onSelect={() =>
+                          void copyAndClose(
+                            channel.id,
+                            isDm ? "Conversation ID" : "Channel ID",
+                          )
+                        }
+                      >
                         {isDm ? "Copy conversation ID" : "Copy channel ID"}
                       </MenuItem>
                     </div>
@@ -282,7 +363,10 @@ export function ChannelHeader({
                   </MenuItem>
                 ) : null}
                 <MenuItem disabled>Open in split view</MenuItem>
-                {!isDm && channel.is_member && !channel.is_archived && onManage ? (
+                {!isDm &&
+                channel.is_member &&
+                !channel.is_archived &&
+                onManage ? (
                   <>
                     <hr />
                     <button
@@ -327,7 +411,11 @@ export function ChannelHeader({
           <Icon name="files" />
           Add canvas
         </Unavailable>
-        <div className="channel-popup" ref={addTab.root} onKeyDown={addTab.onKeyDown}>
+        <div
+          className="channel-popup"
+          ref={addTab.root}
+          onKeyDown={addTab.onKeyDown}
+        >
           <button
             ref={addTab.opener}
             type="button"
@@ -341,7 +429,11 @@ export function ChannelHeader({
             <Icon name="plus" />
           </button>
           {addTab.open ? (
-            <div className="channel-popup-menu" role="menu" aria-label="Add a tab">
+            <div
+              className="channel-popup-menu"
+              role="menu"
+              aria-label="Add a tab"
+            >
               <MenuItem disabled>Canvas</MenuItem>
               <MenuItem disabled>Link</MenuItem>
               <MenuItem disabled>Folder</MenuItem>
@@ -374,13 +466,17 @@ export function ChannelHeader({
                     onOpenMessage?.(pin.thread_ts ?? undefined, pin.ts);
                   }}
                 >
-                  <strong>{users.find((u) => u.id === pin.user)?.real_name ?? pin.user}</strong>{" "}
+                  <strong>
+                    {users.find((u) => u.id === pin.user)?.real_name ??
+                      pin.user}
+                  </strong>{" "}
                   <span>{pin.text}</span>
                   <small>
                     Pinned by{" "}
                     {pin.created_by === currentUserId
                       ? "you"
-                      : (users.find((u) => u.id === pin.created_by)?.real_name ?? pin.created_by)}
+                      : (users.find((u) => u.id === pin.created_by)
+                          ?.real_name ?? pin.created_by)}
                   </small>
                 </button>
               </li>
@@ -420,7 +516,11 @@ function Submenu({
             event.preventDefault();
             popup.setOpen(true);
             onOpen();
-            setTimeout(() => popup.root.current?.querySelector<HTMLElement>("[role=menu] [role=menuitem]")?.focus());
+            setTimeout(() =>
+              popup.root.current
+                ?.querySelector<HTMLElement>("[role=menu] [role=menuitem]")
+                ?.focus(),
+            );
           }
         }}
       >

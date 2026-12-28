@@ -31,7 +31,8 @@ function label(
   const item = items?.find((x) => (x as { id?: string }).id === id) as
     | { name?: string; display_name?: string; real_name?: string }
     | undefined;
-  if (prefix === "@") return prefix + (personName(item as User | undefined) || id);
+  if (prefix === "@")
+    return prefix + (personName(item as User | undefined) || id);
   return prefix + (item?.display_name || item?.real_name || item?.name || id);
 }
 function CodeBlock({ text }: { text: string }) {
@@ -75,7 +76,8 @@ export function RichMessage({
   messageLink,
   onMessageLink,
 }: Props) {
-  if (!blocks?.length) return <span className="rich-legacy">{emojify(text)}</span>;
+  if (!blocks?.length)
+    return <span className="rich-legacy">{emojify(text)}</span>;
   const inline = (items: RichInline[]): ReactNode =>
     items.map((item, index) => {
       let node: ReactNode;
@@ -84,15 +86,37 @@ export function RichMessage({
           node = item.style?.code ? item.text : emojify(item.text);
           break;
         case "link":
-          node = messageLink && item.url === messageLink.permalink ? (
-            onMessageLink ? <button type="button" role="link" aria-roledescription="Message link" className="rich-mention" onClick={(event) => onMessageLink({ channel: messageLink.source_channel, ts: messageLink.source_ts, thread_ts: messageLink.source_thread_ts }, event.currentTarget)}>{messageLink.label}</button> : <span>{messageLink.label}</span>
-          ) : safeHref(item.url) ? (
-            <a href={item.url} target="_blank" rel="noopener noreferrer">
-              {item.text ?? item.url}
-            </a>
-          ) : (
-            (item.text ?? item.url)
-          );
+          node =
+            messageLink && item.url === messageLink.permalink ? (
+              onMessageLink ? (
+                <button
+                  type="button"
+                  role="link"
+                  aria-roledescription="Message link"
+                  className="rich-mention"
+                  onClick={(event) =>
+                    onMessageLink(
+                      {
+                        channel: messageLink.source_channel,
+                        ts: messageLink.source_ts,
+                        thread_ts: messageLink.source_thread_ts,
+                      },
+                      event.currentTarget,
+                    )
+                  }
+                >
+                  {messageLink.label}
+                </button>
+              ) : (
+                <span>{messageLink.label}</span>
+              )
+            ) : safeHref(item.url) ? (
+              <a href={item.url} target="_blank" rel="noopener noreferrer">
+                {item.text ?? item.url}
+              </a>
+            ) : (
+              (item.text ?? item.url)
+            );
           break;
         case "user":
           node = onUser ? (
@@ -136,7 +160,14 @@ export function RichMessage({
           node = namedEmoji(item.name, item.unicode);
           break;
         case "broadcast":
-          node = <span className="rich-mention rich-broadcast" data-broadcast={item.range}>@{item.range}</span>;
+          node = (
+            <span
+              className="rich-mention rich-broadcast"
+              data-broadcast={item.range}
+            >
+              @{item.range}
+            </span>
+          );
           break;
       }
       if (item.style?.code) node = <code>{node}</code>;

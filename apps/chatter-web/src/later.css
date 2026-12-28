@@ -217,7 +217,10 @@
   margin: 12px 0 4px;
 }
 /* B4 (AT1/AT4/AT5): Add To-do dialog, submenus, due labels. */
-.later-toolbar-actions { display: flex; gap: 8px; }
+.later-toolbar-actions {
+  display: flex;
+  gap: 8px;
+}
 .later-toolbar-actions > button,
 .later-toolbar .later-menu > button {
   border: 1px solid #ffffff30;
@@ -228,18 +231,56 @@
   font-size: 13px;
   cursor: pointer;
 }
-.later-primary { background: #007a5a !important; border-color: #007a5a !important; color: #fff !important; font-weight: 600; }
-.later-primary:disabled { opacity: 0.5; cursor: default; }
-.later-toolbar .later-menu-list { left: 0; right: auto; }
-.later-submenu { position: relative; }
+.later-primary {
+  background: #007a5a !important;
+  border-color: #007a5a !important;
+  color: #fff !important;
+  font-weight: 600;
+}
+.later-primary:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.later-toolbar .later-menu-list {
+  left: 0;
+  right: auto;
+}
+.later-submenu {
+  position: relative;
+}
 /* Submenus open inline (the view clips flyouts). */
-.later-submenu > .later-menu-list { position: static; min-width: 0; margin: 0; padding: 0 0 0 14px; border: 0; box-shadow: none; }
-.later-toolbar-actions .later-menu-list { left: 0; right: auto; }
-.later-check { display: inline-block; width: 1.2em; }
-.later-due { font-size: 12px; opacity: 0.8; }
-.later-due.is-overdue { color: #e01e5a; opacity: 1; font-weight: 600; }
-.later-row.is-completed .activity-text { text-decoration: line-through; opacity: 0.7; }
-.later-note { cursor: default; }
+.later-submenu > .later-menu-list {
+  position: static;
+  min-width: 0;
+  margin: 0;
+  padding: 0 0 0 14px;
+  border: 0;
+  box-shadow: none;
+}
+.later-toolbar-actions .later-menu-list {
+  left: 0;
+  right: auto;
+}
+.later-check {
+  display: inline-block;
+  width: 1.2em;
+}
+.later-due {
+  font-size: 12px;
+  opacity: 0.8;
+}
+.later-due.is-overdue {
+  color: #e01e5a;
+  opacity: 1;
+  font-weight: 600;
+}
+.later-row.is-completed .activity-text {
+  text-decoration: line-through;
+  opacity: 0.7;
+}
+.later-note {
+  cursor: default;
+}
 .todo-dialog {
   width: min(520px, calc(100vw - 32px));
   padding: 20px 24px;
@@ -248,10 +289,24 @@
   background: #1a1d21;
   color: inherit;
 }
-.todo-dialog::backdrop { background: #0009; }
-.todo-dialog header { display: flex; justify-content: space-between; align-items: center; }
-.todo-dialog h2 { margin: 0 0 12px; }
-.todo-dialog header button { border: 0; background: none; color: inherit; font-size: 24px; cursor: pointer; }
+.todo-dialog::backdrop {
+  background: #0009;
+}
+.todo-dialog header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.todo-dialog h2 {
+  margin: 0 0 12px;
+}
+.todo-dialog header button {
+  border: 0;
+  background: none;
+  color: inherit;
+  font-size: 24px;
+  cursor: pointer;
+}
 .todo-dialog textarea {
   width: 100%;
   min-height: 90px;
@@ -263,7 +318,24 @@
   color: inherit;
   font: inherit;
 }
-.todo-dialog footer { display: flex; justify-content: space-between; align-items: center; margin-top: 12px; }
-.todo-dialog footer .later-menu-list { left: 0; right: auto; }
-.todo-dialog footer button { border: 1px solid #ffffff30; border-radius: 6px; padding: 5px 12px; background: none; color: inherit; cursor: pointer; }
-.todo-dialog .remind-custom { padding: 8px 0 0; }
+.todo-dialog footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 12px;
+}
+.todo-dialog footer .later-menu-list {
+  left: 0;
+  right: auto;
+}
+.todo-dialog footer button {
+  border: 1px solid #ffffff30;
+  border-radius: 6px;
+  padding: 5px 12px;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+.todo-dialog .remind-custom {
+  padding: 8px 0 0;
+}

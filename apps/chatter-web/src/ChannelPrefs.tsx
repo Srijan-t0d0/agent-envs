@@ -3,7 +3,13 @@
 // Details dialog. Changes are broadcast on window as
 // "chatter:channel-prefs-changed" (detail: ChannelPrefs) so other surfaces
 // (the sidebar) can update without a reload.
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
 import {
   loadChannelPrefs,
   saveChannelPrefs,
@@ -35,7 +41,9 @@ export function useChannelPrefs(channel: string) {
   }, [channel]);
   function publish(next: ChannelPrefs) {
     setPrefs(next);
-    window.dispatchEvent(new CustomEvent(CHANNEL_PREFS_EVENT, { detail: next }));
+    window.dispatchEvent(
+      new CustomEvent(CHANNEL_PREFS_EVENT, { detail: next }),
+    );
   }
   async function run(action: () => Promise<ChannelPrefs>) {
     setError("");
@@ -57,13 +65,18 @@ export function useChannelPrefs(channel: string) {
       run(() =>
         saveChannelPrefs(
           channel,
-          choice === "mute" ? { muted: true } : { notifications: choice, muted: false },
+          choice === "mute"
+            ? { muted: true }
+            : { notifications: choice, muted: false },
         ),
       ),
     // B1 (CH4/CH5): direct mute toggle, "Temporarily mute…", Advanced settings.
-    setMuted: (muted: boolean) => run(() => saveChannelPrefs(channel, { muted })),
-    muteFor: (period: "1h" | "tomorrow") => run(() => saveChannelPrefs(channel, { mute_for: period })),
-    setFlag: (key: AdvancedFlag, value: boolean) => run(() => saveChannelPrefs(channel, { [key]: value })),
+    setMuted: (muted: boolean) =>
+      run(() => saveChannelPrefs(channel, { muted })),
+    muteFor: (period: "1h" | "tomorrow") =>
+      run(() => saveChannelPrefs(channel, { mute_for: period })),
+    setFlag: (key: AdvancedFlag, value: boolean) =>
+      run(() => saveChannelPrefs(channel, { [key]: value })),
   };
 }
 export type ChannelPrefsControl = ReturnType<typeof useChannelPrefs>;
@@ -73,14 +86,21 @@ type AdvancedFlag = "desktop" | "mobile" | "badge_all" | "follow_threads";
 const CHOICES: [NotificationChoice, string, string][] = [
   ["all", "All new posts", "Messages and threads you follow"],
   ["mentions", "Just mentions", "@you, @channel, @here"],
-  ["mute", "Mute and hide", "Only badge the channel when someone @mentions you"],
+  [
+    "mute",
+    "Mute and hide",
+    "Only badge the channel when someone @mentions you",
+  ],
 ];
 export function notificationChoice(
   prefs: ChannelPrefs | undefined,
   fallback: ChannelNotificationLevel,
 ): NotificationChoice {
   if (prefs?.muted || prefs?.muted_until) return "mute";
-  const level = !prefs || prefs.notifications === "default" ? fallback : prefs.notifications;
+  const level =
+    !prefs || prefs.notifications === "default"
+      ? fallback
+      : prefs.notifications;
   return level === "all" ? "all" : "mentions";
 }
 
@@ -143,7 +163,10 @@ export function usePopup() {
     if (!items.length) return;
     event.preventDefault();
     const index = items.indexOf(document.activeElement as HTMLElement);
-    const next = event.key === "ArrowDown" ? (index + 1) % items.length : (index - 1 + items.length) % items.length;
+    const next =
+      event.key === "ArrowDown"
+        ? (index + 1) % items.length
+        : (index - 1 + items.length) % items.length;
     items[next].focus();
   }
   return { open, setOpen, root, opener, close, onKeyDown };
@@ -166,136 +189,162 @@ export function NotificationsMenu({
   const label = CHOICES.find(([key]) => key === current)?.[1] ?? "";
   useEffect(() => {
     if (popup.open)
-      popup.root.current?.querySelector<HTMLElement>("[role=menuitemradio][aria-checked=true]")?.focus();
+      popup.root.current
+        ?.querySelector<HTMLElement>("[role=menuitemradio][aria-checked=true]")
+        ?.focus();
   }, [popup.open]);
   return (
     <>
-    <div className="channel-popup" ref={popup.root} onKeyDown={popup.onKeyDown}>
-      <button
-        ref={popup.opener}
-        type="button"
-        className={variant === "bell" ? "header-icon-button" : "details-notifications"}
-        aria-label={variant === "bell" ? `Edit notifications (${label})` : `Notifications: ${label}`}
-        title={variant === "bell" ? "Edit notifications" : undefined}
-        aria-haspopup="menu"
-        aria-expanded={popup.open}
-        disabled={!control.prefs}
-        onClick={() => popup.setOpen(!popup.open)}
+      <div
+        className="channel-popup"
+        ref={popup.root}
+        onKeyDown={popup.onKeyDown}
       >
-        <Icon name="bell" />
-        {variant === "dropdown" ? (
-          <>
-            {" "}
-            {label} <Icon name="chevron" />
-          </>
-        ) : null}
-      </button>
-      {popup.open ? (
-        <div className="channel-popup-menu">
-          <p className="channel-popup-heading">Notify you about…</p>
-          <div role="menu" aria-label="Edit notifications">
-            {CHOICES.map(([key, text, hint]) => (
-              <button
-                key={key}
-                type="button"
-                role="menuitemradio"
-                aria-checked={current === key}
-                aria-label={text}
-                onClick={() => {
-                  popup.close();
-                  void control.setNotifications(key);
-                }}
-              >
-                <span className="radio-dot" aria-hidden="true">
-                  {current === key ? "●" : "○"}
-                </span>
-                {text}
-                <small className="channel-popup-hint">{hint}</small>
-              </button>
-            ))}
-            <hr />
-            <div className="channel-submenu" ref={more.root}>
-              <button
-                type="button"
-                role="menuitem"
-                aria-haspopup="menu"
-                aria-expanded={more.open}
-                onClick={() => more.setOpen(!more.open)}
-                onKeyDown={(event) => {
-                  if (event.key === "ArrowRight") {
-                    event.preventDefault();
-                    more.setOpen(true);
-                    setTimeout(() => more.root.current?.querySelector<HTMLElement>("[role=menu] [role^=menuitem]")?.focus());
-                  }
-                }}
-              >
-                More options <span aria-hidden="true">▸</span>
-              </button>
-              {more.open ? (
-                <div
-                  className="channel-popup-menu is-sub"
-                  role="menu"
-                  aria-label="More options"
+        <button
+          ref={popup.opener}
+          type="button"
+          className={
+            variant === "bell" ? "header-icon-button" : "details-notifications"
+          }
+          aria-label={
+            variant === "bell"
+              ? `Edit notifications (${label})`
+              : `Notifications: ${label}`
+          }
+          title={variant === "bell" ? "Edit notifications" : undefined}
+          aria-haspopup="menu"
+          aria-expanded={popup.open}
+          disabled={!control.prefs}
+          onClick={() => popup.setOpen(!popup.open)}
+        >
+          <Icon name="bell" />
+          {variant === "dropdown" ? (
+            <>
+              {" "}
+              {label} <Icon name="chevron" />
+            </>
+          ) : null}
+        </button>
+        {popup.open ? (
+          <div className="channel-popup-menu">
+            <p className="channel-popup-heading">Notify you about…</p>
+            <div role="menu" aria-label="Edit notifications">
+              {CHOICES.map(([key, text, hint]) => (
+                <button
+                  key={key}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={current === key}
+                  aria-label={text}
+                  onClick={() => {
+                    popup.close();
+                    void control.setNotifications(key);
+                  }}
+                >
+                  <span className="radio-dot" aria-hidden="true">
+                    {current === key ? "●" : "○"}
+                  </span>
+                  {text}
+                  <small className="channel-popup-hint">{hint}</small>
+                </button>
+              ))}
+              <hr />
+              <div className="channel-submenu" ref={more.root}>
+                <button
+                  type="button"
+                  role="menuitem"
+                  aria-haspopup="menu"
+                  aria-expanded={more.open}
+                  onClick={() => more.setOpen(!more.open)}
                   onKeyDown={(event) => {
-                    if (event.key === "ArrowLeft" || event.key === "Escape") {
+                    if (event.key === "ArrowRight") {
                       event.preventDefault();
-                      event.stopPropagation();
-                      more.close();
+                      more.setOpen(true);
+                      setTimeout(() =>
+                        more.root.current
+                          ?.querySelector<HTMLElement>(
+                            "[role=menu] [role^=menuitem]",
+                          )
+                          ?.focus(),
+                      );
                     }
                   }}
                 >
-                  <p className="channel-popup-heading">Temporarily mute…</p>
-                  {(
-                    [
-                      ["tomorrow", "Until tomorrow"],
-                      ["1h", "1 hour"],
-                    ] as const
-                  ).map(([period, text]) => (
+                  More options <span aria-hidden="true">▸</span>
+                </button>
+                {more.open ? (
+                  <div
+                    className="channel-popup-menu is-sub"
+                    role="menu"
+                    aria-label="More options"
+                    onKeyDown={(event) => {
+                      if (event.key === "ArrowLeft" || event.key === "Escape") {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        more.close();
+                      }
+                    }}
+                  >
+                    <p className="channel-popup-heading">Temporarily mute…</p>
+                    {(
+                      [
+                        ["tomorrow", "Until tomorrow"],
+                        ["1h", "1 hour"],
+                      ] as const
+                    ).map(([period, text]) => (
+                      <button
+                        key={period}
+                        type="button"
+                        role="menuitemradio"
+                        aria-checked={false}
+                        onClick={() => {
+                          more.setOpen(false);
+                          popup.close();
+                          void control.muteFor(period);
+                        }}
+                      >
+                        {text}
+                      </button>
+                    ))}
+                    <hr />
                     <button
-                      key={period}
                       type="button"
-                      role="menuitemradio"
-                      aria-checked={false}
+                      role="menuitem"
                       onClick={() => {
                         more.setOpen(false);
                         popup.close();
-                        void control.muteFor(period);
+                        window.dispatchEvent(
+                          new CustomEvent("chatter:open-preferences", {
+                            detail: "notifications",
+                          }),
+                        );
                       }}
                     >
-                      {text}
+                      Edit default preferences
                     </button>
-                  ))}
-                  <hr />
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      more.setOpen(false);
-                      popup.close();
-                      window.dispatchEvent(new CustomEvent("chatter:open-preferences", { detail: "notifications" }));
-                    }}
-                  >
-                    Edit default preferences
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      more.setOpen(false);
-                      popup.setOpen(false);
-                      setAdvanced(true);
-                    }}
-                  >
-                    Advanced settings
-                  </button>
-                </div>
-              ) : null}
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        more.setOpen(false);
+                        popup.setOpen(false);
+                        setAdvanced(true);
+                      }}
+                    >
+                      Advanced settings
+                    </button>
+                  </div>
+                ) : null}
+              </div>
             </div>
           </div>
-        </div>
-      ) : null}
-      {control.error ? <span role="alert" className="sr-only">{control.error}</span> : null}
-    </div>
+        ) : null}
+        {control.error ? (
+          <span role="alert" className="sr-only">
+            {control.error}
+          </span>
+        ) : null}
+      </div>
       {advanced ? (
         <AdvancedSettings
           control={control}
@@ -326,7 +375,11 @@ export function MenuItem({
       type="button"
       role="menuitem"
       disabled={disabled || !onSelect}
-      aria-label={disabled || !onSelect ? `${label ?? String(children)} (not available)` : label}
+      aria-label={
+        disabled || !onSelect
+          ? `${label ?? String(children)} (not available)`
+          : label
+      }
       onClick={onSelect}
     >
       {children}
@@ -359,10 +412,25 @@ function AdvancedSettings({
   }, []);
   const prefs = control.prefs;
   const rows: [AdvancedFlag, string, string, string][] = [
-    ["desktop", "Desktop notifications", "You'll see a banner when new messages come in.", "Get push notifications on desktop"],
+    [
+      "desktop",
+      "Desktop notifications",
+      "You'll see a banner when new messages come in.",
+      "Get push notifications on desktop",
+    ],
     ["mobile", "Mobile notifications", "", "Get push notifications on mobile"],
-    ["badge_all", "", "Show a badge (1) on the channel name for every new message.", "Badge every new message in your sidebar"],
-    ["follow_threads", "", "Get notified about every new thread and its replies.", "Follow every thread"],
+    [
+      "badge_all",
+      "",
+      "Show a badge (1) on the channel name for every new message.",
+      "Badge every new message in your sidebar",
+    ],
+    [
+      "follow_threads",
+      "",
+      "Get notified about every new thread and its replies.",
+      "Follow every thread",
+    ],
   ];
   return (
     <dialog
@@ -394,7 +462,9 @@ function AdvancedSettings({
               role="switch"
               checked={Boolean(prefs?.[key])}
               disabled={!prefs}
-              onChange={(event) => void control.setFlag(key, event.target.checked)}
+              onChange={(event) =>
+                void control.setFlag(key, event.target.checked)
+              }
             />
           </label>
           {hint ? <small>{hint}</small> : null}

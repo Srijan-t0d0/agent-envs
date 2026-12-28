@@ -42,14 +42,19 @@ export function ThreadsView({ workspace, onOpenThread, onOpenChannel }: Props) {
         if (unread.length) {
           setSeenUnread((old) => ({
             ...old,
-            ...Object.fromEntries(unread.map((row) => [key(row), row.unread_count])),
+            ...Object.fromEntries(
+              unread.map((row) => [key(row), row.unread_count]),
+            ),
           }));
-          for (const row of unread) void markThread(row.channel, row.thread_ts).catch(() => {});
+          for (const row of unread)
+            void markThread(row.channel, row.thread_ts).catch(() => {});
         }
       })
       .catch((reason: unknown) => {
         if (!abort.signal.aborted)
-          setError(reason instanceof Error ? reason.message : "Threads unavailable.");
+          setError(
+            reason instanceof Error ? reason.message : "Threads unavailable.",
+          );
       });
     return () => abort.abort();
   }, [attempt]);
@@ -58,7 +63,11 @@ export function ThreadsView({ workspace, onOpenThread, onOpenChannel }: Props) {
       <header>
         <h1>Threads</h1>
       </header>
-      {!threads && !error ? <p className="state-panel" role="status">Loading threads…</p> : null}
+      {!threads && !error ? (
+        <p className="state-panel" role="status">
+          Loading threads…
+        </p>
+      ) : null}
       {error ? (
         <div className="state-panel" role="alert">
           Could not load threads: {error}{" "}
@@ -76,7 +85,9 @@ export function ThreadsView({ workspace, onOpenThread, onOpenChannel }: Props) {
       {threads?.length ? (
         <ol className="threads-list" aria-label="Followed threads">
           {threads.map((thread) => {
-            const channel = workspace.channels.find((item) => item.id === thread.channel);
+            const channel = workspace.channels.find(
+              (item) => item.id === thread.channel,
+            );
             if (!channel) return null;
             return (
               <ThreadCard
@@ -131,19 +142,32 @@ function ThreadCard({
     setPending(true);
     setSendError("");
     try {
-      const posted = await postThreadReply(channel.id, thread.thread_ts, draft, blocks, broadcast);
+      const posted = await postThreadReply(
+        channel.id,
+        thread.thread_ts,
+        draft,
+        blocks,
+        broadcast,
+      );
       setSent((old) => [...old, posted]);
       setDraft("");
       setBlocks(null);
       setBroadcast(false);
       onReplied();
     } catch (reason) {
-      setSendError(reason instanceof Error ? reason.message : "Reply not sent.");
+      setSendError(
+        reason instanceof Error ? reason.message : "Reply not sent.",
+      );
     } finally {
       setPending(false);
     }
   }
-  const shown = [...thread.replies, ...sent.filter((item) => !thread.replies.some((reply) => reply.ts === item.ts))];
+  const shown = [
+    ...thread.replies,
+    ...sent.filter(
+      (item) => !thread.replies.some((reply) => reply.ts === item.ts),
+    ),
+  ];
   return (
     <li
       className={`threads-card${unread ? " is-unread" : ""}`}
@@ -159,7 +183,10 @@ function ThreadCard({
         <button type="button" onClick={() => onOpenChannel(channel)}>
           Open in channel
         </button>
-        <button type="button" onClick={() => onOpenThread(channel, thread.thread_ts)}>
+        <button
+          type="button"
+          onClick={() => onOpenThread(channel, thread.thread_ts)}
+        >
           View thread
         </button>
       </header>
@@ -174,7 +201,12 @@ function ThreadCard({
         </button>
       ) : null}
       {shown.map((reply) => (
-        <ThreadLine key={reply.ts} message={reply} users={users} workspace={workspace} />
+        <ThreadLine
+          key={reply.ts}
+          message={reply}
+          users={users}
+          workspace={workspace}
+        />
       ))}
       {sendError ? (
         <p className="send-error" role="alert">
@@ -255,7 +287,9 @@ function ThreadLine({
       </div>
       <div>
         <strong>{name}</strong>
-        <time>{formatClock(new Date(Number(message.ts.split(".")[0]) * 1000))}</time>
+        <time>
+          {formatClock(new Date(Number(message.ts.split(".")[0]) * 1000))}
+        </time>
         <div>
           <RichMessage
             text={message.text}

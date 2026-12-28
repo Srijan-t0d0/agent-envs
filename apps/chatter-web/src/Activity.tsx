@@ -43,12 +43,20 @@ const SLACKBOT = "USLACKBOT";
 
 // Filters › "Filter by" sources. Kinds without matching items in Chatter
 // (channel posts, invitations, apps) are offered but never match.
-type Source = "dms" | "mentions" | "threads" | "channels" | "reactions" | "invitations" | "apps" | "reminders";
+type Source =
+  | "dms"
+  | "mentions"
+  | "threads"
+  | "channels"
+  | "reactions"
+  | "invitations"
+  | "apps"
+  | "reminders";
 const sources: [Source, string][] = [
   ["dms", "DMs"],
   ["mentions", "Mentions"],
   ["threads", "Threads"],
-  ["channels", "Channels set to \"all new posts\""],
+  ["channels", 'Channels set to "all new posts"'],
   ["reactions", "Reactions"],
   ["invitations", "Invitations"],
   ["apps", "Apps"],
@@ -63,26 +71,34 @@ function sourceOf(item: ActivityItem): Source {
 type Show = { dms: boolean; channels: boolean; reminders: boolean };
 const showOptions: [keyof Show, string][] = [
   ["dms", "DMs and group DMs"],
-  ["channels", "Channels set to \"All new posts\""],
+  ["channels", 'Channels set to "All new posts"'],
   ["reminders", "Reminders from to-dos"],
 ];
 
 function storedTabs(): ActivityFilter[] {
   try {
     const value: unknown = JSON.parse(localStorage.getItem(tabsKey) ?? "[]");
-    return Array.isArray(value) ? extraFilters.map(([id]) => id).filter((id) => value.includes(id)) : [];
+    return Array.isArray(value)
+      ? extraFilters.map(([id]) => id).filter((id) => value.includes(id))
+      : [];
   } catch {
     return [];
   }
 }
 function storedShow(): Show {
   try {
-    return { dms: true, channels: true, reminders: true, ...(JSON.parse(localStorage.getItem(showKey) ?? "{}") as Partial<Show>) };
+    return {
+      dms: true,
+      channels: true,
+      reminders: true,
+      ...(JSON.parse(localStorage.getItem(showKey) ?? "{}") as Partial<Show>),
+    };
   } catch {
     return { dms: true, channels: true, reminders: true };
   }
 }
-const keyOf = (item: ActivityItem) => `${item.kind}:${item.channel}:${item.ts}:${item.reaction_id ?? ""}`;
+const keyOf = (item: ActivityItem) =>
+  `${item.kind}:${item.channel}:${item.ts}:${item.reaction_id ?? ""}`;
 
 /** B4 (AT3): Filters → dialog "Filter by"; choices apply to the list at once. */
 function FilterDialog({
@@ -101,10 +117,20 @@ function FilterDialog({
     dialog.current?.showModal();
   }, []);
   return (
-    <dialog ref={dialog} className="activity-dialog" aria-label="Filter by" onCancel={(event) => { event.preventDefault(); onClose(); }}>
+    <dialog
+      ref={dialog}
+      className="activity-dialog"
+      aria-label="Filter by"
+      onCancel={(event) => {
+        event.preventDefault();
+        onClose();
+      }}
+    >
       <header>
         <h2>Filter by</h2>
-        <button type="button" aria-label="Close" onClick={onClose}>×</button>
+        <button type="button" aria-label="Close" onClick={onClose}>
+          ×
+        </button>
       </header>
       <fieldset>
         <legend>Notifications from</legend>
@@ -113,7 +139,14 @@ function FilterDialog({
             <input
               type="checkbox"
               checked={chosen.includes(id)}
-              onChange={(event) => onChange(event.target.checked ? [...chosen, id] : chosen.filter((x) => x !== id), cleared)}
+              onChange={(event) =>
+                onChange(
+                  event.target.checked
+                    ? [...chosen, id]
+                    : chosen.filter((x) => x !== id),
+                  cleared,
+                )
+              }
             />
             {label}
           </label>
@@ -122,13 +155,25 @@ function FilterDialog({
       <fieldset>
         <legend>Additional Filters</legend>
         <label>
-          <input type="checkbox" checked={cleared} onChange={(event) => onChange(chosen, event.target.checked)} />
+          <input
+            type="checkbox"
+            checked={cleared}
+            onChange={(event) => onChange(chosen, event.target.checked)}
+          />
           Cleared items
         </label>
       </fieldset>
       <footer>
-        <button type="button" disabled={!chosen.length && !cleared} onClick={() => onChange([], false)}>Clear filters</button>
-        <button type="button" className="activity-primary" onClick={onClose}>Done</button>
+        <button
+          type="button"
+          disabled={!chosen.length && !cleared}
+          onClick={() => onChange([], false)}
+        >
+          Clear filters
+        </button>
+        <button type="button" className="activity-primary" onClick={onClose}>
+          Done
+        </button>
       </footer>
     </dialog>
   );
@@ -164,20 +209,30 @@ export function Activity({
   const [custom, setCustom] = useState("");
   const plus = useRef<HTMLDivElement>(null);
   // DMs (and Slackbot reminders) have their own feed; merge it when filtering by them.
-  const needDms = filter !== "dms" && (chosen.includes("dms") || chosen.includes("reminders"));
+  const needDms =
+    filter !== "dms" &&
+    (chosen.includes("dms") || chosen.includes("reminders"));
   useEffect(() => {
     const abort = new AbortController();
     Promise.all([
       loadActivityRows(filter, withCleared, abort.signal),
-      needDms ? loadActivityRows("dms", withCleared, abort.signal) : Promise.resolve([]),
+      needDms
+        ? loadActivityRows("dms", withCleared, abort.signal)
+        : Promise.resolve([]),
     ])
       .then(([rows, dms]) => {
-        setItems(needDms ? [...rows, ...dms].sort((a, b) => Number(b.ts) - Number(a.ts)) : rows);
+        setItems(
+          needDms
+            ? [...rows, ...dms].sort((a, b) => Number(b.ts) - Number(a.ts))
+            : rows,
+        );
         setError("");
       })
       .catch((reason: unknown) => {
         if (!abort.signal.aborted)
-          setError(reason instanceof Error ? reason.message : "Activity unavailable.");
+          setError(
+            reason instanceof Error ? reason.message : "Activity unavailable.",
+          );
       });
     return () => abort.abort();
   }, [filter, refreshKey, refresh, withCleared, needDms]);
@@ -199,15 +254,18 @@ export function Activity({
     return () => document.removeEventListener("mousedown", close);
   }, [adding]);
   // Full or display name per preference (Slack: "Mention in Ben Ortiz" for a DM).
-  const userName = (id: string) => personName(workspace.users.find((item) => item.id === id)) || id;
+  const userName = (id: string) =>
+    personName(workspace.users.find((item) => item.id === id)) || id;
   const place = (id: string) => {
     const channel = workspace.channels.find((item) => item.id === id);
     if (!channel) return "a conversation";
     if (channel.is_im || channel.is_mpim)
-      return (channel.members ?? [])
-        .filter((member) => member !== workspace.userId)
-        .map(userName)
-        .join(", ") || "yourself";
+      return (
+        (channel.members ?? [])
+          .filter((member) => member !== workspace.userId)
+          .map(userName)
+          .join(", ") || "yourself"
+      );
     return `#${channel.name}`;
   };
   const plain = (text: string) =>
@@ -221,7 +279,9 @@ export function Activity({
       setError("");
       if (done) setNotice(done);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Could not update activity.");
+      setError(
+        reason instanceof Error ? reason.message : "Could not update activity.",
+      );
     }
     setRefresh((value) => value + 1);
   }
@@ -247,10 +307,14 @@ export function Activity({
   }
   function open(item: ActivityItem) {
     // Opening a conversation reads its messages; reactions keep their own state.
-    if (item.kind === "reaction" && item.unread) void markActivity([item], true).catch(() => {});
+    if (item.kind === "reaction" && item.unread)
+      void markActivity([item], true).catch(() => {});
     onOpen(item);
   }
-  const filters = [...baseFilters, ...extraFilters.filter(([id]) => extra.includes(id))];
+  const filters = [
+    ...baseFilters,
+    ...extraFilters.filter(([id]) => extra.includes(id)),
+  ];
   const available = extraFilters.filter(([id]) => !extra.includes(id));
   const needle = search.trim().toLowerCase();
   const shown = (items ?? []).filter((item) => {
@@ -261,7 +325,10 @@ export function Activity({
     if (withCleared && !item.cleared) return false;
     return (
       (!unreadsOnly || item.unread) &&
-      (!needle || `${userName(item.user)} ${place(item.channel)} ${plain(item.text)}`.toLowerCase().includes(needle))
+      (!needle ||
+        `${userName(item.user)} ${place(item.channel)} ${plain(item.text)}`
+          .toLowerCase()
+          .includes(needle))
     );
   });
   const picked = shown.filter((item) => selected.has(keyOf(item)));
@@ -282,14 +349,20 @@ export function Activity({
   const filterCount = chosen.length + (withCleared ? 1 : 0);
   function remind(item: ActivityItem, time: string, label: string) {
     void act(async () => {
-      await addReminder("this message", time, { channel: item.channel, ts: item.ts });
+      await addReminder("this message", time, {
+        channel: item.channel,
+        ts: item.ts,
+      });
       window.dispatchEvent(new CustomEvent("chatter:reminders"));
     }, `Reminder set ${label.toLowerCase()}.`);
   }
   function moreItems(item: ActivityRow) {
     const key = keyOf(item);
     return [
-      { label: item.unread ? "Mark as read" : "Mark as unread", run: () => void act(() => markActivity([item], item.unread)) },
+      {
+        label: item.unread ? "Mark as read" : "Mark as unread",
+        run: () => void act(() => markActivity([item], item.unread)),
+      },
       {
         label: "Add to-do",
         run: () =>
@@ -303,12 +376,30 @@ export function Activity({
         label: "Remind me about this",
         run: () => {},
         items: [
-          ...reminderPresets.map(([label, time]) => ({ label, run: () => remind(item, time, label) })),
+          ...reminderPresets.map(([label, time]) => ({
+            label,
+            run: () => remind(item, time, label),
+          })),
           { label: "Custom…", run: () => setCustomFor(key) },
         ],
       },
-      { label: "Copy link", run: () => void act(async () => writeClipboard(await getPermalink(item.channel, item.ts)), "Link copied to clipboard.") },
-      { label: "Clear all before…", run: () => void act(() => clearActivityBefore(item.ts), "Cleared all activity up to this item.") },
+      {
+        label: "Copy link",
+        run: () =>
+          void act(
+            async () =>
+              writeClipboard(await getPermalink(item.channel, item.ts)),
+            "Link copied to clipboard.",
+          ),
+      },
+      {
+        label: "Clear all before…",
+        run: () =>
+          void act(
+            () => clearActivityBefore(item.ts),
+            "Cleared all activity up to this item.",
+          ),
+      },
       { label: "Open in home", run: () => open(item) },
     ];
   }
@@ -317,33 +408,76 @@ export function Activity({
       <header className="activity-header">
         <h1>Activity</h1>
         <div className="activity-actions" role="toolbar" aria-label="Actions">
-          <div className="activity-density" role="group" aria-label="Layout density">
-            <button type="button" aria-pressed={!dense} onClick={() => setDense(false)}>Detailed</button>
-            <button type="button" aria-pressed={dense} onClick={() => setDense(true)}>Dense</button>
+          <div
+            className="activity-density"
+            role="group"
+            aria-label="Layout density"
+          >
+            <button
+              type="button"
+              aria-pressed={!dense}
+              onClick={() => setDense(false)}
+            >
+              Detailed
+            </button>
+            <button
+              type="button"
+              aria-pressed={dense}
+              onClick={() => setDense(true)}
+            >
+              Dense
+            </button>
           </div>
           <ChoiceMenu
             label="Settings"
             ariaLabel="Settings"
-            choices={showOptions.map(([key, label]) => ({ label, checked: show[key], toggle: () => toggleShow(key) }))}
+            choices={showOptions.map(([key, label]) => ({
+              label,
+              checked: show[key],
+              toggle: () => toggleShow(key),
+            }))}
           />
         </div>
       </header>
       <div className="activity-tabs-row">
-        <div className="activity-filters" role="tablist" aria-label="Activity filters">
+        <div
+          className="activity-filters"
+          role="tablist"
+          aria-label="Activity filters"
+        >
           {filters.map(([value, label]) => (
-            <button key={value} role="tab" aria-selected={filter === value} onClick={() => setFilter(value)}>
+            <button
+              key={value}
+              role="tab"
+              aria-selected={filter === value}
+              onClick={() => setFilter(value)}
+            >
               {label}
             </button>
           ))}
         </div>
         {available.length ? (
           <div className="activity-plus" ref={plus}>
-            <button type="button" aria-label="Add a tab" aria-haspopup="menu" aria-expanded={adding} onClick={() => setAdding(!adding)}>+</button>
+            <button
+              type="button"
+              aria-label="Add a tab"
+              aria-haspopup="menu"
+              aria-expanded={adding}
+              onClick={() => setAdding(!adding)}
+            >
+              +
+            </button>
             {adding ? (
               <ul role="menu" aria-label="Add a tab">
                 {available.map(([id, label]) => (
                   <li key={id} role="none">
-                    <button role="menuitem" type="button" onClick={() => addTab(id)}>{label}</button>
+                    <button
+                      role="menuitem"
+                      type="button"
+                      onClick={() => addTab(id)}
+                    >
+                      {label}
+                    </button>
                   </li>
                 ))}
               </ul>
@@ -364,54 +498,120 @@ export function Activity({
           ariaLabel="Select options"
           items={[
             { label: "Select all", run: () => choose(shown) },
-            { label: "Select reads", run: () => choose(shown.filter((item) => !item.unread)) },
-            { label: "Select unreads", run: () => choose(shown.filter((item) => item.unread)) },
-            { label: "Custom select", run: () => { setSelected(new Set()); setSelecting(true); } },
+            {
+              label: "Select reads",
+              run: () => choose(shown.filter((item) => !item.unread)),
+            },
+            {
+              label: "Select unreads",
+              run: () => choose(shown.filter((item) => item.unread)),
+            },
+            {
+              label: "Custom select",
+              run: () => {
+                setSelected(new Set());
+                setSelecting(true);
+              },
+            },
           ]}
         />
         {picked.length ? (
           <>
-            <button type="button" onClick={() => void act(() => markActivity(picked, true), `Marked ${picked.length} as read.`).then(unselect)}>
+            <button
+              type="button"
+              onClick={() =>
+                void act(
+                  () => markActivity(picked, true),
+                  `Marked ${picked.length} as read.`,
+                ).then(unselect)
+              }
+            >
               Mark selected as read
             </button>
-            <button type="button" onClick={() => void act(() => clearActivity(picked), `Cleared ${picked.length} ${picked.length === 1 ? "item" : "items"}.`).then(unselect)}>
+            <button
+              type="button"
+              onClick={() =>
+                void act(
+                  () => clearActivity(picked),
+                  `Cleared ${picked.length} ${picked.length === 1 ? "item" : "items"}.`,
+                ).then(unselect)
+              }
+            >
               Clear selected
             </button>
           </>
         ) : (
           <>
             <label className="activity-toggle">
-              <input type="checkbox" role="switch" aria-checked={unreadsOnly} checked={unreadsOnly} onChange={(event) => setUnreadsOnly(event.target.checked)} />
+              <input
+                type="checkbox"
+                role="switch"
+                aria-checked={unreadsOnly}
+                checked={unreadsOnly}
+                onChange={(event) => setUnreadsOnly(event.target.checked)}
+              />
               Unreads
             </label>
-            <button type="button" aria-label={filterCount ? `Filters (${filterCount})` : "Filters"} onClick={() => setFiltering(true)}>
+            <button
+              type="button"
+              aria-label={filterCount ? `Filters (${filterCount})` : "Filters"}
+              onClick={() => setFiltering(true)}
+            >
               Filters{filterCount ? ` (${filterCount})` : ""}
             </button>
-            <input type="search" aria-label="Search activity" placeholder="Search activity" value={search} onChange={(event) => setSearch(event.target.value)} />
+            <input
+              type="search"
+              aria-label="Search activity"
+              placeholder="Search activity"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+            />
           </>
         )}
-        {selecting && !picked.length ? <button type="button" onClick={unselect}>Cancel</button> : null}
+        {selecting && !picked.length ? (
+          <button type="button" onClick={unselect}>
+            Cancel
+          </button>
+        ) : null}
       </div>
       {filtering ? (
         <FilterDialog
           chosen={chosen}
           cleared={withCleared}
-          onChange={(next, cleared) => { setChosen(next); setWithCleared(cleared); }}
+          onChange={(next, cleared) => {
+            setChosen(next);
+            setWithCleared(cleared);
+          }}
           onClose={() => setFiltering(false)}
         />
       ) : null}
-      {notice ? <p className="activity-notice" role="status">{notice}</p> : null}
+      {notice ? (
+        <p className="activity-notice" role="status">
+          {notice}
+        </p>
+      ) : null}
       {error ? <p role="alert">{error}</p> : null}
       {!items && !error ? <p role="status">Loading activity…</p> : null}
       {items && !shown.length ? (
-        <p>{unreadsOnly && items.length ? "You’re all caught up." : needle && items.length ? "No activity matches your search." : "Nothing here yet."}</p>
+        <p>
+          {unreadsOnly && items.length
+            ? "You’re all caught up."
+            : needle && items.length
+              ? "No activity matches your search."
+              : "Nothing here yet."}
+        </p>
       ) : null}
       <ul className="activity-list" aria-label="Activity">
         {shown.map((item) => {
           const key = keyOf(item);
           const checking = selecting || picked.length > 0;
           return (
-            <li key={key} className={checking ? "activity-row is-selecting" : "activity-row"}>
+            <li
+              key={key}
+              className={
+                checking ? "activity-row is-selecting" : "activity-row"
+              }
+            >
               {checking ? (
                 <input
                   type="checkbox"
@@ -427,34 +627,78 @@ export function Activity({
                 />
               ) : null}
               <button
-                className={item.unread ? "activity-item is-unread" : "activity-item"}
+                className={
+                  item.unread ? "activity-item is-unread" : "activity-item"
+                }
                 aria-label={`${item.unread ? "Unread. " : ""}${item.cleared ? "Cleared. " : ""}${summary(item)}: ${plain(item.text)}`}
                 onClick={() => open(item)}
               >
                 <span className="activity-kind">
-                  {item.kind === "reaction" ? `${emojify(`:${item.reaction}:`)} Reaction` : kindLabel[item.kind]} in {place(item.channel)}
-                  {item.thread_ts && item.kind !== "thread_reply" ? " (thread)" : ""}
+                  {item.kind === "reaction"
+                    ? `${emojify(`:${item.reaction}:`)} Reaction`
+                    : kindLabel[item.kind]}{" "}
+                  in {place(item.channel)}
+                  {item.thread_ts && item.kind !== "thread_reply"
+                    ? " (thread)"
+                    : ""}
                   {item.cleared ? " · Cleared" : ""}
                 </span>
-                <strong>{item.kind === "reaction" ? `${userName(item.user)} reacted to your message` : userName(item.user)}</strong>
-                {!dense ? <span className="activity-text">{plain(item.text)}</span> : null}
-                <time>{timeFormat.format(new Date(Number(item.ts.split(".")[0]) * 1000))}</time>
+                <strong>
+                  {item.kind === "reaction"
+                    ? `${userName(item.user)} reacted to your message`
+                    : userName(item.user)}
+                </strong>
+                {!dense ? (
+                  <span className="activity-text">{plain(item.text)}</span>
+                ) : null}
+                <time>
+                  {timeFormat.format(
+                    new Date(Number(item.ts.split(".")[0]) * 1000),
+                  )}
+                </time>
               </button>
-              <div className="activity-hover" role="group" aria-label={`Actions: ${summary(item)}`}>
+              <div
+                className="activity-hover"
+                role="group"
+                aria-label={`Actions: ${summary(item)}`}
+              >
                 <button
                   type="button"
                   className="activity-mark"
                   title={item.unread ? "Mark as read" : "Mark as unread"}
-                  onClick={() => void act(() => markActivity([item], item.unread))}
+                  onClick={() =>
+                    void act(() => markActivity([item], item.unread))
+                  }
                 >
                   {item.unread ? "Mark as read" : "Mark as unread"}
                 </button>
                 {item.cleared ? (
-                  <button type="button" onClick={() => void act(() => clearActivity([item], false), "Item restored.")}>Restore</button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void act(
+                        () => clearActivity([item], false),
+                        "Item restored.",
+                      )
+                    }
+                  >
+                    Restore
+                  </button>
                 ) : (
-                  <button type="button" onClick={() => void act(() => clearActivity([item]), "Item cleared.")}>Clear</button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void act(() => clearActivity([item]), "Item cleared.")
+                    }
+                  >
+                    Clear
+                  </button>
                 )}
-                <MenuButton label="⋯" ariaLabel="More actions" items={moreItems(item)} />
+                <MenuButton
+                  label="⋯"
+                  ariaLabel="More actions"
+                  items={moreItems(item)}
+                />
               </div>
               {customFor === key ? (
                 <form
@@ -466,9 +710,19 @@ export function Activity({
                     setCustom("");
                   }}
                 >
-                  <input autoFocus aria-label="Reminder time" placeholder="e.g. in 2 hours, tomorrow, friday at 3pm" value={custom} onChange={(event) => setCustom(event.target.value)} />
-                  <button type="submit" disabled={!custom.trim()}>Set reminder</button>
-                  <button type="button" onClick={() => setCustomFor(null)}>Cancel</button>
+                  <input
+                    autoFocus
+                    aria-label="Reminder time"
+                    placeholder="e.g. in 2 hours, tomorrow, friday at 3pm"
+                    value={custom}
+                    onChange={(event) => setCustom(event.target.value)}
+                  />
+                  <button type="submit" disabled={!custom.trim()}>
+                    Set reminder
+                  </button>
+                  <button type="button" onClick={() => setCustomFor(null)}>
+                    Cancel
+                  </button>
                 </form>
               ) : null}
             </li>

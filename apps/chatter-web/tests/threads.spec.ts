@@ -245,7 +245,10 @@ test("thread reply box says why it is off until you join", async ({ page }) => {
   const box = panel.getByLabel("Reply to thread");
   await expect(panel.getByRole("note")).toHaveText("Join #random to reply.");
   await expect(box).toHaveAttribute("aria-disabled", "true");
-  await expect(box).toHaveAttribute("data-placeholder", "Join #random to reply.");
+  await expect(box).toHaveAttribute(
+    "data-placeholder",
+    "Join #random to reply.",
+  );
   await expect(box).toHaveCSS("opacity", "0.5");
   await page.getByRole("button", { name: "Join channel", exact: true }).click();
   await expect(panel.getByRole("note")).toHaveCount(0);

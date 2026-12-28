@@ -198,11 +198,19 @@
   font-size: 12px;
   cursor: pointer;
 }
-.thread-broadcast-label:hover { text-decoration: underline; }
+.thread-broadcast-label:hover {
+  text-decoration: underline;
+}
 /* B6 (TH1): "Remove from channel" confirmation. */
 .remove-from-channel-preview {
   margin: 0;
   padding: 8px 12px;
   border-left: 3px solid var(--border, #555);
 }
-.remove-from-channel .danger { background: #e01e5a; color: #fff; border: 0; border-radius: 4px; padding: 6px 12px; }
+.remove-from-channel .danger {
+  background: #e01e5a;
+  color: #fff;
+  border: 0;
+  border-radius: 4px;
+  padding: 6px 12px;
+}
