@@ -361,11 +361,7 @@ export async function saveComposeDraft(
     ...(removeLinkPreview ? { remove_link_preview: true } : {}),
   };
   delete payload.message_link;
-  const body = await request("/ui/compose-draft", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
+  const body = await jsonPost("/ui/compose-draft", payload);
   if (body.ok !== true) throw new Error("Invalid new message draft response.");
   const saved = composeDraft(body.draft);
   if (
@@ -379,11 +375,7 @@ export async function saveComposeDraft(
 export async function sendComposeDraft(draft: ComposeDraft) {
   const payload = { ...draft };
   delete payload.message_link;
-  const body = await request("/ui/compose-send", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
+  const body = await jsonPost("/ui/compose-send", payload);
   if (body.ok !== true) throw new Error("Invalid new message send response.");
   const posted = message(body.message);
   const cleared = composeDraft(body.draft);
@@ -562,11 +554,7 @@ export async function loadScheduled(signal?: AbortSignal) {
   };
 }
 async function scheduleRequest(path: string, payload: object) {
-  const body = await request(path, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
+  const body = await jsonPost(path, payload);
   if (body.ok !== true) throw new Error("Invalid scheduling response.");
   return body;
 }
@@ -722,11 +710,7 @@ export async function loadDraft(channel: string, thread_ts = "") {
   return draft;
 }
 export async function saveDraft(draft: SavedDraft): Promise<SavedDraft> {
-  const body = await request("/ui/draft", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(draft),
-  });
+  const body = await jsonPost("/ui/draft", draft);
   if (body.ok !== true) throw new Error("Invalid draft response.");
   const saved = savedDraft(body.draft);
   if (
@@ -773,6 +757,13 @@ async function request(
   if (path.startsWith("/api/") && body.ok !== true)
     throw new Error("Invalid API response.");
   return body;
+}
+function jsonPost(path: string, body: object) {
+  return request(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
 }
 function forwardSnapshot(value: unknown): ForwardSnapshot {
   const row = object(value);
@@ -902,11 +893,7 @@ export async function uploadFile(
   return uploaded;
 }
 export async function deleteFile(id: string): Promise<void> {
-  await request("/api/files.delete", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ file: id }),
-  });
+  await jsonPost("/api/files.delete", { file: id });
 }
 export async function listFiles(signal?: AbortSignal): Promise<HostedFile[]> {
   const body = await request("/api/files.list?count=1000", { signal });
@@ -1225,11 +1212,7 @@ export async function manageChannel(
     );
     return undefined;
   }
-  const body = await request(`/api/conversations.${method}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(args),
-  });
+  const body = await jsonPost(`/api/conversations.${method}`, args);
   if (
     ["create", "join", "invite", "rename", "setTopic", "setPurpose"].includes(
       method,
@@ -1246,10 +1229,9 @@ export async function replacePrivateChannel(
   channel: string,
   users: string[],
 ): Promise<string> {
-  const body = await request("/ui/replace-private-channel", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ channel, users }),
+  const body = await jsonPost("/ui/replace-private-channel", {
+    channel,
+    users,
   });
   if (body.ok !== true) throw new Error("Invalid replacement response.");
   const fresh = object(body.channel);
@@ -1269,13 +1251,9 @@ export async function openDmResult(
   users: string[],
   preventCreation = false,
 ): Promise<{ id: string; created: boolean }> {
-  const body = await request("/api/conversations.open", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      users: users.join(","),
-      prevent_creation: preventCreation,
-    }),
+  const body = await jsonPost("/api/conversations.open", {
+    users: users.join(","),
+    prevent_creation: preventCreation,
   });
   return { id: string(object(body.channel).id), created: body.no_op !== true };
 }
@@ -1291,15 +1269,11 @@ export async function setGroupName(
   onlyIfEmpty = false,
   expectedName?: string,
 ): Promise<void> {
-  const body = await request("/ui/group-name", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      channel,
-      name,
-      only_if_empty: onlyIfEmpty,
-      expected_name: expectedName,
-    }),
+  const body = await jsonPost("/ui/group-name", {
+    channel,
+    name,
+    only_if_empty: onlyIfEmpty,
+    expected_name: expectedName,
   });
   if (body.ok !== true || body.channel !== channel || body.name !== name.trim())
     throw new Error("Unconfirmed group name response.");
@@ -1396,15 +1370,11 @@ export async function updateMessage(
   blocks: RichBlocks | null = null,
   removeForward = false,
 ): Promise<LiveMessage> {
-  const body = await request("/api/chat.update", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      channel,
-      ts,
-      ...(blocks?.length ? { blocks } : { text, blocks: [] }),
-      ...(removeForward ? { attachments: [] } : {}),
-    }),
+  const body = await jsonPost("/api/chat.update", {
+    channel,
+    ts,
+    ...(blocks?.length ? { blocks } : { text, blocks: [] }),
+    ...(removeForward ? { attachments: [] } : {}),
   });
   const updated = message(body.message);
   if (
@@ -1430,10 +1400,12 @@ export async function forwardMessage(
   blocks: RichBlocks | null,
   expectedProvenance?: Pick<ForwardSnapshot, "channel" | "ts">,
 ) {
-  const body = await request("/ui/forward", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ source_channel, source_ts, channel, text, blocks }),
+  const body = await jsonPost("/ui/forward", {
+    source_channel,
+    source_ts,
+    channel,
+    text,
+    blocks,
   });
   const posted = message(body.message);
   if (
@@ -1571,18 +1543,14 @@ export function matchesForwardSchedule(
 }
 export async function scheduleForwardMessage(intent: ForwardScheduleIntent) {
   const { source_channel, source_ts, channel, text, blocks, id, when } = intent;
-  const body = await request("/ui/forward", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      source_channel,
-      source_ts,
-      channel,
-      text,
-      blocks,
-      id,
-      ...when,
-    }),
+  const body = await jsonPost("/ui/forward", {
+    source_channel,
+    source_ts,
+    channel,
+    text,
+    blocks,
+    id,
+    ...when,
   });
   const scheduled = scheduledItem(body.scheduled);
   if (body.ok !== true || !matchesForwardSchedule(scheduled, intent))
@@ -1594,11 +1562,7 @@ export async function deleteMessage(
   channel: string,
   ts: string,
 ): Promise<void> {
-  const body = await request("/api/chat.delete", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ channel, ts }),
-  });
+  const body = await jsonPost("/api/chat.delete", { channel, ts });
   if (body.channel !== channel || body.ts !== ts)
     throw new Error("Unconfirmed message deletion response.");
 }
@@ -1609,10 +1573,10 @@ export async function mutateReaction(
   name: string,
   remove: boolean,
 ): Promise<void> {
-  await request(`/api/reactions.${remove ? "remove" : "add"}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ channel, timestamp, name }),
+  await jsonPost(`/api/reactions.${remove ? "remove" : "add"}`, {
+    channel,
+    timestamp,
+    name,
   });
 }
 
@@ -1627,23 +1591,19 @@ export async function postMessage(
   const broadcast = Boolean(
     threadTs && replyBroadcast.has(`${channel}:${threadTs}`),
   );
-  const body = await request(
+  const body = await jsonPost(
     draft
       ? broadcast
         ? "/ui/draft-send-broadcast"
         : "/ui/draft-send"
       : "/api/chat.postMessage",
     {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        channel,
-        text,
-        ...(threadTs ? { thread_ts: threadTs } : {}),
-        ...(broadcast && !draft ? { reply_broadcast: true } : {}),
-        ...(draft ? { revision: draft.revision, blocks: draft.blocks } : {}),
-        ...(fileIds.length ? { file_ids: fileIds } : {}),
-      }),
+      channel,
+      text,
+      ...(threadTs ? { thread_ts: threadTs } : {}),
+      ...(broadcast && !draft ? { reply_broadcast: true } : {}),
+      ...(draft ? { revision: draft.revision, blocks: draft.blocks } : {}),
+      ...(fileIds.length ? { file_ids: fileIds } : {}),
     },
   );
   if (draft) {
@@ -1702,11 +1662,7 @@ export type ActivityFilter =
   | "reactions";
 /** Per-row mark read/unread, or every unread entry of a tab. */
 export async function markActivity(items: ActivityItem[], read: boolean) {
-  await request("/ui/activity-mark", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ items, read }),
-  });
+  await jsonPost("/ui/activity-mark", { items, read });
 }
 export async function loadUpdates(
   signal?: AbortSignal,
@@ -1730,18 +1686,10 @@ export async function loadUpdates(
   return { channels, activityUnread: number(body.activity_unread) };
 }
 export async function markConversation(channel: string, ts: string) {
-  await request("/api/conversations.mark", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ channel, ts }),
-  });
+  await jsonPost("/api/conversations.mark", { channel, ts });
 }
 export async function markThread(channel: string, thread_ts: string) {
-  await request("/ui/thread-mark", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ channel, thread_ts }),
-  });
+  await jsonPost("/ui/thread-mark", { channel, thread_ts });
 }
 /** Timestamp one microsecond before ts: the boundary that leaves ts unread. */
 export function tsBefore(ts: string): string {
@@ -1811,13 +1759,6 @@ export async function searchFiles(
 }
 
 // Saved items (stars), pins and reminders.
-function jsonPost(path: string, body: Record<string, unknown>) {
-  return request(path, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-}
 async function tolerate(action: Promise<unknown>, harmless: string) {
   try {
     await action;
@@ -2061,11 +2002,7 @@ export async function setConversationClosed(
   channel: string,
   closed: boolean,
 ): Promise<string[]> {
-  const body = await request("/ui/sidebar", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ channel, closed }),
-  });
+  const body = await jsonPost("/ui/sidebar", { channel, closed });
   return array(body.closed).map(string);
 }
 
@@ -2155,10 +2092,10 @@ export async function setThreadFollowing(
   thread_ts: string,
   following: boolean,
 ): Promise<boolean> {
-  const body = await request("/ui/thread-subscription", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ channel, thread_ts, following }),
+  const body = await jsonPost("/ui/thread-subscription", {
+    channel,
+    thread_ts,
+    following,
   });
   return body.following === true;
 }
@@ -2167,11 +2104,7 @@ export async function markThreadUnread(
   thread_ts: string,
   ts: string,
 ) {
-  await request("/ui/thread-unread", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ channel, thread_ts, ts }),
-  });
+  await jsonPost("/ui/thread-unread", { channel, thread_ts, ts });
 }
 export type FollowedThread = {
   channel: string;
@@ -2210,15 +2143,11 @@ export async function postThreadReply(
   blocks: RichBlocks | null,
   broadcast: boolean,
 ): Promise<LiveMessage> {
-  const body = await request("/api/chat.postMessage", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      channel,
-      thread_ts,
-      ...(blocks?.length ? { blocks } : { text }),
-      ...(broadcast ? { reply_broadcast: true } : {}),
-    }),
+  const body = await jsonPost("/api/chat.postMessage", {
+    channel,
+    thread_ts,
+    ...(blocks?.length ? { blocks } : { text }),
+    ...(broadcast ? { reply_broadcast: true } : {}),
   });
   const posted = message(body.message);
   if (
