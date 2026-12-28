@@ -22,11 +22,7 @@ import {
   sendScheduled,
   openDm,
   setGroupName as saveGroupName,
-  loadUpdates,
-  markConversation,
   markThread,
-  tsBefore,
-  type ReadState,
   type Channel,
   type Message,
   type Workspace,
@@ -86,6 +82,7 @@ import { SendConfirmation } from "./SendConfirmation";
 import { useAttachments } from "./useAttachments";
 import { useMessageEdits } from "./useMessageEdits";
 import { useReactions } from "./useReactions";
+import { useReadState } from "./useReadState";
 import {
   laterFromUrl,
   outgoingTabFromUrl,
@@ -398,10 +395,12 @@ export function App() {
       [id]: (current[id] ?? 0) + 1,
     }));
   }
-  // Read state, Activity and cross-client freshness via polling.
-  const [unreads, setUnreads] = useState<Record<string, ReadState>>({});
-  const [activityUnread, setActivityUnread] = useState(0);
   const [activityKey, setActivityKey] = useState(0);
+  const reads = useReadState({
+    refreshWorkspace,
+    onConversationChanged: refreshMetadataHistory,
+    onActivityChanged: () => setActivityKey((value) => value + 1),
+  });
   const [showActivity, setShowActivity] = useState(
     () =>
       new URLSearchParams(window.location.search).get("view") === "activity",
@@ -464,122 +463,6 @@ export function App() {
       setShowAgents(false);
     }
   }, [showDrafts, directory, channelDirectory, picking]);
-  const [unreadBoundary, setUnreadBoundary] = useState<{
-    channel: string;
-    lastRead: string;
-  } | null>(null);
-  const manualUnread = useRef<string | null>(null);
-  const signatures = useRef<Record<string, string>>({});
-  const openedKey = useRef("");
-  const lastActivityUnread = useRef(-1);
-  const pollState = useRef({ running: false, again: false });
-  const liveView = useRef({
-    selected: null as string | null,
-    open: false,
-    thread: undefined as string | undefined,
-    epoch: 0,
-    workspace: undefined as Workspace | undefined,
-  });
-  async function poll() {
-    if (pollState.current.running) {
-      pollState.current.again = true;
-      return;
-    }
-    pollState.current.running = true;
-    try {
-      const { channels, activityUnread: unreadActivity } = await loadUpdates();
-      const view = liveView.current;
-      const members =
-        view.workspace?.channels
-          .filter((item) => item.is_member)
-          .map((item) => item.id) ?? [];
-      if (
-        view.workspace &&
-        (members.length !== Object.keys(channels).length ||
-          members.some((id) => !channels[id]))
-      )
-        void refreshWorkspace(new AbortController().signal).catch(() => {});
-      const id = view.selected;
-      const state = id ? channels[id] : undefined;
-      if (id && state && view.open) {
-        const key = `${id}:${view.epoch}`;
-        if (openedKey.current !== key) {
-          // Capture the boundary before marking read so the divider can show it.
-          openedKey.current = key;
-          manualUnread.current = null;
-          setUnreadBoundary(
-            state.unread_count
-              ? { channel: id, lastRead: state.last_read }
-              : null,
-          );
-          if (view.thread) void markThread(id, view.thread).catch(() => {});
-        } else if (
-          signatures.current[id] !== undefined &&
-          signatures.current[id] !== state.signature
-        ) {
-          refreshMetadataHistory(id);
-          if (view.thread) void markThread(id, view.thread).catch(() => {});
-        }
-        if (
-          state.unread_count > 0 &&
-          manualUnread.current !== id &&
-          document.visibilityState === "visible"
-        ) {
-          await markConversation(id, state.latest);
-          channels[id] = {
-            ...state,
-            last_read: state.latest,
-            unread_count: 0,
-            mention_count: 0,
-            at_mention_count: 0,
-          };
-        }
-      }
-      signatures.current = Object.fromEntries(
-        Object.entries(channels).map(([key, value]) => [key, value.signature]),
-      );
-      setUnreads(channels);
-      if (lastActivityUnread.current !== unreadActivity) {
-        lastActivityUnread.current = unreadActivity;
-        setActivityKey((value) => value + 1);
-      }
-      setActivityUnread(unreadActivity);
-    } catch {
-      // Polling is best effort; the next tick retries.
-    } finally {
-      pollState.current.running = false;
-      if (pollState.current.again) {
-        pollState.current.again = false;
-        void poll();
-      }
-    }
-  }
-  useEffect(() => {
-    const timer = window.setInterval(() => void poll(), 3000);
-    return () => window.clearInterval(timer);
-  }, []);
-  async function markUnread(channelId: string, message: Message) {
-    const boundary = tsBefore(message.ts);
-    manualUnread.current = channelId;
-    setUnreadBoundary({ channel: channelId, lastRead: boundary });
-    try {
-      await markConversation(channelId, boundary);
-    } finally {
-      void poll();
-    }
-  }
-  async function markRead(channelId: string) {
-    const latest = unreads[channelId]?.latest;
-    manualUnread.current = null;
-    setUnreadBoundary(null);
-    if (latest) {
-      try {
-        await markConversation(channelId, latest);
-      } finally {
-        void poll();
-      }
-    }
-  }
   function openFiles() {
     navigationGeneration.current++;
     setShowDms(false);
@@ -1720,34 +1603,26 @@ export function App() {
         ],
       ),
     markCurrentRead: () => {
-      if (conversationOpen && selected) void markRead(selected);
+      if (conversationOpen && selected) void reads.markRead(selected);
     },
     markAllRead: () => {
-      const targets = (workspace?.channels ?? []).filter(
-        (c) =>
-          c.is_member && unreads[c.id]?.unread_count && unreads[c.id]?.latest,
-      );
-      void Promise.all(
-        targets.map((c) =>
-          markConversation(c.id, unreads[c.id]!.latest).catch(() => {}),
-        ),
-      ).then(() => poll());
+      reads.markAllRead(workspace?.channels ?? []);
     },
   });
-  liveView.current = {
+  reads.showing({
     selected,
     open: conversationOpen,
     thread: draftThread,
     epoch: channelNavigationEpoch,
     workspace,
-  };
+  });
   useEffect(() => {
-    void poll();
+    void reads.poll();
   }, [selected, channelNavigationEpoch, conversationOpen, workspace]);
   useEffect(() => {
     if (conversationOpen && selected && draftThread)
       void markThread(selected, draftThread)
-        .then(() => poll())
+        .then(() => reads.poll())
         .catch(() => {});
   }, [selected, draftThread, conversationOpen]);
   return (
@@ -1801,7 +1676,7 @@ export function App() {
       </header>
       <Rail
         current={railView}
-        activityUnread={activityUnread}
+        activityUnread={reads.activityUnread}
         onOpen={openRailTab}
         onNewMessage={() => startCompose()}
         onNewChannel={() => openChannelBrowser(true)}
@@ -1818,7 +1693,7 @@ export function App() {
       <Sidebar
         workspace={workspace}
         error={error}
-        unreads={unreads}
+        unreads={reads.unreads}
         selected={selected}
         current={sidebarCurrent}
         draftCount={draftCount}
@@ -1856,7 +1731,7 @@ export function App() {
         }}
         onLeave={(target) => void manage("leave", { channel: target.id })}
         onEditDefaults={() => setIdentityModal("preferences")}
-        onReadChanged={() => void poll()}
+        onReadChanged={() => void reads.poll()}
       />
       <main id="channel-main" className="channel-main">
         {messageTarget !== null &&
@@ -1952,7 +1827,7 @@ export function App() {
         ) : showDms ? (
           <DirectMessages
             workspace={workspace}
-            unreads={unreads}
+            unreads={reads.unreads}
             dmName={dmName}
             onOpen={(channel) => navigateChannel(channel)}
             onNew={() => startCompose()}
@@ -2313,18 +2188,18 @@ export function App() {
                 messageEpoch={edits.epoch}
                 metadataEpoch={metadataEpoch[channel.id] ?? 0}
                 unreadBoundary={
-                  !picking && unreadBoundary?.channel === channel.id
-                    ? unreadBoundary.lastRead
+                  !picking && reads.boundary?.channel === channel.id
+                    ? reads.boundary.lastRead
                     : null
                 }
                 onMarkUnread={
                   !picking && channel.is_member
-                    ? (message) => void markUnread(channel.id, message)
+                    ? (message) => void reads.markUnread(channel.id, message)
                     : undefined
                 }
                 onMarkRead={
                   !picking && channel.is_member
-                    ? () => void markRead(channel.id)
+                    ? () => void reads.markRead(channel.id)
                     : undefined
                 }
                 onMessagePerson={messagePerson}
