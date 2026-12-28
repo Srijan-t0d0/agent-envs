@@ -1,7 +1,7 @@
 [project]
 name = "dashboard"
 version = "0.1.0"
-description = "A read-only local viewer for Harbor job directories."
+description = "A local viewer for Harbor job directories and the rollout engine's queue."
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
