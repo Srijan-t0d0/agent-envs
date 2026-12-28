@@ -8,7 +8,6 @@ import {
   isInvalidScheduleTime,
   loadWorkspace,
   sendScheduled,
-  openDm,
   markThread,
   type Channel,
   type Message,
@@ -69,6 +68,7 @@ import { useForwarding } from "./useForwarding";
 import { useMessageEdits } from "./useMessageEdits";
 import { useReactions } from "./useReactions";
 import { useReadState } from "./useReadState";
+import { recipientTargetKey, useRecipientPreview } from "./useRecipientPreview";
 import {
   laterFromUrl,
   outgoingTabFromUrl,
@@ -199,22 +199,6 @@ export function App() {
   const recipients = composeDraft.users;
   const groupName = composeDraft.name;
   const pickerTarget = composeDraft.channel || undefined;
-  const recipientKey = useRef("");
-  const recipientTargetKey = pickerTarget
-    ? `channel:${pickerTarget}`
-    : JSON.stringify([...recipients].sort());
-  recipientKey.current = recipientTargetKey;
-  const [pickerPreview, setPickerPreview] = useState<{
-    key: string;
-    channel: string | null | undefined;
-  }>({ key: "", channel: undefined });
-  const pickerChannel =
-    pickerPreview.key === recipientTargetKey
-      ? pickerPreview.channel
-      : undefined;
-  function setPickerChannel(channel: string | null | undefined) {
-    setPickerPreview({ key: recipientTargetKey, channel });
-  }
   const [pickerVersion, setPickerVersion] = useState(0);
   const [dmError, setDmError] = useState("");
   const [dmPending, setDmPending] = useState(false);
@@ -236,7 +220,6 @@ export function App() {
     navigateChannel,
     onNotice: setScheduleNotice,
   });
-  const previewGeneration = useRef(0);
   const workspaceGeneration = useRef(0);
   async function refreshWorkspace(signal: AbortSignal) {
     const generation = ++workspaceGeneration.current;
@@ -806,54 +789,18 @@ export function App() {
       setDmPending(false);
     }
   }
-  async function previewDm(ids: string[]) {
-    const navigation = navigationGeneration.current;
-    const preview = ++previewGeneration.current;
-    const key = JSON.stringify([...ids].sort());
-    try {
-      const id = await openDm(ids, true);
-      if (
-        navigation === navigationGeneration.current &&
-        preview === previewGeneration.current &&
-        key === recipientKey.current
-      )
-        setPickerChannel(id);
-    } catch (reason) {
-      if (
-        navigation !== navigationGeneration.current ||
-        preview !== previewGeneration.current ||
-        key !== recipientKey.current
-      )
-        return;
-      if (
-        reason instanceof ApiRejection &&
-        reason.message === "channel_not_found"
-      )
-        setPickerChannel(null);
-      else
-        setDmError(
-          `Could not preview conversation: ${reason instanceof Error ? reason.message : "Connection interrupted"}.`,
-        );
-    }
-  }
   useEffect(() => {
     // History/link navigation can reach a saved draft that is not listed.
     if (picking && !composeDrafts.loading && !composeDrafts.loadError)
       composeDrafts.ensure(composeId);
   }, [picking, composeId, composeDrafts.loading, composeDrafts.loadError]);
-  useEffect(() => {
-    if (!picking || composeDrafts.loading || composeDrafts.loadError) return;
-    const draft = composeDrafts.get(composeId).current;
-    setPickerChannel(draft.channel || undefined);
-    if (draft.users.length && !draft.channel) void previewDm(draft.users);
-    else previewGeneration.current++;
-  }, [
+  const preview = useRecipientPreview({
     picking,
     composeId,
-    recipientTargetKey,
-    composeDrafts.loading,
-    composeDrafts.loadError,
-  ]);
+    composeDrafts,
+    navigationGeneration,
+    onError: setDmError,
+  });
   async function sendPicker() {
     if (
       (!recipients.length && !pickerTarget) ||
@@ -864,7 +811,7 @@ export function App() {
     )
       return;
     const draftId = composeId;
-    const key = recipientKey.current;
+    const key = preview.targetKey.current;
     const navigation = navigationGeneration.current;
     const expected = { ...composeDraft, users: [...composeDraft.users] };
     composers.lock(pickerKey);
@@ -884,11 +831,11 @@ export function App() {
       await refreshWorkspace(new AbortController().signal);
       if (
         navigation !== navigationGeneration.current ||
-        key !== recipientKey.current ||
+        key !== preview.targetKey.current ||
         draftId !== activeComposeId.current
       )
         return;
-      previewGeneration.current++;
+      preview.cancel();
       const url = new URL(window.location.href);
       url.searchParams.set("channel", id);
       url.searchParams.delete("message");
@@ -898,7 +845,7 @@ export function App() {
       url.searchParams.delete("compose");
       window.history.pushState(null, "", url);
       setSelected(id);
-      setPickerChannel(id);
+      preview.setChannel(id);
       setPicking(false);
     } catch (reason) {
       if (
@@ -927,8 +874,8 @@ export function App() {
   function openCompose(id: string) {
     navigationGeneration.current++;
     setComposeId(id);
-    previewGeneration.current++;
-    setPickerChannel(undefined);
+    preview.cancel();
+    preview.setChannel(undefined);
     setDetails(undefined);
     setChannelDirectory(false);
     setDirectory(false);
@@ -1063,10 +1010,10 @@ export function App() {
       .join(", ");
   }
   const selectedChannel = workspace?.channels.find(
-    (c) => c.id === (picking ? pickerChannel : selected),
+    (c) => c.id === (picking ? preview.channel : selected),
   );
   const prospectiveChannel: Channel | undefined =
-    picking && recipients.length > 0 && pickerChannel == null && workspace
+    picking && recipients.length > 0 && preview.channel == null && workspace
       ? {
           id: "",
           name: "",
@@ -1738,7 +1685,7 @@ export function App() {
                     composeDrafts.change(composeId, { name })
                   }
                   canName={
-                    pickerChannel === null ||
+                    preview.channel === null ||
                     Boolean(
                       selectedChannel?.is_mpim &&
                       !selectedChannel.group_display_name,
@@ -1746,17 +1693,15 @@ export function App() {
                   }
                   onChange={(ids, target) => {
                     navigationGeneration.current++;
-                    const nextKey = target
-                      ? `channel:${target}`
-                      : JSON.stringify([...ids].sort());
+                    const nextKey = recipientTargetKey(ids, target);
                     composeDrafts.change(composeId, {
                       users: ids,
                       channel: target ?? "",
-                      ...(nextKey !== recipientKey.current
+                      ...(nextKey !== preview.targetKey.current
                         ? { name: "", expected_name: "" }
                         : {}),
                     });
-                    recipientKey.current = nextKey;
+                    preview.targetKey.current = nextKey;
                     setDmError("");
                   }}
                 />
@@ -1789,7 +1734,7 @@ export function App() {
                 onMessageUnavailable={messageUnavailable}
                 embedded={picking}
                 focusComposer={!picking && focusDraftComposer}
-                prospective={picking && pickerChannel == null}
+                prospective={picking && preview.channel == null}
                 channel={channel}
                 users={workspace.users}
                 channels={workspace.channels}
