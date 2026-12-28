@@ -72,47 +72,6 @@
   opacity: 0.8;
   margin: 2px 0;
 }
-.pins-tool {
-  position: relative;
-}
-.pins-popup {
-  position: absolute;
-  right: 0;
-  top: 100%;
-  z-index: 30;
-  width: 340px;
-  max-height: 400px;
-  overflow-y: auto;
-  background: #222529;
-  border: 1px solid #ffffff30;
-  border-radius: 8px;
-  padding: 8px 12px;
-  box-shadow: 0 6px 20px #0008;
-}
-.pins-popup h2 {
-  font-size: 15px;
-  margin: 4px 0 8px;
-}
-.pins-popup ul {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-.pins-popup li button {
-  display: grid;
-  gap: 2px;
-  width: 100%;
-  text-align: left;
-  padding: 8px 4px;
-  border: 0;
-  border-bottom: 1px solid #ffffff14;
-  background: none;
-  color: inherit;
-  cursor: pointer;
-}
-.pins-popup small {
-  opacity: 0.7;
-}
 /* Batch 6: To-dos and Saved views (header actions, filters, menus). */
 .later-header {
   display: flex;

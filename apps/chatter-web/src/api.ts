@@ -1615,27 +1615,6 @@ export async function mutateReaction(
     body: JSON.stringify({ channel, timestamp, name }),
   });
 }
-export async function postNamedGroup(
-  channel: string,
-  text: string,
-  name: string,
-): Promise<LiveMessage> {
-  const body = await request("/ui/group-send", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ channel, text, name, expected_name: "" }),
-  });
-  const posted = message(body.message);
-  if (
-    body.ok !== true ||
-    posted.deleted ||
-    body.channel !== channel ||
-    body.ts !== posted.ts ||
-    posted.text !== text
-  )
-    throw new Error("Unconfirmed message response.");
-  return posted;
-}
 
 export async function postMessage(
   channel: string,
@@ -1729,13 +1708,6 @@ export async function markActivity(items: ActivityItem[], read: boolean) {
     body: JSON.stringify({ items, read }),
   });
 }
-export async function markAllActivity(filter: ActivityFilter) {
-  await request("/ui/activity-mark", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ all: true, filter }),
-  });
-}
 export async function loadUpdates(
   signal?: AbortSignal,
 ): Promise<{ channels: Record<string, ReadState>; activityUnread: number }> {
@@ -1769,36 +1741,6 @@ export async function markThread(channel: string, thread_ts: string) {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ channel, thread_ts }),
-  });
-}
-export async function loadActivity(
-  filter: ActivityFilter,
-  signal?: AbortSignal,
-): Promise<ActivityItem[]> {
-  const body = await request(`/ui/activity?filter=${filter}`, { signal });
-  return array(body.items).map((value) => {
-    const row = object(value);
-    return {
-      kind:
-        row.kind === "mention" || row.kind === "dm" || row.kind === "reaction"
-          ? row.kind
-          : "thread_reply",
-      channel: string(row.channel),
-      ts: string(row.ts),
-      thread_ts:
-        row.thread_ts === null || row.thread_ts === undefined
-          ? null
-          : string(row.thread_ts),
-      user: string(row.user),
-      text: string(row.text),
-      unread: boolean(row.unread),
-      ...(row.kind === "reaction"
-        ? {
-            reaction: string(row.reaction),
-            reaction_id: number(row.reaction_id),
-          }
-        : {}),
-    };
   });
 }
 /** Timestamp one microsecond before ts: the boundary that leaves ts unread. */

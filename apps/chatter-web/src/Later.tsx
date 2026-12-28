@@ -7,7 +7,6 @@ import {
   getPermalink,
   addTodo,
   cleanupTodos,
-  loadPins,
   loadReminderRows,
   loadSaved,
   loadTodos,
@@ -21,7 +20,6 @@ import {
   type TodoEntry,
   type BootstrapUser,
   type Channel,
-  type PinEntry,
   type SavedEntry,
   type SavedState,
   type User,
@@ -222,19 +220,6 @@ export function ChoiceMenu({
       ) : null}
     </div>
   );
-}
-
-/** "https://…/archives/C123/p1793440800000100" → channel + ts. */
-export function parseMessageLink(
-  value: string,
-): { channel: string; ts: string } | null {
-  const match = value.match(/archives\/([A-Z0-9]+)\/p(\d{16})/);
-  return match
-    ? {
-        channel: match[1],
-        ts: `${match[2].slice(0, 10)}.${match[2].slice(10)}`,
-      }
-    : null;
 }
 
 function placeOf(workspace: Workspace, id: string) {
@@ -1272,9 +1257,6 @@ export function TodosView({
   );
 }
 
-/** Old name for the To-dos view (?view=later is an alias of ?view=todos). */
-export const LaterView = TodosView;
-
 /** Batch 6 (F3): the sidebar "Saved" view: items from "Add to saved". */
 export function SavedView({
   workspace,
@@ -1349,93 +1331,6 @@ export function SavedView({
           ],
         })}
       />
-    </div>
-  );
-}
-
-/** Conversation-header pinned count; opens the pin list and jumps to a pin. */
-export function PinsButton({
-  channel,
-  users,
-  currentUserId,
-  onOpen,
-}: {
-  channel: string;
-  users: (User | BootstrapUser)[];
-  currentUserId: string;
-  onOpen(thread: string | undefined, ts: string): void;
-}) {
-  const [pins, setPins] = useState<PinEntry[]>([]);
-  const [open, setOpen] = useState(false);
-  const [refresh, setRefresh] = useState(0);
-  const root = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const onChange = (event: Event) => {
-      if ((event as CustomEvent<string>).detail === channel)
-        setRefresh((value) => value + 1);
-    };
-    window.addEventListener("chatter:pins", onChange);
-    return () => window.removeEventListener("chatter:pins", onChange);
-  }, [channel]);
-  useEffect(() => {
-    const abort = new AbortController();
-    loadPins(channel, abort.signal)
-      .then(setPins)
-      .catch(() => {});
-    return () => abort.abort();
-  }, [channel, refresh, open]);
-  useEffect(() => {
-    if (!open) return;
-    const close = (event: MouseEvent) => {
-      if (!root.current?.contains(event.target as Node)) setOpen(false);
-    };
-    document.addEventListener("mousedown", close);
-    return () => document.removeEventListener("mousedown", close);
-  }, [open]);
-  if (!pins.length && !open) return null;
-  return (
-    <div
-      className="pins-tool"
-      ref={root}
-      onKeyDown={(event) => {
-        if (event.key === "Escape") setOpen(false);
-      }}
-    >
-      <button
-        className="pins-count"
-        aria-expanded={open}
-        aria-label={`${pins.length} pinned ${pins.length === 1 ? "item" : "items"}`}
-        onClick={() => setOpen(!open)}
-      >
-        Pinned {pins.length}
-      </button>
-      {open ? (
-        <div className="pins-popup" role="dialog" aria-label="Pinned items">
-          <h2>Pinned</h2>
-          {!pins.length ? <p>Nothing is pinned.</p> : null}
-          <ul>
-            {pins.map((pin) => (
-              <li key={pin.ts}>
-                <button
-                  onClick={() => {
-                    setOpen(false);
-                    onOpen(pin.thread_ts ?? undefined, pin.ts);
-                  }}
-                >
-                  <strong>{nameOf(users, pin.user)}</strong>
-                  <span>{plain(pin.text, users)}</span>
-                  <small>
-                    Pinned by{" "}
-                    {pin.created_by === currentUserId
-                      ? "you"
-                      : nameOf(users, pin.created_by)}
-                  </small>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { formatDateTime } from "./identity-display";
 import {
   deleteFile,
@@ -7,11 +7,9 @@ import {
   type Channel,
   type ChatFile,
   type HostedFile,
-  type Workspace,
 } from "./api";
 import { RichEditor } from "./RichEditor";
 import type { RichBlocks } from "./rich-text";
-import { Icon } from "./icons";
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 import "./files.css";
 
@@ -472,6 +470,11 @@ function SnippetForm({
   );
 }
 
+const dateFormat = {
+  format: (date: Date) =>
+    formatDateTime(date, { month: "short", day: "numeric", year: "numeric" }),
+};
+
 /** B6 (CO5): Slack's "Attach a file" dialog over the files you can see. */
 function FilePicker({
   currentUserId,
@@ -806,108 +809,5 @@ export function MessageFiles({
         <FileItem key={file.id} file={file} currentUserId={currentUserId} />
       ))}
     </div>
-  );
-}
-
-const dateFormat = {
-  format: (date: Date) =>
-    formatDateTime(date, { month: "short", day: "numeric", year: "numeric" }),
-};
-
-export function FilesView({
-  workspace,
-  onOpen,
-}: {
-  workspace: Workspace;
-  onOpen(file: HostedFile): void;
-}) {
-  const [files, setFiles] = useState<HostedFile[]>();
-  const [error, setError] = useState("");
-  const [query, setQuery] = useState("");
-  useEffect(() => {
-    const abort = new AbortController();
-    listFiles(abort.signal).then(setFiles, (reason: unknown) => {
-      if (!abort.signal.aborted)
-        setError(
-          reason instanceof Error ? reason.message : "Files unavailable.",
-        );
-    });
-    return () => abort.abort();
-  }, []);
-  const shown = useMemo(() => {
-    const needle = query.trim().toLowerCase();
-    return (files ?? []).filter(
-      (file) =>
-        !needle || `${file.name} ${file.title}`.toLowerCase().includes(needle),
-    );
-  }, [files, query]);
-  const userName = (id: string) => {
-    const user = workspace.users.find((item) => item.id === id);
-    return user?.display_name || user?.real_name || user?.name || id;
-  };
-  const place = (id?: string) => {
-    const channel = workspace.channels.find((item) => item.id === id);
-    if (!channel) return "";
-    if (channel.is_im || channel.is_mpim)
-      return (
-        (channel.members ?? [])
-          .filter((m) => m !== workspace.userId)
-          .map(userName)
-          .join(", ") || "yourself"
-      );
-    return `#${channel.name}`;
-  };
-  return (
-    <section className="files-view" aria-label="Files">
-      <header className="files-header">
-        <h1>
-          <Icon name="files" /> Files
-        </h1>
-        <input
-          type="search"
-          aria-label="Filter files by name"
-          placeholder="Search files by name"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-        />
-      </header>
-      {error ? (
-        <p role="alert">{error}</p>
-      ) : !files ? (
-        <p role="status">Loading files…</p>
-      ) : !shown.length ? (
-        <p className="files-empty">
-          {files.length ? "No files match your search." : "No files yet."}
-        </p>
-      ) : (
-        <ul className="files-list">
-          {shown.map((file) => (
-            <li key={file.id}>
-              <button
-                type="button"
-                className="files-row"
-                onClick={() => onOpen(file)}
-              >
-                {file.thumb_360 ? (
-                  <img src={file.thumb_360} alt="" className="files-thumb" />
-                ) : (
-                  <span className="file-icon small" aria-hidden="true">
-                    {(file.filetype || "file").slice(0, 4).toUpperCase()}
-                  </span>
-                )}
-                <span className="files-row-main">
-                  <span className="file-name">{file.title || file.name}</span>
-                  <span className="file-meta">
-                    {userName(file.user)} · {place(file.shares[0]?.channel)} ·{" "}
-                    {dateFormat.format(new Date(file.created * 1000))} ·{" "}
-                    {formatSize(file.size)}
-                  </span>
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
   );
 }
