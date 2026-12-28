@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Any
 
 from harness.docker_cli import image_id
+from harness.model_server import ModelServer
 from rollout_engine.task import load_task
 
 SCRIPTED = {"python"}
@@ -20,6 +21,8 @@ class AgentSettings:
     # One file, or one per task name. Paths are relative to where the job is submitted.
     script: str | dict[str, str] | None = None
     model: str | None = None
+    # A model on a server of your own, which costs nothing per call.
+    model_server: ModelServer | None = None
     provider: str = "openrouter"
     only: str | None = None
     # A paid model runs only when the job says so.
@@ -34,11 +37,14 @@ class AgentSettings:
             raise ValueError(f"agent kind must be one of {sorted(KINDS)}")
         if self.kind in SCRIPTED and self.script is None:
             raise ValueError(f"{self.kind} needs a script")
-        if self.kind in UNSCRIPTED and (self.script or self.model):
+        if self.kind in UNSCRIPTED and (self.script or self.model or self.model_server):
             raise ValueError(f"{self.kind} takes no script or model")
         if self.kind in MODELS:
-            if (self.script is None) == (self.model is None):
-                raise ValueError(f"{self.kind} needs either a script or a model")
+            choices = (self.script, self.model, self.model_server)
+            if sum(choice is not None for choice in choices) != 1:
+                raise ValueError(
+                    f"{self.kind} needs one of: a script, a model, a model server"
+                )
             if self.model is not None and self.cost_approved is not True:
                 raise ValueError("a model costs money: set cost_approved to true")
         if self.kind == "browser_code":
@@ -48,7 +54,9 @@ class AgentSettings:
         if self.provider not in {"openrouter", "openai"}:
             raise ValueError("provider must be openrouter or openai")
         if self.kind == "tools" and self.provider != "openrouter":
-            raise ValueError("the tools agent calls OpenRouter only")
+            raise ValueError("the tools agent calls OpenRouter or a model server only")
+        if self.model_server is not None and self.only is not None:
+            raise ValueError("only picks a host of OpenRouter, not of a model server")
         if self.action_limit < 1 or self.timeout <= 0 or self.provider_timeout <= 0:
             raise ValueError("limits must be positive")
 
@@ -57,7 +65,8 @@ class AgentSettings:
         """Unknown keys are refused, so a key or password cannot end up in the queue."""
         if not isinstance(value, dict) or set(value) - {f.name for f in fields(cls)}:
             raise ValueError("unknown agent settings")
-        return cls(**value)
+        server = ModelServer.read(value.get("model_server"))
+        return cls(**{**value, "model_server": server})
 
     def script_for(self, task: str) -> Path | None:
         script = self.script.get(task) if isinstance(self.script, dict) else self.script

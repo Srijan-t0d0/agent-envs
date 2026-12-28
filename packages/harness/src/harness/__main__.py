@@ -13,6 +13,7 @@ from mcp import Client
 from harness.evidence import sanitize
 from harness.loop import run_episode
 from harness.model_client import open_provider, pinned
+from harness.model_server import ModelServer, open_model_server
 from harness.openrouter import OpenRouterProvider, ProviderError
 from harness.provider import ScriptedProvider, load_script
 
@@ -21,7 +22,7 @@ async def main() -> int:
     # This remains the MCP entry point; browser modes have their own explicit CLI modules.
     parser = argparse.ArgumentParser(
         prog="python -m harness",
-        description="Run one agent episode using an MCP tool server and an OpenRouter model.",
+        description="Run one agent episode using an MCP tool server and a model.",
     )
     parser.add_argument("task", type=Path, help="a file holding the task instruction")
     parser.add_argument(
@@ -33,6 +34,10 @@ async def main() -> int:
         "--model",
         default="deepseek/deepseek-v4.1-flash",
         help="OpenRouter model ID (default: %(default)s)",
+    )
+    parser.add_argument(
+        "--model-url",
+        help="ask --model on this OpenAI-compatible server, such as http://HOST:8000/v1",
     )
     parser.add_argument(
         "--log",
@@ -63,15 +68,20 @@ async def main() -> int:
     # Prepare host-side logging and credentials before opening either network client.
     args.log.parent.mkdir(parents=True, exist_ok=True)
     key = os.environ.get("OPENROUTER_API_KEY", "")
-    if not key and args.script is None:
+    if not key and args.script is None and args.model_url is None:
         raise SystemExit(
             "OPENROUTER_API_KEY is not set (try: uv run --env-file .env ...)"
         )
     # Explicit host pinning disables fallbacks; sorting only influences provider selection.
     routing = pinned(args.only) or ({"sort": args.sort} if args.sort else None)
+    if routing and args.model_url is not None:
+        raise SystemExit("--only and --sort are for OpenRouter, not for --model-url")
     model: AbstractAsyncContextManager[ScriptedProvider | OpenRouterProvider]
     if args.script is not None:
         model = nullcontext(ScriptedProvider(load_script(args.script)))
+    elif args.model_url is not None:
+        server = ModelServer(url=args.model_url, model=args.model)
+        model = open_model_server(server, timeout=120)
     else:
         model = open_provider(args.model, key, routing=routing, timeout=120)
     # Both client connections are scoped to the episode and close on failure as well as success.

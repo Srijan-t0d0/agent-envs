@@ -21,6 +21,7 @@ from typing import Any
 from harness.desktop import Executor
 from harness.evidence import save
 from harness.model_client import SERVICES, open_provider, pinned
+from harness.model_server import open_model_server, server_key
 from harness.provider import Message, Provider, ScriptedProvider, load_script
 from rollout_engine.docker_world import DockerWorld
 from rollout_engine.open_world import open_world
@@ -60,6 +61,12 @@ class World:
     async def provider(self) -> AsyncGenerator[Provider]:
         if self.agent.script is not None:
             yield ScriptedProvider(load_script(self.script))
+            return
+        if self.agent.model_server is not None:
+            async with open_model_server(
+                self.agent.model_server, timeout=self.agent.provider_timeout
+            ) as provider:
+                yield provider
             return
         service = self.agent.provider
         assert self.agent.model is not None
@@ -126,10 +133,12 @@ async def tools(world: World) -> Message:
     ):
         raise RuntimeError("the harness could not be installed")
     await world.copy_in(world.task.path / "instruction.md", "/tmp/instruction.md")
+    server = world.agent.model_server
+    model = server.model if server else world.agent.model or "scripted"
     command = [
         *("python", "-m", "harness", "/tmp/instruction.md"),
         *("--mcp-url", world.task.tools_url),
-        *("--model", world.agent.model or "scripted"),
+        *("--model", model),
         *("--max-turns", str(world.agent.action_limit)),
         *("--log", "/tmp/agent/episode.jsonl"),
         *("--summary", "/tmp/agent/summary.json"),
@@ -138,6 +147,9 @@ async def tools(world: World) -> Message:
     if world.agent.script is not None:
         await world.copy_in(world.script, "/tmp/script.json")
         command += ["--script", "/tmp/script.json"]
+    elif server is not None:
+        command += ["--model-url", server.url]
+        env = server_key()
     else:
         env["OPENROUTER_API_KEY"] = os.environ["OPENROUTER_API_KEY"]
         if world.agent.only:
@@ -145,8 +157,10 @@ async def tools(world: World) -> Message:
     code = await world.run_inside(*command, env=env)
     await world.copy_out("/tmp/agent/.", world.logs)
     summary: Message = json.loads((world.logs / "summary.json").read_text())
+    if summary["error"] is not None:
+        return {"stop_reason": "model_error", "error": summary["error"]}
     if code != 0:
-        raise RuntimeError("the model call failed")
+        raise RuntimeError("the agent loop failed; see agent/output.txt")
     return {**summary, "stop_reason": summary["stop"]}
 
 

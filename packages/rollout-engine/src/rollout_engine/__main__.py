@@ -6,6 +6,7 @@ import json
 import signal
 from pathlib import Path
 
+from harness.model_server import ModelServer
 from rollout_engine.attempt import AttemptOptions, run_attempt
 from rollout_engine.export import export_attempts
 from rollout_engine.queue import Queue
@@ -38,6 +39,12 @@ def read_cluster_options(args: argparse.Namespace) -> ClusterSettings | None:
     )
 
 
+def read_model_server(args: argparse.Namespace) -> ModelServer | None:
+    if args.model_url is None:
+        return None
+    return ModelServer(url=args.model_url, model=args.model or "")
+
+
 def parser() -> argparse.ArgumentParser:
     result = argparse.ArgumentParser(description=__doc__)
     result.add_argument(
@@ -63,6 +70,10 @@ def parser() -> argparse.ArgumentParser:
     attempt.add_argument("--model", help="a paid model, instead of a script")
     attempt.add_argument(
         "--approve-cost", action="store_true", help="allow the model to cost money"
+    )
+    attempt.add_argument(
+        "--model-url",
+        help="ask --model on your own OpenAI-compatible server; needs no approval",
     )
     attempt.add_argument("--image", help="gateway image ID, for browser_code")
     add_cluster_options(attempt)
@@ -139,7 +150,8 @@ async def main() -> int:
                 agent=AgentSettings(
                     kind=args.agent,
                     script=args.script and str(Path(args.script).resolve()),
-                    model=args.model,
+                    model=None if args.model_url else args.model,
+                    model_server=read_model_server(args),
                     cost_approved=args.approve_cost,
                     image=args.image,
                 ),
