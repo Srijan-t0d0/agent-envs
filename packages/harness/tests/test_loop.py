@@ -70,11 +70,9 @@ def test_parallel_calls_then_answer(tmp_path: Path) -> None:
                 }
             ]
             if self.seen:
-                assert json.loads(log_path.read_text()) == {
-                    "turn": 1,
-                    "reply": reply,
-                    "results": ["first", "second"],
-                }
+                turn = json.loads(log_path.read_text())
+                assert (turn["turn"], turn["reply"]) == (1, reply)
+                assert turn["results"] == ["first", "second"]
             return await super().complete(messages, tools)
 
     provider = CheckingProvider([reply, answer])
@@ -100,10 +98,14 @@ def test_parallel_calls_then_answer(tmp_path: Path) -> None:
     asyncio.run(main())
     assert sorted(started) == ["first", "second"]
     logs = [json.loads(line) for line in log_path.read_text().splitlines()]
-    assert logs == [
-        {"turn": 1, "reply": reply, "results": ["first", "second"]},
-        {"turn": 2, "reply": answer, "results": []},
+    assert [(turn["turn"], turn["reply"], turn["results"]) for turn in logs] == [
+        (1, reply, ["first", "second"]),
+        (2, answer, []),
     ]
+    assert len(logs[0]["tool_seconds"]) == 2
+    # The calls overlap, so together they take less than one after the other.
+    assert max(logs[0]["tool_seconds"]) <= logs[0]["execution_seconds"]
+    assert logs[0]["execution_seconds"] <= logs[0]["duration_seconds"]
 
 
 # Invalid argument JSON gets an error in its original slot without blocking a valid sibling call.
@@ -205,7 +207,7 @@ def test_disconnected_client_returns_error() -> None:
         client = Client(MCPServer("disconnected world"))
         results = await run_tool_calls(client, [("missing", {})], timeout=1)
         assert len(results) == 1
-        assert results[0].startswith("error:")
+        assert results[0].text.startswith("error:")
 
     asyncio.run(main())
 

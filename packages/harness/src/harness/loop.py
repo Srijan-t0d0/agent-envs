@@ -1,8 +1,10 @@
 """A bounded model/tool loop with a JSONL record of every turn."""
 
 import json
+import time
 from copy import deepcopy
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal, Protocol
 
@@ -57,6 +59,12 @@ def tool_specs(tools: list[mcp.types.Tool]) -> list[Message]:
     ]
 
 
+def last_provider_call(provider: Provider) -> dict[str, Any] | None:
+    """The provider and token usage behind the latest reply; scripted models have none."""
+    calls = getattr(provider, "calls", None)
+    return calls[-1] if calls else None
+
+
 async def run_episode(
     provider: Provider,
     client: mcp.Client,
@@ -72,10 +80,14 @@ async def run_episode(
     specs = tool_specs((await client.list_tools()).tools)
     messages: list[Message] = [{"role": "user", "content": task}]
     for turn in range(1, max_turns + 1):
+        started_at = datetime.now(UTC).isoformat()
+        turn_start = time.monotonic()
         reply = await provider.complete(messages, specs)
+        provider_seconds = time.monotonic() - turn_start
         messages.append(reply)
         calls = reply.get("tool_calls") or []
         results = [""] * len(calls)
+        tool_seconds: list[float | None] = [None] * len(calls)
         valid_calls: list[tuple[str, dict[str, Any]]] = []
         valid_indices: list[int] = []
         # Keep a slot for every call so malformed arguments still get matching tool results.
@@ -90,20 +102,33 @@ async def run_episode(
             valid_calls.append((call["function"]["name"], arguments))
             valid_indices.append(index)
         # Dispatch valid MCP calls concurrently, then restore their original reply order.
-        for index, result in zip(
-            valid_indices,
-            await run_tool_calls(client, valid_calls, timeout),
-            strict=True,
-        ):
-            results[index] = result
+        tools_start = time.monotonic()
+        tool_results = await run_tool_calls(client, valid_calls, timeout)
+        execution_seconds = time.monotonic() - tools_start
+        for index, result in zip(valid_indices, tool_results, strict=True):
+            results[index] = result.text
+            tool_seconds[index] = result.seconds
         messages.extend(
-            {"role": "tool", "tool_call_id": call["id"], "content": result}
-            for call, result in zip(calls, results, strict=True)
+            {"role": "tool", "tool_call_id": call["id"], "content": content}
+            for call, content in zip(calls, results, strict=True)
         )
         # Append each completed turn before checking whether the model has finished answering.
         with log_path.open("a", encoding="utf-8") as log:
             log.write(
-                json.dumps({"turn": turn, "reply": reply, "results": results}) + "\n"
+                json.dumps(
+                    {
+                        "turn": turn,
+                        "started_at": started_at,
+                        "reply": reply,
+                        "results": results,
+                        "provider_seconds": provider_seconds,
+                        "execution_seconds": execution_seconds,  # all calls, in parallel
+                        "tool_seconds": tool_seconds,  # each call
+                        "duration_seconds": time.monotonic() - turn_start,
+                        "provider_call": last_provider_call(provider),
+                    }
+                )
+                + "\n"
             )
         if not calls:
             return Episode("answer", reply.get("content"), turn, messages)

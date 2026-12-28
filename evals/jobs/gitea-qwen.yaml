@@ -1,0 +1,20 @@
+# Run from the repository root, with OPENROUTER_API_KEY set:
+#   PYTHONPATH=evals .venv/bin/harbor run -c evals/jobs/gitea-qwen.yaml \
+#     --plugin run_recorder:RunRecorder   # records CPU and memory for the dashboard
+# Paid: 3 tasks x 5 attempts. Setup is as in gitea-checks.yaml; run that first.
+# Working one issue at a time, triage takes about 20 turns, so 40 leaves room to spare.
+# Nothing is rerun: a provider failure shows up as a trial with no reward.
+jobs_dir: runs/gitea/model-jobs
+n_attempts: 5
+n_concurrent_trials: 3
+retry:
+  max_retries: 0
+tasks:
+  - path: tasks/gitea-triage-new-issues
+  - path: tasks/gitea-close-stale-issues
+  - path: tasks/gitea-assign-owners
+agents:
+  - import_path: harness_agent:HarnessAgent
+    model_name: qwen/qwen4-35b-a3b
+    kwargs:
+      max_turns: 40

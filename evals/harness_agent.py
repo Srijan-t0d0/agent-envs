@@ -6,6 +6,7 @@ import os
 import shlex
 import subprocess
 import tempfile
+from contextlib import suppress
 from pathlib import Path
 from typing import Any
 
@@ -13,6 +14,8 @@ from harbor.agents.base import BaseAgent
 from harbor.agents.capabilities import AgentCapabilities
 from harbor.environments.base import BaseEnvironment
 from harbor.models.agent.context import AgentContext
+
+SECONDS_BETWEEN_COPIES = 2.0
 
 
 class HarnessAgent(BaseAgent):
@@ -106,15 +109,31 @@ class HarnessAgent(BaseAgent):
         ]
         if self.only:
             command.extend(["--only", self.only])
-        result = await environment.exec(
-            shlex.join(command), env={"OPENROUTER_API_KEY": key}
-        )
+        copying = asyncio.create_task(self._copy_episode_while_running(environment))
+        try:
+            result = await environment.exec(
+                shlex.join(command), env={"OPENROUTER_API_KEY": key}
+            )
+        finally:
+            copying.cancel()
+            with suppress(asyncio.CancelledError):
+                await copying
         log = f"exit {result.return_code}\n{result.stdout or ''}{result.stderr or ''}"
         (self.logs_dir / "harness.txt").write_text(log)
         if result.return_code != 0:
             raise RuntimeError(
                 f"harness failed (exit {result.return_code}); see harness.txt"
             )
+
+    async def _copy_episode_while_running(self, environment: BaseEnvironment) -> None:
+        """Harbor copies the logs at the end; this lets a run be watched before that."""
+        with tempfile.TemporaryDirectory() as directory:
+            copy = Path(directory) / "episode.jsonl"
+            while True:
+                await asyncio.sleep(SECONDS_BETWEEN_COPIES)
+                with suppress(RuntimeError, OSError):  # no turn has finished yet
+                    await environment.download_file("/logs/agent/episode.jsonl", copy)
+                    (self.logs_dir / "episode.jsonl").write_bytes(copy.read_bytes())
 
     def populate_context_post_run(self, context: AgentContext) -> None:
         path = self.logs_dir / "summary.json"

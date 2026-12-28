@@ -6,6 +6,7 @@ import math
 import sys
 import time
 from collections.abc import Awaitable, Callable
+from datetime import UTC, datetime
 from importlib.metadata import version
 from pathlib import Path
 from typing import Annotated, Any, Literal
@@ -417,6 +418,7 @@ async def run_visual(
             active = {
                 "event": "decision",
                 "decision": turn,
+                "started_at": datetime.now(UTC).isoformat(),
                 "observation_id": observation,
                 "next_observation_id": None,
                 "parsed_action": None,

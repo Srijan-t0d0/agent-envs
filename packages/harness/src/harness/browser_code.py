@@ -7,6 +7,7 @@ import math
 import os
 import time
 from collections.abc import Awaitable
+from datetime import UTC, datetime
 from pathlib import Path
 
 from harness.browser_protocol import (
@@ -353,6 +354,7 @@ async def run_browser_code(
             active = {
                 "event": "decision",
                 "decision": turn,
+                "started_at": datetime.now(UTC).isoformat(),
                 "code": None,
                 "execution": {"status": "not_dispatched", "application_success": None},
                 "image_observations": [],

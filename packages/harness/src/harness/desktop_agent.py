@@ -6,6 +6,7 @@ import math
 import time
 from collections.abc import Awaitable
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Any, Literal, Protocol
 
 from pydantic import ValidationError
@@ -344,6 +345,7 @@ async def run_desktop_agent(
             active = {
                 "event": "agent_decision",
                 "decision": turn,
+                "started_at": datetime.now(UTC).isoformat(),
                 "observation_id": observation,
                 "next_observation_id": None,
                 "raw_coordinates": None,

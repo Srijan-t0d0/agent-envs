@@ -1,5 +1,6 @@
 # Run from the repository root, with OPENROUTER_API_KEY set:
-#   PYTHONPATH=evals .venv/bin/harbor run -c evals/jobs/desktop-qwen.yaml
+#   PYTHONPATH=evals .venv/bin/harbor run -c evals/jobs/desktop-qwen.yaml \
+#     --plugin run_recorder:RunRecorder   # records CPU and memory for the dashboard
 # Paid: 2 tasks x 10 attempts. Setup is as in desktop-checks.yaml; run that first.
 # The model fails only by finishing wrong or using up its steps. Slow providers and
 # broken desktops raise InfrastructureError and are rerun. Every try, including the
