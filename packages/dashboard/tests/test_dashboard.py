@@ -192,6 +192,19 @@ def test_attempt_screenshots_need_the_trial_named_in_trial_json(tmp_path: Path) 
     )
 
 
+def test_a_database_saved_by_harbor_is_compared(tmp_path: Path) -> None:
+    job_folder = make_job(tmp_path, {"trial": graded_result(0)})
+    saved = job_folder / "trial" / "artifacts" / "evidence"
+    write_json(saved / "baseline.json", {"messages": []})
+    write_json(
+        saved / "final-state.json", {"messages": [{"channel_id": "C1", "ts": 1}]}
+    )
+    store = JobStore([tmp_path])
+    (job,) = store.list_jobs()
+    changes = store.read_diagnosis(job.id, "trial").world_changes
+    assert changes is not None and [change.table for change in changes] == ["message"]
+
+
 def test_feed_resumes_after_the_last_seen_event(tmp_path: Path) -> None:
     make_job(tmp_path, {"a__1": None, "a__2": None}, finished=False)
     store, feed = JobStore([tmp_path]), JobFeed(max_kept_events=2)

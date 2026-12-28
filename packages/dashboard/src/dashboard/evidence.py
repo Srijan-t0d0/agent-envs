@@ -16,12 +16,25 @@ TRAJECTORY_PATHS = (
     "agent/browser/trajectory.jsonl",
     "agent/desktop/trajectory.jsonl",
 )
+WORLD_PATH = "artifacts/evidence"
 
 
 @dataclass
 class Evidence:
     trajectory: Trajectory
     attempt_folder: Path | None  # what the run kept outside its trial folder
+    trial_folder: Path
+
+    @property
+    def world_folder(self) -> Path | None:
+        """Where the app's database was saved, before and after the run.
+
+        Harbor copies it into the trial. Runs before 29 December 2026 kept it outside.
+        """
+        saved_by_harbor = self.trial_folder / WORLD_PATH
+        if find_file_inside(self.trial_folder, f"{WORLD_PATH}/baseline.json"):
+            return saved_by_harbor
+        return self.attempt_folder
 
 
 def read_evidence(trial_folder: Path, attempts_folders: list[Path]) -> Evidence:
@@ -42,9 +55,11 @@ def read_evidence(trial_folder: Path, attempts_folders: list[Path]) -> Evidence:
                 "attempt", attempt_folder, screenshots_path
             )
             trajectory = read_trajectory(trajectory_file, find_in_attempt)
-        return Evidence(trajectory, attempt_folder)
+        return Evidence(trajectory, attempt_folder, trial_folder)
     return Evidence(
-        Trajectory(), _find_attempt_folder(trial_folder.name, None, attempts_folders)
+        Trajectory(),
+        _find_attempt_folder(trial_folder.name, None, attempts_folders),
+        trial_folder,
     )
 
 

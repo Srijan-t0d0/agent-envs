@@ -117,8 +117,8 @@ class JobStore:
         job_state = _read_job_state(trial_folder.parent)
         evidence = read_evidence(trial_folder, self.attempts_folders)
         trial = read_trial_detail(trial_folder, job_id, job_state, evidence)
-        attempt_folder = evidence.attempt_folder
-        changes = read_world_changes(attempt_folder) if attempt_folder else None
+        world_folder = evidence.world_folder
+        changes = read_world_changes(world_folder) if world_folder else None
         passing_runs = (
             [] if changes is None else self._read_passing_changes(trial_folder, trial)
         )
@@ -151,10 +151,12 @@ class JobStore:
                 or other_trial.status is not TrialStatus.PASSED
             ):
                 continue
-            evidence = read_evidence(other_folder, self.attempts_folders)
-            if evidence.attempt_folder is None:
+            world_folder = read_evidence(
+                other_folder, self.attempts_folders
+            ).world_folder
+            if world_folder is None:
                 continue
-            changes = read_world_changes(evidence.attempt_folder)
+            changes = read_world_changes(world_folder)
             if changes is not None:
                 passing_changes.append(changes)
         return passing_changes

@@ -21,10 +21,10 @@ TABLE_MEANINGS = {"saved_item": "a message saved for later or as a to-do"}
 Row = dict[str, Any]
 
 
-def read_world_changes(attempt_folder: Path) -> list[WorldChange] | None:
+def read_world_changes(world_folder: Path) -> list[WorldChange] | None:
     """None when this attempt did not save its world."""
-    start = read_json_object(attempt_folder / "baseline.json")
-    end = read_json_object(attempt_folder / "final-state.json")
+    start = read_json_object(world_folder / "baseline.json")
+    end = read_json_object(world_folder / "final-state.json")
     if start is None or end is None:
         return None
     return (

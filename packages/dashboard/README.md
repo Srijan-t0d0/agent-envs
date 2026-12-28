@@ -19,8 +19,8 @@ first run builds the page, which needs Node 22.18 or later; `--build` rebuilds i
 `--port` changes the port. The server listens on this machine only.
 
 `--evidence` names a folder of attempts, which hold what a run kept outside its job:
-desktop screenshots, and the Chatter database before and after. Without it the steps
-still show, with a note about what is missing.
+desktop screenshots, and the Chatter database before and after. Only runs from before
+29 December 2026 need it: newer ones keep both inside the trial.
 
 ## Finding your way
 
@@ -132,9 +132,9 @@ not measured. Memory leaves out file cache the kernel can drop, like `docker sta
 compare jobs, upload and delete. This page adds four things for the runs here:
 
 - **A diagnosis.** It checks the environment's health and points at suspect steps.
-- **Steps for these agents.** Harbor's trajectory view reads `agent/trajectory.json`,
-  which these agents do not write, so it has no steps to show. This page reads their
-  `episode.jsonl` and `trajectory.jsonl`, with screenshots.
+- **Every past run.** Harbor's trajectory view reads `agent/trajectory.json`, which these
+  agents write since 29 December 2026. This page reads their own `episode.jsonl` and
+  `trajectory.jsonl`, so it also shows older runs and the desktop agent's screenshots.
 - **No result kept apart from failure.** For the 10 desktop file trials (8 passed,
   1 failed, 1 no result), Harbor's task list gives an average reward of 0.8, which
   counts the missing result as 0. This page shows 8 of 9 and 1 no result.
