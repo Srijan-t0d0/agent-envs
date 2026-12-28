@@ -21,3 +21,17 @@ From the workspace root:
 ```sh
 uv run --package chatter pytest packages/chatter/tests -q
 ```
+
+## Known differences
+
+Some rules are not the same everywhere. They stay as they are because recorded
+evaluations ran against them, and changing what agents see would make new runs
+hard to compare.
+
+- **Names in the web app:** most views follow the display-name preference, but
+  Search, Files, Sent and message editing always prefer the display name, while
+  Drafts and Scheduled show the real name.
+- **Named group DMs:** Files, Later and Activity ignore the group's name.
+- **Times:** the Sent list always uses the 12-hour clock.
+- **API arguments:** some methods accept numbers sent as text and others refuse
+  them, and an empty `user` means "me" in some methods and an error in others.
