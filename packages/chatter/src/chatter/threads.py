@@ -264,13 +264,12 @@ async def send_broadcast_draft(
     """
     from chatter.conversations import message_objects
     from chatter.drafts import send_draft
+    from chatter.unreads import parse_ts
 
     if not args.get("thread_ts"):
         raise ApiError("invalid_arguments")
     result = await send_draft(session, user, args)
-    message = await session.get(
-        Message, (result["channel"], parse_message_ts(result["ts"]))
-    )
+    message = await session.get(Message, (result["channel"], parse_ts(result["ts"])))
     assert message is not None
     message.broadcast = True
     session.add(message)
@@ -310,12 +309,6 @@ async def set_reply_broadcast(
             )
         )[0],
     }
-
-
-def parse_message_ts(value: str) -> int:
-    from chatter.unreads import parse_ts
-
-    return parse_ts(value)
 
 
 def register_ui_routes(app: FastAPI) -> None:

@@ -10,6 +10,7 @@ from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from chatter import compose_drafts, drafts
+from chatter.clock import lock_clock, world_seconds, world_us
 from chatter.conversations import (
     chat_post_message,
     conversations_open,
@@ -27,7 +28,6 @@ from chatter.models import (
 )
 from chatter.scheduling import (
     enqueue,
-    lock_clock,
     pending_projection,
     validate_schedule_time,
 )
@@ -218,8 +218,7 @@ async def list_scheduled(session: AsyncSession, user: User) -> dict[str, Any]:
             .order_by(col(ScheduledMessage.post_at), ScheduledMessage.id)
         )
     ).all()
-    clock = await session.get(WorldMeta, "clock_us")
-    assert clock is not None
+    now = await world_seconds(session)
     recent = await session.get(
         WorldMeta, f"recent_custom_time:{user.id}", populate_existing=True
     )
@@ -252,7 +251,7 @@ async def list_scheduled(session: AsyncSession, user: User) -> dict[str, Any]:
     return {
         "messages": messages,
         "recent_custom_time": int(recent.value) if recent else None,
-        "world_time": int(clock.value) // 1_000_000,
+        "world_time": now,
         "timezone": {"name": user.tz, "label": user.tz_label, "offset": user.tz_offset},
     }
 
@@ -390,11 +389,10 @@ async def update(
         draft.thread_ts if channel == draft.channel else "",
     )
     target, text, blocks, thread = await validate_post_message(session, user, message)
-    clock = await session.get(WorldMeta, "clock_us")
-    assert clock is not None
+    now = await world_us(session)
     if row.status != "failed":
         await validate_schedule_time(
-            session, target.id, row.post_at, int(clock.value), exclude_id=row.id
+            session, target.id, row.post_at, now, exclude_id=row.id
         )
     row.channel_id, row.text, row.blocks, row.thread_ts = (
         target.id,
@@ -429,11 +427,8 @@ async def reschedule(
             make_ts(row.thread_ts, None) if row.thread_ts is not None else "",
         ),
     )
-    clock = await session.get(WorldMeta, "clock_us")
-    assert clock is not None
-    await validate_schedule_time(
-        session, row.channel_id, when, int(clock.value), exclude_id=row.id
-    )
+    now = await world_us(session)
+    await validate_schedule_time(session, row.channel_id, when, now, exclude_id=row.id)
     await remember_custom_time(session, user, args, when)
     row.post_at = when
     row.status, row.error = "pending", None

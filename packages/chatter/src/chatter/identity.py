@@ -17,6 +17,7 @@ from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from chatter.arguments import validate_text
+from chatter.clock import world_seconds
 from chatter.models import Emoji, User, WorldMeta
 from chatter.ui_auth import bearer_token, current_user, unauthorized
 from chatter.users import user_object
@@ -125,12 +126,6 @@ TIMEZONES = {
     ),
 }
 EMAIL = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
-
-
-async def now_s(session: AsyncSession) -> int:
-    clock = await session.get(WorldMeta, "clock_us")
-    assert clock is not None
-    return int(clock.value) // 1_000_000
 
 
 async def expire_identity(session: AsyncSession, clock_us: int) -> None:
@@ -279,7 +274,7 @@ async def users_profile_set(
     if (
         not user.status_text
         and not user.status_emoji
-        or (0 < user.status_expiration <= await now_s(session))
+        or (0 < user.status_expiration <= await world_seconds(session))
     ):
         user.status_text, user.status_emoji, user.status_expiration = "", "", 0
     if not user.status_text:
@@ -304,7 +299,7 @@ async def users_get_presence(
             "auto_away": False,
             "manual_away": target.presence == "away",
             "connection_count": 1,
-            "last_activity": await now_s(session),
+            "last_activity": await world_seconds(session),
         }
     return result
 
@@ -343,7 +338,7 @@ async def dnd_info(
     session: AsyncSession, user: User, args: dict[str, Any]
 ) -> dict[str, Any]:
     target = await target_user(session, user, args)
-    now = await now_s(session)
+    now = await world_seconds(session)
     if target.id == user.id:
         return NO_SCHEDULE | snooze_fields(target, now)
     return NO_SCHEDULE | {"snooze_enabled": target.dnd_snooze_until > now}
@@ -358,7 +353,7 @@ async def dnd_set_snooze(
     count = integer(minutes, "invalid_arguments")
     if count < 1 or count > 60 * 24 * 366:
         raise ApiError("invalid_arguments")
-    now = await now_s(session)
+    now = await world_seconds(session)
     user.dnd_snooze_until = now + count * 60
     session.add(user)
     await session.commit()
@@ -368,7 +363,7 @@ async def dnd_set_snooze(
 async def dnd_end_snooze(
     session: AsyncSession, user: User, args: dict[str, Any]
 ) -> dict[str, Any]:
-    if user.dnd_snooze_until <= await now_s(session):
+    if user.dnd_snooze_until <= await world_seconds(session):
         raise ApiError("snooze_not_active")
     user.dnd_snooze_until = 0
     session.add(user)
@@ -444,7 +439,9 @@ def register_ui_routes(app: FastAPI) -> None:
                         "field": "timezone",
                     }
                 user.tz = zone
-                user.tz_label, user.tz_offset = zone_fields(zone, await now_s(session))
+                user.tz_label, user.tz_offset = zone_fields(
+                    zone, await world_seconds(session)
+                )
             if "vip_users" in body:
                 vips = body["vip_users"]
                 if not isinstance(vips, list) or not all(
@@ -541,7 +538,7 @@ def register_ui_routes(app: FastAPI) -> None:
                     else "already_in_team",
                     "email": other.email,
                 }
-            now, team = await now_s(session), await team_id(session)
+            now, team = await world_seconds(session), await team_id(session)
             invited = []
             for email in cleaned:
                 user_id = "U" + hashlib.sha256(email.encode()).hexdigest()[:8].upper()

@@ -13,6 +13,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from chatter import channel_prefs, compose_drafts, identity
 from chatter.api import create_app
 from chatter.arguments import validate_text
+from chatter.clock import lock_clock, world_seconds
 from chatter.conversations import (
     add_metadata_event,
     channel_name,
@@ -33,7 +34,7 @@ from chatter.forwarding import (
     project_private_payload,
     resolve_delivery_link,
 )
-from chatter.models import Channel, Emoji, Member, Message, User, WorldMeta
+from chatter.models import Channel, Emoji, Member, Message, User
 from chatter.ui_auth import current_user, json_body
 from chatter.wire import ApiError
 
@@ -181,15 +182,14 @@ def create_ui_app(url: str) -> FastAPI:
                             cursor=page_cursor(args),
                             limit=integer(args.get("limit", 100), "invalid_limit"),
                         )
-                        clock = await session.get(WorldMeta, "clock_us")
-                        assert clock is not None
+                        now = await world_seconds(session)
                         return await project_private_payload(
                             session,
                             user,
                             {
                                 "ok": True,
                                 **result,
-                                "world_time": int(clock.value) // 1_000_000,
+                                "world_time": now,
                                 "timezone": {
                                     "name": user.tz,
                                     "label": user.tz_label,
@@ -390,10 +390,9 @@ def create_ui_app(url: str) -> FastAPI:
         async with app.state.sessions() as session:
             user = await current_user(request, session)
             users = (await session.exec(select(User))).all()
-            clock = await session.get(WorldMeta, "clock_us")
-            assert clock is not None
+            now = await world_seconds(session)
             return Bootstrap(
-                world_time=int(clock.value) // 1_000_000,
+                world_time=now,
                 current_user_id=user.id,
                 preferences=identity.preferences_of(user),
                 recent_channels=list(
@@ -445,7 +444,6 @@ def create_ui_app(url: str) -> FastAPI:
                 if schedule_keys:
                     from chatter.models import ScheduledMessage
                     from chatter.scheduled_ui import local_time, remember_custom_time
-                    from chatter.scheduling import lock_clock
 
                     ident = body["id"]
                     if not isinstance(ident, str):
@@ -705,8 +703,7 @@ def create_ui_app(url: str) -> FastAPI:
                     if existing is None:
                         break
                     number += 1
-                clock = await session.get(WorldMeta, "clock_us")
-                assert clock is not None
+                now = await world_seconds(session)
                 old.name = archived_name
                 old.is_archived = True
                 session.add(old)
@@ -714,7 +711,7 @@ def create_ui_app(url: str) -> FastAPI:
                     id="G" + uuid.uuid4().hex.upper(),
                     name=name,
                     is_private=True,
-                    created=int(clock.value) // 1_000_000,
+                    created=now,
                     creator=user.id,
                 )
                 session.add(fresh)

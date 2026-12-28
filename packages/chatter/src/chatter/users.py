@@ -1,17 +1,14 @@
 """Bounded user directory projections and cursor-paged reads."""
 
-import base64
-import binascii
-import re
 import unicodedata
 from typing import Any
 
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from chatter.arguments import include_locale, page_cursor, page_limit, validate_text
+from chatter.arguments import boolean_argument, page_cursor, page_limit, validate_text
 from chatter.models import User, WorldMeta
-from chatter.wire import ApiError
+from chatter.wire import ApiError, cursor_from, cursor_text
 
 
 def normalized_name(value: str) -> str:
@@ -89,7 +86,8 @@ async def users_info(
     assert team is not None
     return {
         "user": private_email(
-            session, user_object(target, team.value, include_locale(args))
+            session,
+            user_object(target, team.value, boolean_argument(args, "include_locale")),
         )
     }
 
@@ -97,30 +95,24 @@ async def users_info(
 async def users_list(
     session: AsyncSession, user: User, args: dict[str, Any]
 ) -> dict[str, Any]:
-    with_locale = include_locale(args)
+    with_locale = boolean_argument(args, "include_locale")
     limit = page_limit(args)
     cursor = page_cursor(args)
     query = select(User)
     if cursor:
         try:
-            if re.fullmatch(r"[A-Za-z0-9_-]+={0,2}", cursor) is None:
-                raise ValueError("Invalid base64")
-            decoded = base64.b64decode(cursor, altchars=b"-_", validate=True).decode()
+            decoded = cursor_text(cursor)
             kind, user_id = decoded.split(":", 1)
             if kind != "user" or not user_id:
                 raise ValueError("Invalid user cursor")
             validate_text(user_id, "invalid_cursor")
-        except (ValueError, binascii.Error) as exc:
+        except ValueError as exc:
             raise ApiError("invalid_cursor") from exc
         if await session.get(User, user_id) is None:
             raise ApiError("invalid_cursor")
         query = query.where(User.id >= user_id)
     rows = list((await session.exec(query.order_by(User.id).limit(limit + 1))).all())
-    next_cursor = (
-        base64.urlsafe_b64encode(f"user:{rows[limit].id}".encode()).decode("ascii")
-        if len(rows) > limit
-        else ""
-    )
+    next_cursor = cursor_from(f"user:{rows[limit].id}") if len(rows) > limit else ""
     team = await session.get(WorldMeta, "team_id")
     assert team is not None
     return {

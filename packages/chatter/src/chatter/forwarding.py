@@ -3,26 +3,14 @@
 import copy
 import re
 from typing import Any
-from urllib.parse import urlencode
 
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from chatter.models import Channel, Member, Message, User, WorldMeta
-from chatter.wire import ApiError, make_ts, ts_key
-
-
-def source_timestamp(value: Any) -> int:
-    if not isinstance(value, str):
-        raise ApiError("invalid_arguments")
-    try:
-        seconds, micros = ts_key(value)
-        result = seconds * 1_000_000 + micros
-        if result > 2**63 - 1:
-            raise ValueError
-        return result
-    except ValueError as exc:
-        raise ApiError("invalid_arguments") from exc
+from chatter.arguments import timestamp_value
+from chatter.links import message_url, workspace_url
+from chatter.models import Channel, Member, Message, User
+from chatter.wire import ApiError, make_ts
 
 
 async def build_source(
@@ -36,7 +24,9 @@ async def build_source(
     if channel.kind not in ("im", "channel"):
         raise ApiError("invalid_channel_type")
     original = await session.get(
-        Message, (channel_id, source_timestamp(ts)), populate_existing=True
+        Message,
+        (channel_id, timestamp_value(ts, "invalid_arguments")),
+        populate_existing=True,
     )
     if original is None or original.deleted or original.subtype is not None:
         raise ApiError("message_not_found")
@@ -46,13 +36,8 @@ async def build_source(
     parent = (
         make_ts(original.thread_ts, None) if original.thread_ts is not None else None
     )
-    url = await session.get(WorldMeta, "url")
-    base = url.value if url else "https://chatter.test/"
-    permalink = (
-        f"{base.rstrip('/')}/archives/{channel.id}/p{canonical_ts.replace('.', '')}"
-    )
-    if parent is not None:
-        permalink += "?" + urlencode({"thread_ts": parent, "cid": channel.id})
+    base = await workspace_url(session)
+    permalink = message_url(base, channel.id, original.ts, original.thread_ts)
     author_name = author.display_name or author.real_name or author.name
     if channel.kind == "im":
         participants = (
@@ -100,7 +85,7 @@ async def build_source(
             thread_ts = canonical_ts
     snapshot_link = permalink
     if thread_ts is not None and parent is None:
-        snapshot_link += "?" + urlencode({"thread_ts": thread_ts, "cid": channel.id})
+        snapshot_link = message_url(base, channel.id, original.ts, original.ts)
     snapshot = {
         "channel": channel.id,
         "ts": canonical_ts,
@@ -132,7 +117,7 @@ async def snapshot_projection(
             await session.exec(
                 select(Message.deleted).where(
                     Message.channel_id == snapshot["channel"],
-                    Message.ts == source_timestamp(snapshot["ts"]),
+                    Message.ts == timestamp_value(snapshot["ts"], "invalid_arguments"),
                 )
             )
         ).first()
@@ -176,7 +161,8 @@ async def message_link_projection(
             await session.exec(
                 select(Message.deleted).where(
                     Message.channel_id == source.id,
-                    Message.ts == source_timestamp(result["source_ts"]),
+                    Message.ts
+                    == timestamp_value(result["source_ts"], "invalid_arguments"),
                 )
             )
         ).first()

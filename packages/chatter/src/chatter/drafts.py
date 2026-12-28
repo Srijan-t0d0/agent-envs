@@ -6,7 +6,9 @@ from sqlalchemy import func
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from chatter.conversations import chat_post_message, require_channel, timestamp_value
+from chatter.arguments import timestamp_value
+from chatter.clock import world_us
+from chatter.conversations import chat_post_message, require_channel
 from chatter.models import (
     Channel,
     ComposeDraft,
@@ -14,7 +16,6 @@ from chatter.models import (
     Member,
     Message,
     User,
-    WorldMeta,
 )
 from chatter.rich_text import validate_blocks
 from chatter.wire import ApiError, make_ts
@@ -37,8 +38,7 @@ async def stamp(session: AsyncSession, user: User) -> int:
     The world clock can stay frozen, so ties advance by one microsecond to keep
     Drafts ordered by the most recent content save.
     """
-    clock = await session.get(WorldMeta, "clock_us")
-    assert clock is not None
+    now = await world_us(session)
     latest = 0
     for model in (Draft, ComposeDraft):
         value = (
@@ -47,7 +47,7 @@ async def stamp(session: AsyncSession, user: User) -> int:
             )
         ).one()
         latest = max(latest, value or 0)
-    return max(int(clock.value), latest + 1)
+    return max(now, latest + 1)
 
 
 async def target(

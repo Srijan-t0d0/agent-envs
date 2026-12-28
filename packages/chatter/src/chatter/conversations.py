@@ -1,7 +1,5 @@
 """Channel visibility and keyset-paged conversation reads."""
 
-import base64
-import binascii
 import copy
 import re
 import uuid
@@ -15,12 +13,14 @@ from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from chatter.arguments import (
-    include_locale,
+    boolean_argument,
     page_cursor,
     page_limit,
     require,
+    timestamp_value,
     validate_text,
 )
+from chatter.clock import world_seconds, world_us
 from chatter.forwarding import (
     message_link_projection,
     snapshot_projection,
@@ -39,7 +39,15 @@ from chatter.models import (
 )
 from chatter.rich_text import fallback, validate_blocks
 from chatter.ui_auth import current_user, json_body
-from chatter.wire import ApiError, decode_cursor, encode_cursor, make_ts, ts_key
+from chatter.wire import (
+    ApiError,
+    cursor_from,
+    cursor_text,
+    decode_cursor,
+    encode_cursor,
+    make_ts,
+    ts_key,
+)
 
 
 def channel_metadata(channel: Channel) -> dict[str, Any]:
@@ -54,20 +62,18 @@ def channel_metadata(channel: Channel) -> dict[str, Any]:
 
 
 def channel_cursor(channel_id: str) -> str:
-    return base64.urlsafe_b64encode(f"channel:{channel_id}".encode()).decode("ascii")
+    return cursor_from(f"channel:{channel_id}")
 
 
 def read_channel_cursor(cursor: str) -> str:
     try:
-        if re.fullmatch(r"[A-Za-z0-9_-]+={0,2}", cursor) is None:
-            raise ValueError("Invalid base64")
-        decoded = base64.b64decode(cursor, altchars=b"-_", validate=True).decode()
+        decoded = cursor_text(cursor)
         kind, channel_id = decoded.split(":", 1)
         if kind != "channel" or not channel_id:
             raise ValueError("Invalid channel cursor")
         validate_text(channel_id, "invalid_cursor")
         return channel_id
-    except (ValueError, binascii.Error) as exc:
+    except ValueError as exc:
         raise ApiError("invalid_cursor") from exc
 
 
@@ -217,7 +223,7 @@ async def conversations_info(
         result.update(channel_metadata(channel))
     if channel.kind != "channel":
         result["group_display_name"] = channel.group_display_name
-    if include_locale(args):
+    if boolean_argument(args, "include_locale"):
         result["locale"] = channel.locale
     if args.get("include_num_members") in (True, "true", "1"):
         result["num_members"] = (
@@ -259,14 +265,12 @@ async def conversations_members(
     query = select(Member.user_id).where(Member.channel_id == channel.id)
     if cursor:
         try:
-            if re.fullmatch(r"[A-Za-z0-9_-]+={0,2}", cursor) is None:
-                raise ValueError("Invalid cursor")
-            decoded = base64.b64decode(cursor, altchars=b"-_", validate=True).decode()
+            decoded = cursor_text(cursor)
             kind, cursor_channel, uid = decoded.split(":", 2)
             if kind != "member" or cursor_channel != channel.id or not uid:
                 raise ValueError("Invalid cursor")
             validate_text(uid, "invalid_cursor")
-        except (ValueError, binascii.Error) as exc:
+        except ValueError as exc:
             raise ApiError("invalid_cursor") from exc
         if await session.get(Member, (channel.id, uid)) is None:
             raise ApiError("invalid_cursor")
@@ -275,11 +279,7 @@ async def conversations_members(
         (await session.exec(query.order_by(Member.user_id).limit(limit + 1))).all()
     )
     next_cursor = (
-        base64.urlsafe_b64encode(f"member:{channel.id}:{rows[limit]}".encode()).decode(
-            "ascii"
-        )
-        if len(rows) > limit
-        else ""
+        cursor_from(f"member:{channel.id}:{rows[limit]}") if len(rows) > limit else ""
     )
     return {"members": rows[:limit], "response_metadata": {"next_cursor": next_cursor}}
 
@@ -327,13 +327,12 @@ async def conversations_open(
             if prevent_creation:
                 raise ApiError("channel_not_found")
             kind = "im" if len(members) <= 2 else "mpim"
-            clock = await session.get(WorldMeta, "clock_us")
-            assert clock is not None
+            now = await world_seconds(session)
             channel = Channel(
                 id=("D" if kind == "im" else "G") + uuid.uuid4().hex.upper(),
                 name="",
                 is_private=True,
-                created=int(clock.value) // 1_000_000,
+                created=now,
                 creator=user.id,
                 kind=kind,
                 dm_key=key,
@@ -374,15 +373,6 @@ def channel_name(args: dict[str, Any]) -> str:
     if not re.search(r"[a-z0-9]", name):
         raise ApiError("invalid_name_punctuation")
     return name
-
-
-def boolean_argument(args: dict[str, Any], key: str) -> bool:
-    value = args.get(key, False)
-    if isinstance(value, bool):
-        return value
-    if isinstance(value, str) and value in ("true", "false", "1", "0"):
-        return value in ("true", "1")
-    raise ApiError("invalid_arguments")
 
 
 async def lock_names(session: AsyncSession) -> None:
@@ -434,13 +424,12 @@ async def conversations_create(
     private = boolean_argument(args, "is_private")
     await lock_names(session)
     await ensure_name_available(session, name)
-    clock = await session.get(WorldMeta, "clock_us")
-    assert clock is not None
+    now = await world_seconds(session)
     channel = Channel(
         id=("G" if private else "C") + uuid.uuid4().hex.upper(),
         name=name,
         is_private=private,
-        created=int(clock.value) // 1_000_000,
+        created=now,
         creator=user.id,
     )
     session.add(channel)
@@ -585,11 +574,10 @@ async def set_channel_text(
         return result
     subtype = f"{'group' if channel.kind == 'mpim' else 'channel'}_{key}"
     await add_metadata_event(session, channel, user, subtype, old_value, value)
-    clock = await session.get(WorldMeta, "clock_us")
-    assert clock is not None
+    now = await world_seconds(session)
     setattr(channel, key, value)
     setattr(channel, f"{key}_creator", user.id)
-    setattr(channel, f"{key}_last_set", int(clock.value) // 1_000_000)
+    setattr(channel, f"{key}_last_set", now)
     session.add(channel)
     await session.commit()
     result = await conversations_info(session, user, {"channel": channel.id})
@@ -664,10 +652,7 @@ async def conversations_history(
     )
     cursor = page_cursor(args)
     if cursor:
-        seconds, micros = ts_key(decode_cursor(cursor))
-        timestamp = seconds * 1_000_000 + micros
-        if timestamp > 2**63 - 1:
-            raise ApiError("invalid_cursor")
+        timestamp = timestamp_value(decode_cursor(cursor), "invalid_cursor")
         if (await session.exec(query.where(Message.ts == timestamp))).first() is None:
             raise ApiError("invalid_cursor")
         query = query.where(Message.ts <= timestamp)
@@ -966,22 +951,8 @@ async def require_channel(
     return channel
 
 
-def timestamp_value(value: Any, error: str) -> int:
-    if not isinstance(value, str):
-        raise ApiError(error)
-    try:
-        seconds, micros = ts_key(value)
-        timestamp = seconds * 1_000_000 + micros
-        if timestamp > 2**63 - 1:
-            raise ValueError("Timestamp out of range")
-        return timestamp
-    except ValueError as exc:
-        raise ApiError(error) from exc
-
-
 async def next_message_ts(session: AsyncSession, channel_id: str) -> str:
-    clock = await session.get(WorldMeta, "clock_us")
-    assert clock is not None
+    now = await world_us(session)
     await session.flush()
     last = (
         await session.exec(
@@ -999,7 +970,7 @@ async def next_message_ts(session: AsyncSession, channel_id: str) -> str:
     ).first()
     if ephemeral is not None and (last is None or ephemeral > last):
         last = ephemeral
-    return make_ts(int(clock.value), make_ts(last, None) if last is not None else None)
+    return make_ts(now, make_ts(last, None) if last is not None else None)
 
 
 MEMBERSHIP_EVENTS = {
@@ -1263,11 +1234,10 @@ async def chat_update(
         message.forward_snapshot = None
     if not body and not blocks and message.forward_snapshot is None:
         raise ApiError("no_text")
-    clock = await session.get(WorldMeta, "clock_us")
-    assert clock is not None
+    now = await world_us(session)
     previous = max(message.ts, message.edited_ts or 0)
     message.edited_ts = timestamp_value(
-        make_ts(int(clock.value), make_ts(previous, None)), "invalid_arguments"
+        make_ts(now, make_ts(previous, None)), "invalid_arguments"
     )
     message.text = body
     message.blocks = blocks

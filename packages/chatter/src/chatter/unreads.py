@@ -9,7 +9,7 @@ from sqlalchemy.orm import aliased
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from chatter.arguments import require
+from chatter.arguments import require, timestamp_value
 from chatter.models import (
     ActivityMark,
     Channel,
@@ -179,8 +179,6 @@ async def member_channel(
 
 
 def parse_ts(value: Any) -> int:
-    from chatter.conversations import timestamp_value
-
     return timestamp_value(value, "invalid_timestamp")
 
 

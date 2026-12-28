@@ -18,6 +18,7 @@ from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from chatter.arguments import require, validate_text
+from chatter.clock import world_us
 from chatter.models import Channel, File, FileContent, Member, User, WorldMeta
 from chatter.ui_auth import find_user
 from chatter.wire import ApiError, make_ts
@@ -92,10 +93,9 @@ def clean_name(value: Any, fallback: str) -> str:
 async def next_created(session: AsyncSession) -> int:
     # Serialize creation so concurrent uploads under a frozen clock never tie.
     await session.execute(text("SELECT pg_advisory_xact_lock(4604)"))  # ty: ignore[deprecated]
-    clock = await session.get(WorldMeta, "clock_us")
-    assert clock is not None
+    now = await world_us(session)
     latest = (await session.exec(select(func.max(File.created_us)))).one()
-    return max(int(clock.value), (latest or 0) + 1)
+    return max(now, (latest or 0) + 1)
 
 
 async def new_file(

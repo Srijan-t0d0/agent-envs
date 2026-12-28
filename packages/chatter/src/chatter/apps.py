@@ -1,24 +1,28 @@
 """App/bot identity, OAuth scopes and common Slack SDK methods."""
 
-import base64
-import binascii
-import re
 from typing import Any
 
 from sqlalchemy import func
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from chatter.arguments import page_cursor, page_limit, require, validate_text
+from chatter.arguments import (
+    page_cursor,
+    page_limit,
+    require,
+    timestamp_value,
+    validate_text,
+)
+from chatter.clock import world_seconds
 from chatter.conversations import (
     bot_object,
     conversations_list,
     management_channel,
     message_objects,
     next_message_ts,
-    timestamp_value,
     validate_post_message,
 )
+from chatter.links import permalink
 from chatter.models import (
     Bot,
     Channel,
@@ -30,10 +34,9 @@ from chatter.models import (
     User,
     WorldMeta,
 )
-from chatter.saved import permalink
 from chatter.standard_emoji import STANDARD_EMOJI
 from chatter.users import user_object
-from chatter.wire import ApiError
+from chatter.wire import ApiError, cursor_from, cursor_text
 
 # The one scope each public method needs; None means any valid token.
 METHOD_SCOPES: dict[str, str | None] = {
@@ -145,7 +148,7 @@ async def readable_channel(
 
 
 def offset_cursor(offset: int) -> str:
-    return base64.urlsafe_b64encode(f"offset:{offset}".encode()).decode("ascii")
+    return cursor_from(f"offset:{offset}")
 
 
 def read_offset_cursor(args: dict[str, Any]) -> int:
@@ -153,17 +156,11 @@ def read_offset_cursor(args: dict[str, Any]) -> int:
     if not cursor:
         return 0
     try:
-        if re.fullmatch(r"[A-Za-z0-9_-]+={0,2}", cursor) is None:
-            raise ValueError("Invalid base64")
-        kind, value = (
-            base64.b64decode(cursor, altchars=b"-_", validate=True)
-            .decode()
-            .split(":", 1)
-        )
+        kind, value = cursor_text(cursor).split(":", 1)
         if kind != "offset" or not value.isdigit():
             raise ValueError("Invalid offset cursor")
         return int(value)
-    except (ValueError, binascii.Error) as exc:
+    except ValueError as exc:
         raise ApiError("invalid_cursor") from exc
 
 
@@ -385,7 +382,7 @@ async def emoji_list(
     like Slack, only the custom ones are listed (standard emoji are built in).
     """
     team = await team_object(session)
-    clock = await session.get(WorldMeta, "clock_us")
+    now = await world_seconds(session)
     names = sorted(
         name
         for name in (await session.exec(select(Emoji.name))).all()
@@ -394,7 +391,7 @@ async def emoji_list(
     base = team["url"].rstrip("/")
     return {
         "emoji": {name: f"{base}/emoji/{name}.png" for name in names},
-        "cache_ts": f"{int(clock.value) // 1_000_000 if clock else 0}.000000",
+        "cache_ts": f"{now}.000000",
     }
 
 

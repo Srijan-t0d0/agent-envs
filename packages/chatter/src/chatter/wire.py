@@ -1,7 +1,6 @@
 """Slack timestamp and cursor primitives; no HTTP or world state."""
 
 import base64
-import binascii
 import re
 from typing import Any
 
@@ -35,25 +34,31 @@ def make_ts(now_us: int, last: str | None) -> str:
     return f"{seconds}.{micros:06d}"
 
 
+def cursor_from(text: str) -> str:
+    return base64.urlsafe_b64encode(text.encode()).decode("ascii")
+
+
+def cursor_text(cursor: str) -> str:
+    """The text inside a cursor; ValueError when it is not URL-safe base64."""
+    # b64decode also accepts + and /; enforce the URL-safe alphabet first.
+    if re.fullmatch(r"[A-Za-z0-9_-]+={0,2}", cursor) is None:
+        raise ValueError("Invalid URL-safe base64")
+    return base64.b64decode(cursor, altchars=b"-_", validate=True).decode()
+
+
 def encode_cursor(ts: str) -> str:
     ts_key(ts)
-    return base64.urlsafe_b64encode(f"ts:{ts}".encode()).decode("ascii")
+    return cursor_from(f"ts:{ts}")
 
 
 def decode_cursor(cursor: str) -> str:
     try:
-        # b64decode also accepts + and /; enforce the URL-safe alphabet first.
-        if re.fullmatch(r"[A-Za-z0-9_-]+={0,2}", cursor) is None:
-            raise ValueError("Invalid URL-safe base64")
-        decoded = base64.b64decode(cursor, altchars=b"-_", validate=True).decode(
-            "utf-8"
-        )
-        kind, ts = decoded.split(":", 1)
+        kind, ts = cursor_text(cursor).split(":", 1)
         if kind != "ts":
             raise ValueError("Unknown cursor kind")
         ts_key(ts)
         return ts
-    except (ValueError, binascii.Error) as exc:
+    except ValueError as exc:
         raise ApiError("invalid_cursor") from exc
 
 

@@ -2,7 +2,7 @@
 
 from typing import Any
 
-from chatter.wire import ApiError
+from chatter.wire import ApiError, ts_key
 
 
 def require(args: dict[str, Any], name: str) -> Any:
@@ -12,8 +12,8 @@ def require(args: dict[str, Any], name: str) -> Any:
     return value
 
 
-def include_locale(args: dict[str, Any]) -> bool:
-    value = args.get("include_locale", False)
+def boolean_argument(args: dict[str, Any], key: str) -> bool:
+    value = args.get(key, False)
     if isinstance(value, bool):
         return value
     if isinstance(value, str) and value in ("true", "false", "1", "0"):
@@ -46,5 +46,18 @@ def validate_text(value: str, error: str) -> None:
         value.encode("utf-8")
         if "\0" in value:
             raise ValueError("NUL in text")
+    except ValueError as exc:
+        raise ApiError(error) from exc
+
+
+def timestamp_value(value: Any, error: str) -> int:
+    if not isinstance(value, str):
+        raise ApiError(error)
+    try:
+        seconds, micros = ts_key(value)
+        timestamp = seconds * 1_000_000 + micros
+        if timestamp > 2**63 - 1:
+            raise ValueError("Timestamp out of range")
+        return timestamp
     except ValueError as exc:
         raise ApiError(error) from exc

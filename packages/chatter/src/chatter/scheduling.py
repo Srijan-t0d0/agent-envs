@@ -1,7 +1,5 @@
 """Transactional scheduled-message core; time comes only from the world clock."""
 
-import base64
-import binascii
 import re
 from typing import Any
 from uuid import UUID, uuid4
@@ -10,14 +8,15 @@ from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from chatter.arguments import page_cursor, page_limit, require, validate_text
+from chatter.clock import lock_clock
 from chatter.conversations import chat_post_message, validate_post_message
 from chatter.forwarding import (
     cached_link_projection,
     lock_channels,
     resolve_delivery_link,
 )
-from chatter.models import Channel, Member, ScheduledMessage, User, WorldMeta
-from chatter.wire import ApiError, make_ts
+from chatter.models import Channel, Member, ScheduledMessage, User
+from chatter.wire import ApiError, cursor_from, cursor_text, make_ts
 
 
 def integer(value: Any, error: str) -> int:
@@ -32,19 +31,6 @@ def integer(value: Any, error: str) -> int:
     if result < 0 or result > 2**63 - 1:
         raise ApiError(error)
     return result
-
-
-async def lock_clock(session: AsyncSession) -> WorldMeta:
-    """Acquire first, before any channel, draft, or scheduled-row locks."""
-    clock = (
-        await session.exec(
-            select(WorldMeta)
-            .where(WorldMeta.key == "clock_us")
-            .with_for_update()
-            .execution_options(populate_existing=True)
-        )
-    ).one()
-    return clock
 
 
 def pending_projection(row: ScheduledMessage) -> dict[str, Any]:
@@ -210,20 +196,18 @@ async def schedule_message(
 
 
 def cursor_encode(row: ScheduledMessage) -> str:
-    return base64.urlsafe_b64encode(f"{row.post_at}:{row.id}".encode()).decode()
+    return cursor_from(f"{row.post_at}:{row.id}")
 
 
 def cursor_decode(cursor: str) -> tuple[int, str]:
     try:
-        if re.fullmatch(r"[A-Za-z0-9_-]+={0,2}", cursor) is None:
-            raise ValueError("cursor")
-        value = base64.b64decode(cursor, altchars=b"-_", validate=True).decode()
+        value = cursor_text(cursor)
         timestamp, ident = value.split(":", 1)
         parsed = integer(timestamp, "invalid_cursor")
         if str(UUID(ident)) != ident:
             raise ValueError("cursor")
         return parsed, ident
-    except (ValueError, UnicodeError, binascii.Error) as exc:
+    except ValueError as exc:
         raise ApiError("invalid_cursor") from exc
 
 

@@ -16,7 +16,6 @@ import re
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from typing import Any
-from urllib.parse import urlencode
 
 from sqlalchemy import exists, func, or_
 from sqlalchemy.orm import aliased
@@ -26,6 +25,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from chatter.arguments import validate_text
 from chatter.files import file_object, positive
+from chatter.links import message_url, workspace_url
 from chatter.models import (
     Channel,
     File,
@@ -359,18 +359,6 @@ def channel_summary(channel: Channel, user: User, other: str | None) -> dict[str
     }
 
 
-async def permalink(session: AsyncSession, row: Message) -> str:
-    url = await session.get(WorldMeta, "url")
-    base = (url.value if url else "https://chatter.test/").rstrip("/")
-    ts = make_ts(row.ts, None)
-    link = f"{base}/archives/{row.channel_id}/p{ts.replace('.', '')}"
-    if row.thread_ts is not None:
-        link += "?" + urlencode(
-            {"thread_ts": make_ts(row.thread_ts, None), "cid": row.channel_id}
-        )
-    return link
-
-
 async def find_messages(
     session: AsyncSession, user: User, query: Query, args: dict[str, Any]
 ) -> dict[str, Any]:
@@ -446,6 +434,7 @@ async def find_messages(
         )
     ).all()
     by_id = {c.id: c for c in joined}
+    base = await workspace_url(session)
     team = await session.get(WorldMeta, "team_id")
     names = {u.id: u.name for u in (await session.exec(select(User))).all()}
     matches = []
@@ -468,7 +457,7 @@ async def find_messages(
             "username": names.get(row.user_id, ""),
             "ts": ts,
             "text": row.text,
-            "permalink": await permalink(session, row),
+            "permalink": message_url(base, row.channel_id, row.ts, row.thread_ts),
             "team": team.value if team else "",
         }
         if row.blocks is not None:

@@ -1,9 +1,6 @@
 """Bounded, membership-scoped Sent heads for the private UI."""
 
-import base64
-import binascii
 import json
-import re
 from collections import defaultdict
 from typing import Any
 
@@ -15,7 +12,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from chatter.arguments import validate_text
 from chatter.conversations import message_objects
 from chatter.models import Member, Message, User
-from chatter.wire import ApiError, make_ts
+from chatter.wire import ApiError, cursor_from, cursor_text, make_ts
 
 
 def _cursor(value: str | None) -> tuple[int, str, int] | None:
@@ -24,9 +21,7 @@ def _cursor(value: str | None) -> tuple[int, str, int] | None:
     if not isinstance(value, str) or len(value) > 2048:
         raise ApiError("invalid_cursor")
     try:
-        if re.fullmatch(r"[A-Za-z0-9_-]+={0,2}", value) is None:
-            raise ValueError("cursor alphabet")
-        decoded = base64.b64decode(value, altchars=b"-_", validate=True).decode()
+        decoded = cursor_text(value)
         data = json.loads(decoded)
         if not isinstance(data, list) or len(data) != 4 or data[0] != "sent":
             raise ValueError("cursor shape")
@@ -43,7 +38,7 @@ def _cursor(value: str | None) -> tuple[int, str, int] | None:
             raise ValueError("cursor values")
         validate_text(channel, "invalid_cursor")
         return ts, channel, bucket
-    except (ValueError, UnicodeError, binascii.Error, RecursionError) as exc:
+    except (ValueError, RecursionError) as exc:
         raise ApiError("invalid_cursor") from exc
 
 
@@ -150,5 +145,5 @@ async def list_sent(
         payload = json.dumps(
             ["sent", message.ts, message.channel_id, context], separators=(",", ":")
         )
-        next_cursor = base64.urlsafe_b64encode(payload.encode()).decode()
+        next_cursor = cursor_from(payload)
     return {"messages": result, "next_cursor": next_cursor}

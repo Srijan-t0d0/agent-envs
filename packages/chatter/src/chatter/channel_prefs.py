@@ -14,18 +14,13 @@ from fastapi import FastAPI, Request
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from chatter.clock import world_us
 from chatter.conversations import visible_channel
-from chatter.models import ChannelPref, User, WorldMeta
+from chatter.models import ChannelPref, User
 from chatter.ui_auth import current_user, json_body
 from chatter.wire import ApiError
 
 LEVELS = ("default", "all", "mentions", "nothing")
-
-
-async def _now_us(session: AsyncSession) -> int:
-    clock = await session.get(WorldMeta, "clock_us")
-    assert clock is not None
-    return int(clock.value)
 
 
 async def _pref(session: AsyncSession, user: User, channel_id: str) -> ChannelPref:
@@ -98,7 +93,7 @@ async def star_channel(session: AsyncSession, user: User, channel_id: str) -> No
             .limit(1)
         )
     ).first()
-    row.starred_us = max(await _now_us(session), (latest or 0) + 1)
+    row.starred_us = max(await world_us(session), (latest or 0) + 1)
     await _store(session, row)
 
 
@@ -130,7 +125,7 @@ async def sidebar_prefs(session: AsyncSession, user: User) -> dict[str, Any]:
     rows = (
         await session.exec(select(ChannelPref).where(ChannelPref.user_id == user.id))
     ).all()
-    now_us = await _now_us(session)
+    now_us = await world_us(session)
     starred = sorted(
         (row for row in rows if row.starred_us is not None),
         key=lambda row: row.starred_us or 0,
@@ -150,7 +145,7 @@ async def get_prefs(
     session: AsyncSession, user: User, args: dict[str, Any]
 ) -> dict[str, Any]:
     channel = await visible_channel(session, user, args)
-    return pref_object(await _pref(session, user, channel.id), await _now_us(session))
+    return pref_object(await _pref(session, user, channel.id), await world_us(session))
 
 
 async def set_prefs(
@@ -169,7 +164,7 @@ async def set_prefs(
         row.muted_until_us = None
     if "mute_for" in args:
         # Slack's "Temporarily mute…" (1 hour / Until tomorrow).
-        now_us = await _now_us(session)
+        now_us = await world_us(session)
         if args["mute_for"] == "1h":
             row.muted_until_us = now_us + 3600 * 1_000_000
         elif args["mute_for"] == "tomorrow":
@@ -188,10 +183,10 @@ async def set_prefs(
         if not isinstance(args["starred"], bool):
             raise ApiError("invalid_arguments")
         if args["starred"] and row.starred_us is None:
-            row.starred_us = await _now_us(session)
+            row.starred_us = await world_us(session)
         elif not args["starred"]:
             row.starred_us = None
-    result = pref_object(row, await _now_us(session))
+    result = pref_object(row, await world_us(session))
     await _store(session, row)
     return result
 

@@ -16,15 +16,16 @@ from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from chatter import channel_prefs
-from chatter.arguments import validate_text
+from chatter.arguments import timestamp_value, validate_text
+from chatter.clock import lock_clock, world_seconds, world_us
 from chatter.conversations import (
     chat_post_message,
     conversations_open,
     message_objects,
     require_channel,
-    timestamp_value,
     visible_channel,
 )
+from chatter.links import permalink
 from chatter.models import (
     Channel,
     ChannelPref,
@@ -35,7 +36,6 @@ from chatter.models import (
     SavedItem,
     TodoNote,
     User,
-    WorldMeta,
 )
 from chatter.ui_auth import current_user, json_body
 from chatter.wire import ApiError, make_ts
@@ -43,23 +43,6 @@ from chatter.wire import ApiError, make_ts
 logger = logging.getLogger(__name__)
 
 SLACKBOT = "USLACKBOT"
-
-
-async def now_us(session: AsyncSession) -> int:
-    clock = await session.get(WorldMeta, "clock_us")
-    assert clock is not None
-    return int(clock.value)
-
-
-async def permalink(session: AsyncSession, channel_id: str, ts: int) -> str:
-    url = await session.get(WorldMeta, "url")
-    base = (url.value if url else "https://chatter.test/").rstrip("/")
-    link = f"{base}/archives/{channel_id}/p{make_ts(ts, None).replace('.', '')}"
-    row = await session.get(Message, (channel_id, ts))
-    if row is not None and row.thread_ts is not None:
-        parent = make_ts(row.thread_ts, None)
-        link += f"?thread_ts={parent}&cid={channel_id}"
-    return link
 
 
 def item_args(args: dict[str, Any]) -> tuple[str, int]:
@@ -135,7 +118,7 @@ async def stars_add(
     await live_message(session, channel.id, ts)
     if await session.get(SavedItem, (user.id, channel.id, ts)) is not None:
         raise ApiError("already_starred")
-    created = max(await now_us(session), await latest_saved_us(session, user) + 1)
+    created = max(await world_us(session), await latest_saved_us(session, user) + 1)
     session.add(
         SavedItem(user_id=user.id, channel_id=channel.id, ts=ts, created_us=created)
     )
@@ -288,7 +271,7 @@ async def ui_saved(
         "saved",
     ):
         raise ApiError("invalid_arguments")
-    now_s = await now_us(session) // 1_000_000
+    now_s = await world_seconds(session)
     by_message, by_id = await reminder_due(session, user)
     wanted = None if state == "all" else state
     items: list[tuple[int, dict[str, Any]]] = []
@@ -353,7 +336,9 @@ async def ui_todo_add(
         id="Td" + uuid.uuid4().hex[:10].upper(),
         user_id=user.id,
         text=text.strip(),
-        created_us=max(await now_us(session), await latest_saved_us(session, user) + 1),
+        created_us=max(
+            await world_us(session), await latest_saved_us(session, user) + 1
+        ),
         reminder_id=reminder_id,
     )
     session.add(note)
@@ -385,7 +370,7 @@ async def ui_todo_update(
         await drop_note(session, note)
     elif isinstance(completed, bool):
         note.completed_us = (
-            (note.completed_us or await now_us(session)) if completed else None
+            (note.completed_us or await world_us(session)) if completed else None
         )
         session.add(note)
     else:
@@ -409,7 +394,7 @@ async def ui_todo_cleanup(
     action, scope = body.get("action"), str(body.get("scope", "all"))
     if action not in CLEANUP_SCOPES or scope not in CLEANUP_SCOPES[action]:
         raise ApiError("invalid_arguments")
-    now = await now_us(session)
+    now = await world_us(session)
     by_message, by_id = await reminder_due(session, user)
     rows = await saved_rows(session, user, None, "todo")
     notes = await note_rows(session, user, None)
@@ -484,7 +469,7 @@ async def ui_saved_state(
     if isinstance(todo, bool):
         row.todo = todo
     if completed is True and row.completed_us is None:
-        row.completed_us = await now_us(session)
+        row.completed_us = await world_us(session)
     elif completed is False:
         row.completed_us = None
     session.add(row)
@@ -519,7 +504,7 @@ async def pins_add(
             channel_id=channel.id,
             ts=ts,
             user_id=user.id,
-            created_us=await now_us(session),
+            created_us=await world_us(session),
         )
     )
     await session.commit()
@@ -707,8 +692,6 @@ async def reminders_add(
     target = args.get("user", user.id)
     if target != user.id:
         raise ApiError("cannot_add_others")
-    from chatter.scheduling import lock_clock
-
     clock = await lock_clock(session)
     now = int(clock.value)
     at = parse_time(when, now // 1_000_000, user.tz_offset)
@@ -785,7 +768,7 @@ async def reminders_complete(
 ) -> dict[str, Any]:
     row = await owned_reminder(session, user, args)
     if row.complete_ts == 0:
-        row.complete_ts = await now_us(session) // 1_000_000
+        row.complete_ts = await world_seconds(session)
         session.add(row)
         await session.commit()
     return {}
@@ -804,8 +787,6 @@ async def reminders_delete(
 async def ui_reminder_reschedule(
     session: AsyncSession, user: User, body: dict[str, Any]
 ) -> dict[str, Any]:
-    from chatter.scheduling import lock_clock
-
     clock = await lock_clock(session)
     row = await owned_reminder(session, user, body)
     now = int(clock.value)
