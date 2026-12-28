@@ -30,16 +30,11 @@ from harness.desktop_firewall import (
 )
 from harness.desktop_observer import observer_auth
 from harness.desktop_profiles import OPENBOX, Profile, ReadinessMismatch
+from harness.docker_cli import image_id
 from harness.evidence import save
 
 # Runs the reader scripts of desktop_files beside a frozen desktop.
 READER_IMAGE = "sha256:b18b261e1b4974b4f321451ad5251ded85abb22c2b8b262da527dda1d031ab30"
-
-
-def image_id(value: str) -> str:
-    if not re.fullmatch(r"sha256:[0-9a-f]{64}", value):
-        raise ValueError("Use an immutable local image ID")
-    return value
 
 
 async def _list_labelled(kind: str, ident: str) -> list[str]:

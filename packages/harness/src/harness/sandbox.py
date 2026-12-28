@@ -9,7 +9,14 @@ import uuid
 from pathlib import Path
 from typing import Any
 
-from harness.docker_cli import MAX_REPLY, MAX_TEXT, kill, read_capped, run_capped
+from harness.docker_cli import (
+    MAX_REPLY,
+    MAX_TEXT,
+    image_id,
+    kill,
+    read_capped,
+    run_capped,
+)
 from harness.errors import IsolationError
 from harness.provider import Message
 
@@ -140,9 +147,7 @@ class Sandbox:
     def __init__(self, name: str, image: str, journal: Path | None = None) -> None:
         if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9.-]+", name):
             raise ValueError("invalid sandbox name")
-        if not re.fullmatch(r"sha256:[0-9a-f]{64}", image):
-            raise ValueError("immutable image ID required")
-        self.name, self.image, self.journal = name, image, journal
+        self.name, self.image, self.journal = name, image_id(image), journal
         self.ident: str | None = None
         self.audit: Message = {}
         self._attempted = False

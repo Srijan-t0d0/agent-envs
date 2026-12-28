@@ -88,6 +88,3 @@ OPENBOX = Profile("openbox", 256, 0.5, 128, 32, 64, check_readiness)
 
 # Limits are ceilings, not reservations: XFCE alone uses under 200 MB, Firefox the rest.
 XFCE = Profile("xfce", 1536, 2, 512, 256, 128, check_xfce_readiness)
-
-
-PROFILES = {profile.name: profile for profile in (OPENBOX, XFCE)}

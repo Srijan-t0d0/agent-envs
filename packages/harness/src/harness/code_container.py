@@ -8,10 +8,11 @@ import asyncio
 import json
 import re
 import uuid
+from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-from harness.docker_cli import MAX_REPLY, MAX_TEXT, read_capped
+from harness.docker_cli import MAX_REPLY, MAX_TEXT, image_id, read_capped
 from harness.errors import (
     IsolationError,
     WorkerError,
@@ -23,9 +24,9 @@ from harness.protocol import ProtocolError, strict_object
 from harness.provider import Message
 from harness.sandbox import Sandbox
 
-MEMORY = 768 * 1024 * 1024  # Container memory limit.
+MEMORY = 768 * 1024 * 1024
 # Unexpected environment names fail closed instead of forwarding ambient credentials/proxies.
-ALLOWED_ENVIRONMENT = {  # Permitted environment names.
+ALLOWED_ENVIRONMENT = {
     "PATH",
     "LANG",
     "PYTHON_VERSION",
@@ -51,12 +52,11 @@ print(json.dumps({'uid':os.getuid(),'seccomp':status['Seccomp'].strip(),'no_new_
 """
 
 
-# Validate untrusted worker response envelopes.
 def validate_response(raw: bytes, ident: int, *, initial: bool = False) -> Message:
     try:
-        result = strict_object(raw.decode("utf-8"))  # Parsed worker response.
-        common = {"id", "status", "stdout", "stderr", "images"}  # Shared fields.
-        expected = common | (  # Phase-specific required fields.
+        result = strict_object(raw.decode("utf-8"))
+        common = {"id", "status", "stdout", "stderr", "images"}
+        expected = common | (
             {"browser", "playwright"}
             if initial
             else {"error", "partial", "background_tasks"}
@@ -73,10 +73,10 @@ def validate_response(raw: bytes, ident: int, *, initial: bool = False) -> Messa
             else {"returned", "exception", "background_tasks", "output_limit"}
         ):
             raise ValueError("response status")
-        for key in ("stdout", "stderr"):  # Validate both text streams.
+        for key in ("stdout", "stderr"):
             if not isinstance(result[key], str) or len(result[key].encode()) > MAX_TEXT:
                 raise ValueError("text output limit")
-        images = result["images"]  # Worker-supplied screenshots.
+        images = result["images"]
         if (
             not isinstance(images, list)
             or len(images) > 2
@@ -116,44 +116,43 @@ class CodeContainer:
     subclasses must use the sandbox transport, never the host Docker daemon.
     """
 
-    target = "synthetic-form"  # Default fixture target.
+    target = "synthetic-form"
 
-    # Pin image and initialize resource ownership.
-    def __init__(self, image: str) -> None:
-        if not re.fullmatch(r"sha256:[0-9a-f]{64}", image):
-            raise ValueError("Supply an immutable local image ID, not a mutable tag")
-        self.image = image  # Immutable image ID.
-        self.prefix = f"c4b-{uuid.uuid4().hex}"  # Unique attempt identity.
-        self.app = f"{self.prefix}-app"  # Fixture container name.
-        self.worker = f"{self.prefix}-worker"  # Worker container name.
-        self.capture = f"{self.prefix}-capture"  # Capture container name.
-        self.url: str | None = None  # Fixture loopback URL.
-        self.audit: Message = {}  # Isolation audit evidence.
-        # Attached worker process.
+    def __init__(
+        self,
+        image: str,
+        *,
+        prefix: str | None = None,
+        sandbox_journal: Path | None = None,
+    ) -> None:
+        self.image = image_id(image)
+        self.prefix = prefix or f"c4b-{uuid.uuid4().hex}"
+        self.app = f"{self.prefix}-app"
+        self.worker = f"{self.prefix}-worker"
+        self.capture = f"{self.prefix}-capture"
+        self.url: str | None = None
+        self.audit: Message = {}
         self.process: asyncio.subprocess.Process | None = None
-        self.stderr: asyncio.Task[bytes] | None = None  # Stderr guard task.
+        self.stderr: asyncio.Task[bytes] | None = None
         # Stderr overflow failure.
         self.raw_output_error: WorkerOutputError | None = None
-        self.next_id = 0  # Next request identifier.
-        self.worker_stopped = False  # Worker cleanup status.
+        self.next_id = 0
+        self.worker_stopped = False
         self.owned: list[str] = []  # Attempted container names.
         self.created_ids: dict[str, str] = {}  # Verified creation IDs.
-        self._busy = False  # Exchange in progress.
-        self.sandbox = Sandbox(self.prefix, image)  # Owned sandbox transport.
+        self._busy = False
+        self.sandbox = Sandbox(self.prefix, image, sandbox_journal)
 
-    # Run Docker through the sandbox.
     async def docker_command(
         self, *args: str, timeout: float = 10, cap: int = MAX_REPLY
     ) -> bytes:
         return await self.sandbox.command(*args, timeout=timeout, cap=cap)
 
-    # Spawn Docker through the sandbox.
     async def spawn_docker(
         self, *args: str, **kwargs: Any
     ) -> asyncio.subprocess.Process:
         return await self.sandbox.spawn(*args, **kwargs)
 
-    # Build resource and isolation flags.
     def flags(self, name: str, user: int, network: str) -> list[str]:
         return [
             "--name",
@@ -205,15 +204,12 @@ class CodeContainer:
 
     # Verify Docker applied required isolation.
     async def inspect(self, name: str, user: int, network: str) -> Message:
-        # Container inspection.
         data = json.loads(await self.docker_command("inspect", name))[0]
-        host, config = data["HostConfig"], data["Config"]  # Configuration sections.
-        mounts = data.get("Mounts", [])  # Container mounts.
-        # Environment names.
+        host, config = data["HostConfig"], data["Config"]
+        mounts = data.get("Mounts", [])
         env_names = [item.split("=", 1)[0] for item in config.get("Env", [])]
-        rejected = sorted(set(env_names) - ALLOWED_ENVIRONMENT)  # Unapproved names.
+        rejected = sorted(set(env_names) - ALLOWED_ENVIRONMENT)
         if rejected:
-            # Record rejected names.
             self.audit["rejected_environment_names"] = rejected
             raise IsolationError("Unapproved container environment; execution disabled")
         # Fail closed on unexpected mounts, privileges, resources, or networking.
@@ -272,19 +268,19 @@ class CodeContainer:
         interactive: bool = False,
     ) -> None:
         self.owned.append(name)  # Also clean up a create whose outcome becomes unknown.
-        result = await self.docker_command(  # Docker creation response.
+        result = await self.docker_command(
             "create",
             *(["-i"] if interactive else []),
             *self.flags(name, user, network),
             self.image,
             *command,
         )
-        ident = result.decode("ascii").strip()  # Created container ID.
+        ident = result.decode("ascii").strip()
         if not re.fullmatch(r"[0-9a-f]{64}", ident):
             raise IsolationError("Invalid Docker create ID")
-        self.created_ids[name] = ident  # Record ownership identity.
+        self.created_ids[name] = ident
         audit = await self.inspect(name, user, network)  # Verify isolation policy.
-        self.audit[name.rsplit("-", 1)[-1]] = audit  # Store container evidence.
+        self.audit[name.rsplit("-", 1)[-1]] = audit
 
     # Verify ownership before destructive operations.
     async def owned_id(self, name: str) -> str:
@@ -292,12 +288,11 @@ class CodeContainer:
         if name not in self.owned:
             raise IsolationError("Container creation was not attempted")
         try:
-            # Inspection response.
             data = json.loads(await self.docker_command("inspect", name, timeout=3))
             if not isinstance(data, list) or len(data) != 1:
                 raise ValueError("inspect shape")
-            item = data[0]  # Single inspected container.
-            ident = item["Id"]  # Candidate immutable ID.
+            item = data[0]
+            ident = item["Id"]
             if (
                 not isinstance(ident, str)
                 or not re.fullmatch(r"[0-9a-f]{64}", ident)
@@ -312,18 +307,16 @@ class CodeContainer:
         except (ValueError, TypeError, KeyError, IndexError, AttributeError) as error:
             raise IsolationError("Container identity verification failed") from error
 
-    # Remove a verified owned container.
     async def remove_owned(self, name: str, *, timeout: float) -> None:
-        ident = await self.owned_id(name)  # Verified container identity.
+        ident = await self.owned_id(name)
         await self.docker_command("rm", "--force", ident, timeout=timeout)
         self.owned.remove(name)
         self.created_ids.pop(name, None)
 
-    # Start containers and verify kernel isolation.
     async def start(self) -> Message:
         await self.sandbox.start()
-        self.audit["sandbox"] = self.sandbox.audit  # Store sandbox evidence.
-        server = strict_object(  # Docker server metadata.
+        self.audit["sandbox"] = self.sandbox.audit
+        server = strict_object(
             (
                 await self.docker_command(
                     "version", "--format", "{{json .Server}}", cap=65536
@@ -334,12 +327,12 @@ class CodeContainer:
             raise IsolationError(
                 "A Linux Docker engine is required; execution disabled"
             )
-        self.audit["runtime"] = {  # Selected runtime metadata.
+        self.audit["runtime"] = {
             key: server.get(key) for key in ("Version", "Os", "Arch", "KernelVersion")
         }
         # Only a loopback HTTP endpoint in the owned namespace is an allowed target.
-        url = await self.start_app()  # Fixture endpoint.
-        parsed = urlsplit(url)  # Parsed endpoint components.
+        url = await self.start_app()
+        parsed = urlsplit(url)
         if (
             parsed.scheme != "http"
             or parsed.hostname != "127.0.0.1"
@@ -352,14 +345,13 @@ class CodeContainer:
             or parsed.fragment
         ):
             raise IsolationError("Invalid owned fixture target")
-        self.url = url  # Record validated endpoint.
+        self.url = url
         # Share fixture networking, never host networking.
-        # Fixture container ID.
         app_id = json.loads(await self.docker_command("inspect", self.app))[0]["Id"]
         await self.create(
             self.worker, 1000, f"container:{app_id}", "/opt/worker.py", interactive=True
         )
-        self.process = await self.spawn_docker(  # Attached worker process.
+        self.process = await self.spawn_docker(
             "start",
             "--attach",
             "--interactive",
@@ -370,13 +362,12 @@ class CodeContainer:
             limit=MAX_REPLY,
         )
         assert self.process.stderr is not None
-        # Guard raw stderr.
         self.stderr = asyncio.create_task(self.guard_stderr(self.process.stderr))
-        ready_result = await self.exchange(  # Worker startup response.
+        ready_result = await self.exchange(
             {"op": "init", "url": self.url}, initial=True
         )
         # Trusted preflight runs before any generated code; default seccomp is required.
-        kernel = strict_object(  # Observed kernel isolation.
+        kernel = strict_object(
             (
                 await self.docker_command(
                     "exec",
@@ -389,7 +380,7 @@ class CodeContainer:
                 )
             ).decode()
         )
-        self.audit["kernel"] = kernel  # Store kernel evidence.
+        self.audit["kernel"] = kernel
         if kernel != {
             "uid": 1000,
             "seccomp": "2",
@@ -410,7 +401,6 @@ class CodeContainer:
             )
         return ready_result
 
-    # Start the isolated fixture.
     async def start_app(self) -> str:
         """Start the owned network-none app and return its loopback URL."""
         await self.create(self.app, 1001, "none", "/opt/fixture.py")
@@ -419,7 +409,7 @@ class CodeContainer:
         async with asyncio.timeout(15):
             while True:
                 try:
-                    ready = json.loads(  # Fixture readiness metadata.
+                    ready = json.loads(
                         await self.docker_command(
                             "exec",
                             self.app,
@@ -429,7 +419,7 @@ class CodeContainer:
                             cap=4096,
                         )
                     )
-                    url = ready["url"]  # Advertised fixture endpoint.
+                    url = ready["url"]
                     if not isinstance(url, str):
                         raise IsolationError("Invalid owned fixture target")
                     return url
@@ -441,31 +431,29 @@ class CodeContainer:
         try:
             return await read_capped(stream, MAX_TEXT)
         except WorkerProtocolError as error:
-            # Persist overflow.
             self.raw_output_error = WorkerOutputError("raw stderr limit exceeded")
             try:
-                ident = await self.owned_id(self.worker)  # Verify worker ownership.
+                ident = await self.owned_id(self.worker)
                 await self.docker_command("kill", ident, timeout=3)
             except IsolationError:
                 pass  # Concurrent finalization may already have removed this worker.
             raise self.raw_output_error from error
 
-    # Exchange bounded messages with matching IDs.
     async def exchange(self, command: Message, *, initial: bool = False) -> Message:
         if self.raw_output_error is not None:
             raise self.raw_output_error
         if self._busy or self.worker_stopped:
             raise WorkerError("Worker unavailable or execution already active")
-        self._busy = True  # Block concurrent exchanges.
+        self._busy = True
         try:
-            ident = self.next_id  # Correlate request and response.
-            self.next_id += 1  # Reserve next identifier.
+            ident = self.next_id
+            self.next_id += 1
             assert (
                 self.process is not None
                 and self.process.stdin is not None
                 and self.process.stdout is not None
             )
-            request = (  # Encoded newline-delimited request.
+            request = (
                 json.dumps({"id": ident, **command}, ensure_ascii=False).encode()
                 + b"\n"
             )
@@ -473,17 +461,16 @@ class CodeContainer:
                 raise WorkerProtocolError("input limit")
             self.process.stdin.write(request)
             await self.process.stdin.drain()
-            # Pending worker reply.
             read = asyncio.create_task(self.process.stdout.readline())
             try:
                 # Observe stderr failure alongside the reply instead of waiting blindly.
-                waits: set[asyncio.Future[Any]] = {read}  # Concurrent failure signals.
+                waits: set[asyncio.Future[Any]] = {read}
                 if self.stderr is not None:
                     waits.add(self.stderr)
                 await asyncio.wait(waits, return_when=asyncio.FIRST_COMPLETED)
                 if self.stderr is not None and self.stderr.done():
                     self.stderr.result()
-                raw = await read  # Worker response line.
+                raw = await read
                 if self.raw_output_error is not None:
                     raise self.raw_output_error
                 if not raw or len(raw) > MAX_REPLY:
@@ -498,7 +485,7 @@ class CodeContainer:
                     read.cancel()
                 await asyncio.gather(read, return_exceptions=True)
         finally:
-            self._busy = False  # Permit another exchange.
+            self._busy = False
 
     # Execute code only inside isolated workers.
     async def execute(self, code: str) -> Message:
@@ -530,9 +517,8 @@ class CodeContainer:
             if not self.stderr.done():
                 self.stderr.cancel()
             await asyncio.gather(self.stderr, return_exceptions=True)
-        self.worker_stopped = True  # Worker cleanup completed.
+        self.worker_stopped = True
 
-    # Read fixture-owned checkpoint state.
     async def checkpoint(self) -> Message:
         """Read app-owned state; trusted subclasses may supply an external checkpoint."""
         return strict_object(
@@ -555,8 +541,7 @@ class CodeContainer:
             raise IsolationError(
                 "Cannot independently capture while worker may still run"
             )
-        state = await self.checkpoint()  # Independent fixture state.
-        # Fixture container ID.
+        state = await self.checkpoint()
         app_id = json.loads(await self.docker_command("inspect", self.app))[0]["Id"]
         await self.create(
             self.capture,
@@ -566,7 +551,7 @@ class CodeContainer:
             "capture",
             self.url,
         )
-        captured = strict_object(  # Trusted capture response.
+        captured = strict_object(
             (
                 await self.docker_command("start", "--attach", self.capture, timeout=10)
             ).decode()
@@ -585,7 +570,7 @@ class CodeContainer:
 
     # Clean resources without hiding primary failures.
     async def close(self) -> list[Message]:
-        errors: list[Message] = []  # Cleanup failure records.
+        errors: list[Message] = []
         try:
             await self.stop_worker()
         except Exception as error:  # noqa: BLE001 - cleanup must preserve the primary result
@@ -596,7 +581,7 @@ class CodeContainer:
                     "type": type(error).__name__,
                 }
             )
-        for name in reversed(self.owned.copy()):  # Remove remaining owned containers.
+        for name in reversed(self.owned.copy()):
             if name == self.worker:
                 continue
             try:

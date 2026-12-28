@@ -62,6 +62,7 @@ class Type(Action):
         return value
 
 
+# Every key the model may press, and what xdotool calls it.
 KEYS = {
     "Enter": "Return",
     "Tab": "Tab",
@@ -95,35 +96,14 @@ KEYS = {
 
 class Press(Action):
     kind: Literal["press"]
-    key: Literal[
-        "Enter",
-        "Tab",
-        "Shift+Tab",
-        "Escape",
-        "Backspace",
-        "ArrowUp",
-        "ArrowDown",
-        "ArrowLeft",
-        "ArrowRight",
-        "Control+A",
-        "Control+S",
-        "Control+L",
-        "Control+C",
-        "Control+X",
-        "Control+V",
-        "Control+Z",
-        "Control+W",
-        "Alt+Tab",
-        "Alt+F4",
-        "Alt+ArrowUp",
-        "Alt+ArrowLeft",
-        "F2",
-        "Delete",
-        "Home",
-        "End",
-        "PageUp",
-        "PageDown",
-    ]
+    key: str = Field(json_schema_extra={"enum": list(KEYS)})
+
+    @field_validator("key")
+    @classmethod
+    def known(cls, value: str) -> str:
+        if value not in KEYS:
+            raise ValueError("unsupported key")
+        return value
 
 
 class Scroll(Action):
@@ -151,7 +131,6 @@ ACTION = TypeAdapter(
         Field(discriminator="kind"),
     ]
 )
-DesktopAction = Click | DoubleClick | RightClick | Drag | Type | Press | Scroll | Wait
 # setup: readiness; step: after a returned action; after_input_failure: a timed-out
 # guest utility may still be running; pre_freeze: last live image before pause.
 ObservationRole = Literal["setup", "step", "after_input_failure", "pre_freeze"]
@@ -248,6 +227,31 @@ def drag_steps(action: Drag) -> list[str]:
         y = action.y + (action.to_y - action.y) * step // steps
         args += ["mousemove", str(x), str(y), "sleep", "0.05"]
     return [*args, "sleep", "0.2", "mouseup", "1"]
+
+
+def input_args(
+    action: Click | DoubleClick | RightClick | Drag | Press | Scroll,
+) -> list[str]:
+    """xdotool arguments for one action.
+
+    No mousemove --sync: it waits for movement, so it hangs until the deadline when
+    the pointer is already there. X keeps the order.
+    """
+    if isinstance(action, Press):
+        return ["key", "--clearmodifiers", KEYS[action.key]]
+    if isinstance(action, Drag):
+        return drag_steps(action)
+    match action:
+        case Click():
+            click = ["1"]
+        case RightClick():
+            click = ["3"]
+        case DoubleClick():
+            click = ["--repeat", "2", "--delay", "80", "1"]
+        case Scroll():
+            button = "4" if action.steps < 0 else "5"
+            click = ["--repeat", str(abs(action.steps)), "--delay", "30", button]
+    return ["mousemove", str(action.x), str(action.y), "click", *click]
 
 
 class Executor:
@@ -354,41 +358,8 @@ class Executor:
             }
             try:
                 async with asyncio.timeout(self.timeout):
-                    # No mousemove --sync: it waits for movement, so it hangs until the
-                    # deadline when the pointer is already there. X keeps the order.
-                    if isinstance(action, Click):
-                        await self.guest(
-                            "xdotool",
-                            "mousemove",
-                            str(action.x),
-                            str(action.y),
-                            "click",
-                            "1",
-                        )
-                    elif isinstance(action, DoubleClick):
-                        await self.guest(
-                            "xdotool",
-                            "mousemove",
-                            str(action.x),
-                            str(action.y),
-                            "click",
-                            "--repeat",
-                            "2",
-                            "--delay",
-                            "80",
-                            "1",
-                        )
-                    elif isinstance(action, RightClick):
-                        await self.guest(
-                            "xdotool",
-                            "mousemove",
-                            str(action.x),
-                            str(action.y),
-                            "click",
-                            "3",
-                        )
-                    elif isinstance(action, Drag):
-                        await self.guest("xdotool", *drag_steps(action))
+                    if isinstance(action, Wait):
+                        await asyncio.sleep(action.ms / 1000)
                     elif isinstance(action, Type):
                         await self.guest(
                             "/usr/bin/python3",
@@ -396,25 +367,8 @@ class Executor:
                             "type",
                             data=action.text.encode("utf-8"),
                         )
-                    elif isinstance(action, Press):
-                        await self.guest(
-                            "xdotool", "key", "--clearmodifiers", KEYS[action.key]
-                        )
-                    elif isinstance(action, Scroll):
-                        await self.guest(
-                            "xdotool",
-                            "mousemove",
-                            str(action.x),
-                            str(action.y),
-                            "click",
-                            "--repeat",
-                            str(abs(action.steps)),
-                            "--delay",
-                            "30",
-                            "4" if action.steps < 0 else "5",
-                        )
                     else:
-                        await asyncio.sleep(action.ms / 1000)
+                        await self.guest("xdotool", *input_args(action))
                 row["execution"] = {
                     "status": "operation_returned",
                     "application_success": None,

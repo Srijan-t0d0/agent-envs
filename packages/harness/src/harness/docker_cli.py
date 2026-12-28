@@ -1,6 +1,7 @@
 """Run the trusted Docker and sandbox command lines, with bounded output and time."""
 
 import asyncio
+import re
 
 from harness.errors import IsolationError, WorkerProtocolError
 
@@ -9,6 +10,13 @@ MAX_TEXT = 16 * 1024  # Maximum text bytes.
 
 
 # Read process output within byte limits.
+def image_id(value: str) -> str:
+    """A tag can point to another image tomorrow; an ID cannot."""
+    if not re.fullmatch(r"sha256:[0-9a-f]{64}", value):
+        raise ValueError("Use an immutable local image ID")
+    return value
+
+
 async def read_capped(stream: asyncio.StreamReader, cap: int) -> bytes:
     result = bytearray()  # Accumulated output bytes.
     # Read bounded chunks.
