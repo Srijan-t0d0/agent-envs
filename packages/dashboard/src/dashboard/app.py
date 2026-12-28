@@ -1,4 +1,4 @@
-"""The HTTP routes. All of them only read."""
+"""The HTTP routes about Harbor's jobs, which only read, and the page itself."""
 
 from collections.abc import AsyncIterable
 from pathlib import Path
@@ -10,9 +10,13 @@ from fastapi.routing import APIRoute
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 from fastapi.staticfiles import StaticFiles
 
-from dashboard.files import DOWNLOAD_MEDIA_TYPE, safe_media_type
+from dashboard.attempt_store import AttemptStore
+from dashboard.engine_queue import EngineError
+from dashboard.engine_routes import create_engine_router
+from dashboard.errors import NotFoundError
+from dashboard.file_response import respond_with_run_file
 from dashboard.job_event_stream import JobEventStream
-from dashboard.job_store import JobStore, NotFoundError
+from dashboard.job_store import JobStore
 from dashboard.models import (
     Diagnosis,
     EnvironmentSummary,
@@ -25,10 +29,14 @@ from dashboard.models import (
     TaskDetail,
     TrialDetail,
 )
-from dashboard.response_security import RUN_FILE_CONTENT_POLICY, protect_responses
+from dashboard.response_security import protect_responses
 
 
-def create_app(store: JobStore, web_folder: Path | None = None) -> FastAPI:
+def create_app(
+    store: JobStore,
+    web_folder: Path | None = None,
+    attempt_store: AttemptStore | None = None,
+) -> FastAPI:
     app = FastAPI(
         title="Runs dashboard",
         version="0.1.0",
@@ -42,6 +50,12 @@ def create_app(store: JobStore, web_folder: Path | None = None) -> FastAPI:
     @app.exception_handler(NotFoundError)
     async def respond_not_found(_: Request, error: NotFoundError) -> JSONResponse:
         return JSONResponse({"detail": str(error)}, status_code=404)
+
+    @app.exception_handler(EngineError)
+    async def respond_engine_error(_: Request, error: EngineError) -> JSONResponse:
+        return JSONResponse({"detail": str(error)}, status_code=502)
+
+    app.include_router(create_engine_router(attempt_store))
 
     @app.get("/api/environments")
     def list_environments() -> list[EnvironmentSummary]:
@@ -94,16 +108,8 @@ def create_app(store: JobStore, web_folder: Path | None = None) -> FastAPI:
         folder: Literal["trial", "attempt"],
         file_path: str,
     ) -> FileResponse:
-        found_file = store.find_trial_file(job_id, trial_name, folder, file_path)
-        media_type = safe_media_type(found_file)
-        return FileResponse(
-            found_file,
-            media_type=media_type,
-            filename=found_file.name,
-            content_disposition_type="attachment"
-            if media_type == DOWNLOAD_MEDIA_TYPE
-            else "inline",
-            headers={"Content-Security-Policy": RUN_FILE_CONTENT_POLICY},
+        return respond_with_run_file(
+            store.find_trial_file(job_id, trial_name, folder, file_path)
         )
 
     # The refresh runs before the response starts, so an unknown job is still a 404.

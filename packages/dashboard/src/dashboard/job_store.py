@@ -7,6 +7,7 @@ from typing import Literal
 
 from dashboard.diagnosis import diagnose
 from dashboard.environments import describe_tasks, summarize_environments
+from dashboard.errors import NotFoundError
 from dashboard.evidence import Evidence, read_evidence
 from dashboard.files import (
     find_file_inside,
@@ -50,10 +51,6 @@ from dashboard.world_changes import (
     mark_seen_in_passing_runs,
     read_world_changes,
 )
-
-
-class NotFoundError(Exception):
-    pass
 
 
 class JobStore:

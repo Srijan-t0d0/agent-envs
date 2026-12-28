@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, ServerSentEventsResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { GetDiagnosisData, GetDiagnosisErrors, GetDiagnosisResponses, GetJobData, GetJobErrors, GetJobResponses, GetPerformanceData, GetPerformanceErrors, GetPerformanceResponses, GetTaskData, GetTaskErrors, GetTaskResponses, GetTrialData, GetTrialErrors, GetTrialFileData, GetTrialFileErrors, GetTrialFileResponses, GetTrialResponses, ListEnvironmentsData, ListEnvironmentsResponses, ListJobsData, ListJobsResponses, ListRunningData, ListRunningResponses, ListStepsData, ListStepsErrors, ListStepsResponses, StreamJobEventsData, StreamJobEventsErrors, StreamJobEventsResponses } from './types.gen';
+import type { GetAttemptData, GetAttemptErrors, GetAttemptFileData, GetAttemptFileErrors, GetAttemptFileResponses, GetAttemptPerformanceData, GetAttemptPerformanceErrors, GetAttemptPerformanceResponses, GetAttemptResponses, GetDiagnosisData, GetDiagnosisErrors, GetDiagnosisResponses, GetEngineConnectionData, GetEngineConnectionResponses, GetJobData, GetJobErrors, GetJobResponses, GetPerformanceData, GetPerformanceErrors, GetPerformanceResponses, GetQueueData, GetQueueResponses, GetTaskData, GetTaskErrors, GetTaskResponses, GetTrialData, GetTrialErrors, GetTrialFileData, GetTrialFileErrors, GetTrialFileResponses, GetTrialResponses, ListAttemptStepsData, ListAttemptStepsErrors, ListAttemptStepsResponses, ListEnvironmentsData, ListEnvironmentsResponses, ListJobsData, ListJobsResponses, ListRunningData, ListRunningResponses, ListStepsData, ListStepsErrors, ListStepsResponses, StreamJobEventsData, StreamJobEventsErrors, StreamJobEventsResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -17,6 +17,36 @@ export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends 
      */
     meta?: keyof ClientMeta extends never ? Record<string, unknown> : ClientMeta;
 };
+
+/**
+ * Get Engine Connection
+ */
+export const getEngineConnection = <ThrowOnError extends boolean = false>(options?: Options<GetEngineConnectionData, ThrowOnError>): RequestResult<GetEngineConnectionResponses, unknown, ThrowOnError> => (options?.client ?? client).get<GetEngineConnectionResponses, unknown, ThrowOnError>({ url: '/api/engine', ...options });
+
+/**
+ * Get Queue
+ */
+export const getQueue = <ThrowOnError extends boolean = false>(options?: Options<GetQueueData, ThrowOnError>): RequestResult<GetQueueResponses, unknown, ThrowOnError> => (options?.client ?? client).get<GetQueueResponses, unknown, ThrowOnError>({ url: '/api/engine/queue', ...options });
+
+/**
+ * Get Attempt
+ */
+export const getAttempt = <ThrowOnError extends boolean = false>(options: Options<GetAttemptData, ThrowOnError>): RequestResult<GetAttemptResponses, GetAttemptErrors, ThrowOnError> => (options.client ?? client).get<GetAttemptResponses, GetAttemptErrors, ThrowOnError>({ url: '/api/engine/attempts/{attempt_id}', ...options });
+
+/**
+ * Get Attempt Performance
+ */
+export const getAttemptPerformance = <ThrowOnError extends boolean = false>(options: Options<GetAttemptPerformanceData, ThrowOnError>): RequestResult<GetAttemptPerformanceResponses, GetAttemptPerformanceErrors, ThrowOnError> => (options.client ?? client).get<GetAttemptPerformanceResponses, GetAttemptPerformanceErrors, ThrowOnError>({ url: '/api/engine/attempts/{attempt_id}/performance', ...options });
+
+/**
+ * List Attempt Steps
+ */
+export const listAttemptSteps = <ThrowOnError extends boolean = false>(options: Options<ListAttemptStepsData, ThrowOnError>): RequestResult<ListAttemptStepsResponses, ListAttemptStepsErrors, ThrowOnError> => (options.client ?? client).get<ListAttemptStepsResponses, ListAttemptStepsErrors, ThrowOnError>({ url: '/api/engine/attempts/{attempt_id}/steps', ...options });
+
+/**
+ * Get Attempt File
+ */
+export const getAttemptFile = <ThrowOnError extends boolean = false>(options: Options<GetAttemptFileData, ThrowOnError>): RequestResult<GetAttemptFileResponses, GetAttemptFileErrors, ThrowOnError> => (options.client ?? client).get<GetAttemptFileResponses, GetAttemptFileErrors, ThrowOnError>({ url: '/api/engine/attempts/{attempt_id}/files/{file_path}', ...options });
 
 /**
  * List Environments

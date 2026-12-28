@@ -5,6 +5,173 @@ export type ClientOptions = {
 };
 
 /**
+ * AttemptDetail
+ */
+export type AttemptDetail = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Job Id
+     */
+    job_id: string;
+    /**
+     * Task
+     */
+    task: string;
+    /**
+     * Agent
+     */
+    agent: string;
+    /**
+     * Model
+     */
+    model: string | null;
+    /**
+     * Script
+     */
+    script: string | null;
+    /**
+     * Repeat Index
+     */
+    repeat_index: number;
+    /**
+     * Retry Of
+     */
+    retry_of: string | null;
+    status: AttemptStatus;
+    stage: Stage | null;
+    /**
+     * Is Cancel Requested
+     */
+    is_cancel_requested: boolean;
+    /**
+     * Created At
+     */
+    created_at: string | null;
+    /**
+     * Started At
+     */
+    started_at: string | null;
+    /**
+     * Duration Seconds
+     */
+    duration_seconds: number | null;
+    /**
+     * Cost Usd
+     */
+    cost_usd: number | null;
+    /**
+     * Reward
+     */
+    reward: number | null;
+    /**
+     * Instruction
+     */
+    instruction: string | null;
+    /**
+     * Stop Reason
+     */
+    stop_reason: string | null;
+    /**
+     * Problem
+     */
+    problem: string | null;
+    /**
+     * Leftovers
+     */
+    leftovers: Array<string>;
+    /**
+     * Agent Output
+     */
+    agent_output: string | null;
+    /**
+     * Grader Output
+     */
+    grader_output: string | null;
+    /**
+     * Screenshots
+     */
+    screenshots: 'none' | 'available' | 'missing';
+    /**
+     * Files
+     */
+    files: Array<string>;
+};
+
+/**
+ * AttemptStatus
+ *
+ * The engine's own statuses. Only TASK_FAILED says that the agent failed.
+ */
+export type AttemptStatus = 'queued' | 'running' | 'succeeded' | 'task_failed' | 'agent_error' | 'setup_error' | 'execution_error' | 'verification_error' | 'cancelled' | 'interrupted' | 'needs_attention';
+
+/**
+ * AttemptSummary
+ */
+export type AttemptSummary = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Job Id
+     */
+    job_id: string;
+    /**
+     * Task
+     */
+    task: string;
+    /**
+     * Agent
+     */
+    agent: string;
+    /**
+     * Model
+     */
+    model: string | null;
+    /**
+     * Script
+     */
+    script: string | null;
+    /**
+     * Repeat Index
+     */
+    repeat_index: number;
+    /**
+     * Retry Of
+     */
+    retry_of: string | null;
+    status: AttemptStatus;
+    stage: Stage | null;
+    /**
+     * Is Cancel Requested
+     */
+    is_cancel_requested: boolean;
+    /**
+     * Created At
+     */
+    created_at: string | null;
+    /**
+     * Started At
+     */
+    started_at: string | null;
+    /**
+     * Duration Seconds
+     */
+    duration_seconds: number | null;
+    /**
+     * Cost Usd
+     */
+    cost_usd: number | null;
+    /**
+     * Reward
+     */
+    reward: number | null;
+};
+
+/**
  * CheckCounts
  *
  * Scripts that test the task itself, each judged by its latest graded run.
@@ -76,6 +243,16 @@ export type Diagnosis = {
      * Grade Gap
      */
     grade_gap: string | null;
+};
+
+/**
+ * EngineConnection
+ */
+export type EngineConnection = {
+    /**
+     * Is Connected
+     */
+    is_connected: boolean;
 };
 
 /**
@@ -382,6 +559,20 @@ export type Performance = {
      */
     cost_usd: number | null;
     resources: ResourceUsage | null;
+};
+
+/**
+ * QueueOverview
+ */
+export type QueueOverview = {
+    /**
+     * Root
+     */
+    root: string;
+    /**
+     * Attempts
+     */
+    attempts: Array<AttemptSummary>;
 };
 
 /**
@@ -1159,6 +1350,169 @@ export type WorldChange = {
      * Seen In Passing Runs
      */
     seen_in_passing_runs: boolean | null;
+};
+
+export type GetEngineConnectionData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/engine';
+};
+
+export type GetEngineConnectionResponses = {
+    /**
+     * Successful Response
+     */
+    200: EngineConnection;
+};
+
+export type GetEngineConnectionResponse = GetEngineConnectionResponses[keyof GetEngineConnectionResponses];
+
+export type GetQueueData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/engine/queue';
+};
+
+export type GetQueueResponses = {
+    /**
+     * Successful Response
+     */
+    200: QueueOverview;
+};
+
+export type GetQueueResponse = GetQueueResponses[keyof GetQueueResponses];
+
+export type GetAttemptData = {
+    body?: never;
+    path: {
+        /**
+         * Attempt Id
+         */
+        attempt_id: string;
+    };
+    query?: never;
+    url: '/api/engine/attempts/{attempt_id}';
+};
+
+export type GetAttemptErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GetAttemptError = GetAttemptErrors[keyof GetAttemptErrors];
+
+export type GetAttemptResponses = {
+    /**
+     * Successful Response
+     */
+    200: AttemptDetail;
+};
+
+export type GetAttemptResponse = GetAttemptResponses[keyof GetAttemptResponses];
+
+export type GetAttemptPerformanceData = {
+    body?: never;
+    path: {
+        /**
+         * Attempt Id
+         */
+        attempt_id: string;
+    };
+    query?: never;
+    url: '/api/engine/attempts/{attempt_id}/performance';
+};
+
+export type GetAttemptPerformanceErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GetAttemptPerformanceError = GetAttemptPerformanceErrors[keyof GetAttemptPerformanceErrors];
+
+export type GetAttemptPerformanceResponses = {
+    /**
+     * Successful Response
+     */
+    200: Performance;
+};
+
+export type GetAttemptPerformanceResponse = GetAttemptPerformanceResponses[keyof GetAttemptPerformanceResponses];
+
+export type ListAttemptStepsData = {
+    body?: never;
+    path: {
+        /**
+         * Attempt Id
+         */
+        attempt_id: string;
+    };
+    query?: {
+        /**
+         * Offset
+         */
+        offset?: number;
+        /**
+         * Limit
+         */
+        limit?: number;
+    };
+    url: '/api/engine/attempts/{attempt_id}/steps';
+};
+
+export type ListAttemptStepsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ListAttemptStepsError = ListAttemptStepsErrors[keyof ListAttemptStepsErrors];
+
+export type ListAttemptStepsResponses = {
+    /**
+     * Successful Response
+     */
+    200: StepPage;
+};
+
+export type ListAttemptStepsResponse = ListAttemptStepsResponses[keyof ListAttemptStepsResponses];
+
+export type GetAttemptFileData = {
+    body?: never;
+    path: {
+        /**
+         * Attempt Id
+         */
+        attempt_id: string;
+        /**
+         * File Path
+         */
+        file_path: string;
+    };
+    query?: never;
+    url: '/api/engine/attempts/{attempt_id}/files/{file_path}';
+};
+
+export type GetAttemptFileErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GetAttemptFileError = GetAttemptFileErrors[keyof GetAttemptFileErrors];
+
+export type GetAttemptFileResponses = {
+    /**
+     * Successful Response
+     */
+    200: unknown;
 };
 
 export type ListEnvironmentsData = {

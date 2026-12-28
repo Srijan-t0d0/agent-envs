@@ -1,0 +1,64 @@
+"""What the API returns about the rollout engine's queue and attempts."""
+
+from datetime import datetime
+from enum import StrEnum
+from typing import Literal
+
+from pydantic import BaseModel
+
+from dashboard.models import Stage
+
+
+class AttemptStatus(StrEnum):
+    """The engine's own statuses. Only TASK_FAILED says that the agent failed."""
+
+    QUEUED = "queued"
+    RUNNING = "running"
+    SUCCEEDED = "succeeded"
+    TASK_FAILED = "task_failed"
+    AGENT_ERROR = "agent_error"  # the agent's program ended early
+    SETUP_ERROR = "setup_error"  # the world did not start
+    EXECUTION_ERROR = "execution_error"  # the run broke while the agent worked
+    VERIFICATION_ERROR = "verification_error"  # nobody knows the grade
+    CANCELLED = "cancelled"
+    INTERRUPTED = "interrupted"  # the engine stopped first
+    NEEDS_ATTENTION = "needs_attention"  # something may still be running
+
+
+class EngineConnection(BaseModel):
+    is_connected: bool  # whether the dashboard was started with --engine
+
+
+class AttemptSummary(BaseModel):
+    id: str
+    job_id: str
+    task: str
+    agent: str
+    model: str | None
+    script: str | None
+    repeat_index: int
+    retry_of: str | None  # the attempt that this one runs again
+    status: AttemptStatus
+    stage: Stage | None  # null unless it is running
+    is_cancel_requested: bool
+    created_at: datetime | None
+    started_at: datetime | None
+    duration_seconds: float | None
+    cost_usd: float | None
+    reward: float | None
+
+
+class QueueOverview(BaseModel):
+    root: str  # the engine's folder, for the commands that a reader has to run
+    attempts: list[AttemptSummary]  # newest first
+
+
+class AttemptDetail(AttemptSummary):
+    instruction: str | None
+    stop_reason: str | None
+    problem: str | None  # what went wrong when it was not the agent
+    leftovers: list[str]  # what the engine could not stop or remove
+    agent_output: str | None  # what a script or the agent's program printed
+    grader_output: str | None
+    screenshots: Literal["none", "available", "missing"]
+    files: list[str]  # paths inside the attempt's folder
