@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, ServerSentEventsResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { CancelAttemptData, CancelAttemptErrors, CancelAttemptResponses, GetAttemptData, GetAttemptErrors, GetAttemptFileData, GetAttemptFileErrors, GetAttemptFileResponses, GetAttemptPerformanceData, GetAttemptPerformanceErrors, GetAttemptPerformanceResponses, GetAttemptResponses, GetDiagnosisData, GetDiagnosisErrors, GetDiagnosisResponses, GetEngineConnectionData, GetEngineConnectionResponses, GetJobData, GetJobErrors, GetJobResponses, GetPerformanceData, GetPerformanceErrors, GetPerformanceResponses, GetQueueData, GetQueueResponses, GetTaskData, GetTaskErrors, GetTaskResponses, GetTrialData, GetTrialErrors, GetTrialFileData, GetTrialFileErrors, GetTrialFileResponses, GetTrialResponses, ListAttemptStepsData, ListAttemptStepsErrors, ListAttemptStepsResponses, ListEnvironmentsData, ListEnvironmentsResponses, ListJobsData, ListJobsResponses, ListRunningData, ListRunningResponses, ListStepsData, ListStepsErrors, ListStepsResponses, RetryAttemptData, RetryAttemptErrors, RetryAttemptResponses, StreamJobEventsData, StreamJobEventsErrors, StreamJobEventsResponses } from './types.gen';
+import type { CancelAttemptData, CancelAttemptErrors, CancelAttemptResponses, GetAttemptData, GetAttemptErrors, GetAttemptFileData, GetAttemptFileErrors, GetAttemptFileResponses, GetAttemptPerformanceData, GetAttemptPerformanceErrors, GetAttemptPerformanceResponses, GetAttemptResponses, GetDiagnosisData, GetDiagnosisErrors, GetDiagnosisResponses, GetEngineConnectionData, GetEngineConnectionResponses, GetJobChoicesData, GetJobChoicesResponses, GetJobData, GetJobErrors, GetJobResponses, GetPerformanceData, GetPerformanceErrors, GetPerformanceResponses, GetQueueData, GetQueueResponses, GetTaskData, GetTaskErrors, GetTaskResponses, GetTrialData, GetTrialErrors, GetTrialFileData, GetTrialFileErrors, GetTrialFileResponses, GetTrialResponses, ListAttemptStepsData, ListAttemptStepsErrors, ListAttemptStepsResponses, ListEnvironmentsData, ListEnvironmentsResponses, ListJobsData, ListJobsResponses, ListRunningData, ListRunningResponses, ListStepsData, ListStepsErrors, ListStepsResponses, RetryAttemptData, RetryAttemptErrors, RetryAttemptResponses, StreamJobEventsData, StreamJobEventsErrors, StreamJobEventsResponses, SubmitJobData, SubmitJobErrors, SubmitJobResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -47,6 +47,23 @@ export const listAttemptSteps = <ThrowOnError extends boolean = false>(options: 
  * Get Attempt File
  */
 export const getAttemptFile = <ThrowOnError extends boolean = false>(options: Options<GetAttemptFileData, ThrowOnError>): RequestResult<GetAttemptFileResponses, GetAttemptFileErrors, ThrowOnError> => (options.client ?? client).get<GetAttemptFileResponses, GetAttemptFileErrors, ThrowOnError>({ url: '/api/engine/attempts/{attempt_id}/files/{file_path}', ...options });
+
+/**
+ * Get Job Choices
+ */
+export const getJobChoices = <ThrowOnError extends boolean = false>(options?: Options<GetJobChoicesData, ThrowOnError>): RequestResult<GetJobChoicesResponses, unknown, ThrowOnError> => (options?.client ?? client).get<GetJobChoicesResponses, unknown, ThrowOnError>({ url: '/api/engine/job-choices', ...options });
+
+/**
+ * Submit Job
+ */
+export const submitJob = <ThrowOnError extends boolean = false>(options: Options<SubmitJobData, ThrowOnError>): RequestResult<SubmitJobResponses, SubmitJobErrors, ThrowOnError> => (options.client ?? client).post<SubmitJobResponses, SubmitJobErrors, ThrowOnError>({
+    url: '/api/engine/jobs',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
 
 /**
  * Cancel Attempt

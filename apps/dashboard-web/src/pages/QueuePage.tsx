@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
 
 import { getQueue } from "@/client/sdk.gen.ts";
+import { Button } from "@/components/ui/button";
 import { AttemptTable } from "@/engine/AttemptTable.tsx";
 import { isUnfinished } from "@/engine/attemptStatus.ts";
 import { QueueNotices } from "@/engine/QueueNotices.tsx";
 import { type ChosenStatus, StatusFilter } from "@/engine/StatusFilter.tsx";
+import { SUBMIT_JOB_HREF } from "@/lib/route.ts";
 import { useDocumentTitle } from "@/lib/useDocumentTitle.ts";
 import { useRequest } from "@/lib/useRequest.ts";
 import { ListPage } from "@/shared/ListPage.tsx";
@@ -30,7 +32,15 @@ export function QueuePage() {
     ({ status }) => chosenStatus === "all" || status === chosenStatus,
   );
   return (
-    <ListPage section="queue" title="Queue">
+    <ListPage
+      section="queue"
+      title="Queue"
+      aside={
+        <Button asChild size="sm" className="ml-auto">
+          <a href={SUBMIT_JOB_HREF}>Submit a job</a>
+        </Button>
+      }
+    >
       <RequestNotice
         subject="queue"
         isLoaded={!!queue}

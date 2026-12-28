@@ -9,7 +9,10 @@ from fastapi.testclient import TestClient
 
 from dashboard.app import create_app
 from dashboard.attempt_store import AttemptStore
+from dashboard.engine_models import JobRequest, UnpaidAgent
 from dashboard.engine_queue import CommandLineQueue, EngineError, QueueRow, parse_row
+from dashboard.errors import InvalidJobError
+from dashboard.job_planner import JobPlanner
 from dashboard.job_store import JobStore
 
 ATTEMPT_ID = "0123456789abcdef" * 2
@@ -43,9 +46,14 @@ class FakeQueue:
     def __init__(self, *status_rows: dict[str, Any]) -> None:
         self.status_rows = status_rows
         self.changes: list[tuple[str, str]] = []
+        self.jobs: list[dict[str, Any]] = []
 
     def read_rows(self) -> list[QueueRow]:
         return [parse_row(row) for row in self.status_rows]
+
+    def submit(self, job: dict[str, Any]) -> str:
+        self.jobs.append(job)
+        return "b" * 32
 
     def cancel(self, attempt_id: str) -> None:
         self.changes.append(("cancel", attempt_id))
@@ -141,3 +149,51 @@ def test_only_our_own_page_can_change_an_attempt(tmp_path: Path, action: str) ->
 
     assert client.post(url, json=body, headers=OWN_PAGE).status_code == 200
     assert queue.changes == [(action, ATTEMPT_ID)]
+
+
+def test_a_job_uses_only_unpaid_agents_and_files_in_the_repository(
+    tmp_path: Path,
+) -> None:
+    queue = FakeQueue()
+    client = connect(tmp_path, queue)
+    task = "tasks/refund-over-limit"
+    script = "evals/bad/refund-over-limit/wrong_ticket.py"
+    job = {"tasks": [task], "agent": "python", "scripts": {task: script}, "repeats": 2}
+    outside = tmp_path / "script.py"
+    outside.write_text("")
+    refused_changes: list[dict[str, Any]] = [
+        {"tasks": ["tasks/../../outside"]},
+        {"tasks": [str(tmp_path)]},
+        {"tasks": ["evals"]},  # inside, but not a task
+        {"tasks": []},
+        {"scripts": {task: str(outside)}},
+        {"scripts": {task: "../" * 20 + str(outside)}},
+        {"scripts": {task: "evals/good/chatter/post-mcp.json"}},
+        {"scripts": {}},
+        {"repeats": 0},
+        {"repeats": 101},
+        {"agent": "browser_code"},
+        {"model": "some/model"},
+        {"cost_approved": True},
+    ]
+    for change in refused_changes:
+        refused = client.post("/api/engine/jobs", json=job | change, headers=OWN_PAGE)
+        assert refused.status_code == 422, change
+    assert client.post("/api/engine/jobs", json=job).status_code == 403
+    assert queue.jobs == []
+
+    assert client.post("/api/engine/jobs", json=job, headers=OWN_PAGE).is_success
+    agent = {"kind": "python", "script": {"refund-over-limit": script}}
+    assert queue.jobs == [{"tasks": [task], "agents": [agent], "repeats": 2}]
+
+
+def test_a_link_cannot_lead_out_of_the_repository(tmp_path: Path) -> None:
+    repository = tmp_path / "repository"
+    outside = tmp_path / "outside"
+    for folder in (repository / "tasks", outside):
+        folder.mkdir(parents=True)
+    (outside / "task.toml").write_text("")
+    (repository / "tasks" / "linked").symlink_to(outside)
+    request = JobRequest(tasks=["tasks/linked"], agent=UnpaidAgent.NOTHING, repeats=1)
+    with pytest.raises(InvalidJobError):
+        JobPlanner(repository).plan(request)

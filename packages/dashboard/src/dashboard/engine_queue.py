@@ -3,6 +3,7 @@
 import json
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from dataclasses import dataclass
@@ -52,6 +53,10 @@ class EngineQueue(Protocol):
         """Every attempt, oldest first; at most a few seconds old."""
         ...
 
+    def submit(self, job: dict[str, Any]) -> str:
+        """Queue a job and return its id."""
+        ...
+
     def cancel(self, attempt_id: str) -> None: ...
 
     def retry(self, attempt_id: str) -> str:
@@ -81,6 +86,12 @@ class CommandLineQueue:
             if isinstance(self._latest, EngineError):
                 raise EngineError(str(self._latest))
             return self._latest
+
+    def submit(self, job: dict[str, Any]) -> str:
+        with tempfile.TemporaryDirectory() as folder:
+            job_file = Path(folder) / "job.json"
+            job_file.write_text(json.dumps(job))
+            return str(self._change("submit", str(job_file))["job_id"])
 
     def cancel(self, attempt_id: str) -> None:
         if not self._change("cancel", attempt_id)["requested"]:

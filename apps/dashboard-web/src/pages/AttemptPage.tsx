@@ -83,7 +83,7 @@ export function AttemptPage({ attemptId, requestedStep }: AttemptPageProps) {
           transcript={
             <Transcript
               instruction={attempt.instruction}
-              isRunning={isRunning}
+              isRunning={isChanging}
               ending={<AttemptStatusBadge attempt={attempt} />}
               steps={steps}
               selectedStep={selectedStep}

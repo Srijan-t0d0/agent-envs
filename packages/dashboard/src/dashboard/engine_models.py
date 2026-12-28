@@ -4,7 +4,7 @@ from datetime import datetime
 from enum import StrEnum
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from dashboard.models import Stage
 
@@ -68,3 +68,40 @@ class AttemptDetail(AttemptSummary):
     grader_output: str | None
     screenshots: Literal["none", "available", "missing"]
     files: list[str]  # paths inside the attempt's folder
+
+
+class UnpaidAgent(StrEnum):
+    """Who can do a task without calling a paid model."""
+
+    SOLUTION = "solution"  # the task's own solution
+    NOTHING = "nothing"
+    PYTHON = "python"  # a fixed Python file
+    TOOLS = "tools"  # the last three follow a script of fixed replies
+    VISUAL = "visual"
+    DESKTOP = "desktop"
+
+
+class TaskChoice(BaseModel):
+    path: str
+    name: str
+    scripts: dict[UnpaidAgent, list[str]]
+
+
+class JobChoices(BaseModel):
+    tasks: list[TaskChoice]
+
+
+class JobRequest(BaseModel):
+    """Paths are relative to the repository. An unknown field is refused, so a model
+    or an approved cost cannot be slipped in."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    tasks: list[str] = Field(min_length=1)
+    agent: UnpaidAgent
+    scripts: dict[str, str] = {}  # by task path, for an agent that needs one
+    repeats: int = Field(ge=1, le=100, strict=True)
+
+
+class JobReference(BaseModel):
+    job_id: str

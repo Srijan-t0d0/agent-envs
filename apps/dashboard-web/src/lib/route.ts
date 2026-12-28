@@ -20,6 +20,7 @@ export type Route =
   | { page: "jobs" }
   | { page: "job"; jobId: string; filter: RolloutFilter }
   | { page: "queue" }
+  | { page: "submit-job" }
   | { page: "attempt"; attemptId: string; stepNumber: number };
 
 // Routes live after the "#", so the server only ever has one page to serve.
@@ -28,6 +29,7 @@ export type Route =
 export const HOME_HREF = "#/";
 export const JOBS_HREF = "#/jobs";
 export const QUEUE_HREF = "#/queue";
+export const SUBMIT_JOB_HREF = "#/queue/new";
 
 export function environmentHref(environment: string): string {
   return buildHref(["env", environment]);
@@ -104,6 +106,7 @@ function parseRoute(hash: string): Route {
     };
   }
   if (page === "queue") {
+    if (first === "new") return { page: "submit-job" };
     return first
       ? {
           page: "attempt",

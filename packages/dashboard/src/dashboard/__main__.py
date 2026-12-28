@@ -6,13 +6,12 @@ from pathlib import Path
 
 import uvicorn
 
-from dashboard.app import create_app
+from dashboard.app import REPOSITORY, create_app
 from dashboard.attempt_store import AttemptStore
 from dashboard.engine_queue import CommandLineQueue
 from dashboard.job_store import JobStore
 
 HOST = "127.0.0.1"
-REPOSITORY = Path(__file__).resolve().parents[4]
 WEB_PROJECT = REPOSITORY / "apps" / "dashboard-web"
 
 

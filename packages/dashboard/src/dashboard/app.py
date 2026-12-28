@@ -13,9 +13,10 @@ from fastapi.staticfiles import StaticFiles
 from dashboard.attempt_store import AttemptStore
 from dashboard.engine_queue import EngineError, EngineRefusal
 from dashboard.engine_routes import create_engine_router
-from dashboard.errors import NotFoundError
+from dashboard.errors import InvalidJobError, NotFoundError
 from dashboard.file_response import respond_with_run_file
 from dashboard.job_event_stream import JobEventStream
+from dashboard.job_planner import JobPlanner
 from dashboard.job_store import JobStore
 from dashboard.models import (
     Diagnosis,
@@ -30,6 +31,8 @@ from dashboard.models import (
     TrialDetail,
 )
 from dashboard.response_security import protect_responses
+
+REPOSITORY = Path(__file__).resolve().parents[4]
 
 
 def create_app(
@@ -56,7 +59,11 @@ def create_app(
         status_code = 409 if isinstance(error, EngineRefusal) else 502
         return JSONResponse({"detail": str(error)}, status_code=status_code)
 
-    app.include_router(create_engine_router(attempt_store))
+    @app.exception_handler(InvalidJobError)
+    async def respond_invalid_job(_: Request, error: InvalidJobError) -> JSONResponse:
+        return JSONResponse({"detail": str(error)}, status_code=422)
+
+    app.include_router(create_engine_router(attempt_store, JobPlanner(REPOSITORY)))
 
     @app.get("/api/environments")
     def list_environments() -> list[EnvironmentSummary]:

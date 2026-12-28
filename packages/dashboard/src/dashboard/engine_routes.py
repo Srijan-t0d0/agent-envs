@@ -11,16 +11,22 @@ from dashboard.engine_models import (
     AttemptDetail,
     AttemptReference,
     EngineConnection,
+    JobChoices,
+    JobReference,
+    JobRequest,
     QueueOverview,
 )
 from dashboard.file_response import respond_with_run_file
+from dashboard.job_planner import JobPlanner
 from dashboard.models import Performance, StepPage
 from dashboard.write_protection import require_own_page
 
 AttemptId = Annotated[str, Path(pattern=ATTEMPT_ID_PATTERN)]
 
 
-def create_engine_router(connected_store: AttemptStore | None) -> APIRouter:
+def create_engine_router(
+    connected_store: AttemptStore | None, job_planner: JobPlanner
+) -> APIRouter:
     router = APIRouter(prefix="/api/engine")
 
     def require_store() -> AttemptStore:
@@ -63,7 +69,15 @@ def create_engine_router(connected_store: AttemptStore | None) -> APIRouter:
     ) -> FileResponse:
         return respond_with_run_file(store.find_file(attempt_id, file_path))
 
-    # These two change the queue, so their id travels in a JSON body.
+    @router.get("/job-choices", dependencies=[Depends(require_store)])
+    def get_job_choices() -> JobChoices:
+        return job_planner.list_choices()
+
+    # The rest changes the queue. Ids travel in a JSON body, which other sites cannot send.
+    @router.post("/jobs", dependencies=[Depends(require_own_page)])
+    def submit_job(store: Store, request: JobRequest) -> JobReference:
+        return JobReference(job_id=store.queue.submit(job_planner.plan(request)))
+
     @router.post("/cancel", dependencies=[Depends(require_own_page)])
     def cancel_attempt(store: Store, attempt: AttemptReference) -> AttemptReference:
         store.queue.cancel(attempt.attempt_id)

@@ -57,7 +57,7 @@ type AttemptRowProps = { attempt: AttemptSummary; onChange: () => void };
 function AttemptRow({ attempt, onChange }: AttemptRowProps) {
   return (
     <TableRow>
-      <TableCell className="max-w-64">
+      <TableCell className="max-w-32 sm:max-w-64">
         <a
           className="block truncate font-medium hover:underline"
           href={attemptHref(attempt.id)}
@@ -69,7 +69,7 @@ function AttemptRow({ attempt, onChange }: AttemptRowProps) {
           {attempt.retry_of && " · retry"}
         </div>
       </TableCell>
-      <TableCell className="max-w-48">
+      <TableCell className="max-w-20 sm:max-w-48">
         <div className="truncate">{attempt.agent}</div>
         <div className="truncate text-xs text-muted-foreground">
           {describeActor(attempt)}

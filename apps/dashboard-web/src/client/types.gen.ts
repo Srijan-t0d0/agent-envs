@@ -323,6 +323,16 @@ export type HealthCheck = {
 };
 
 /**
+ * JobChoices
+ */
+export type JobChoices = {
+    /**
+     * Tasks
+     */
+    tasks: Array<TaskChoice>;
+};
+
+/**
  * JobDetail
  */
 export type JobDetail = {
@@ -383,6 +393,40 @@ export type JobEvent = {
      */
     trial_name?: string | null;
     trial_status?: TrialStatus | null;
+};
+
+/**
+ * JobReference
+ */
+export type JobReference = {
+    /**
+     * Job Id
+     */
+    job_id: string;
+};
+
+/**
+ * JobRequest
+ *
+ * Paths are relative to the repository. An unknown field is refused, so a model
+ * or an approved cost cannot be slipped in.
+ */
+export type JobRequest = {
+    /**
+     * Tasks
+     */
+    tasks: Array<string>;
+    agent: UnpaidAgent;
+    /**
+     * Scripts
+     */
+    scripts?: {
+        [key: string]: string;
+    };
+    /**
+     * Repeats
+     */
+    repeats: number;
 };
 
 /**
@@ -1052,6 +1096,26 @@ export type StepUsage = {
 export type Suspect = 'none' | 'agent' | 'environment' | 'model_provider' | 'unclear';
 
 /**
+ * TaskChoice
+ */
+export type TaskChoice = {
+    /**
+     * Path
+     */
+    path: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Scripts
+     */
+    scripts: {
+        [key in UnpaidAgent]?: Array<string>;
+    };
+};
+
+/**
  * TaskDetail
  */
 export type TaskDetail = {
@@ -1299,6 +1363,13 @@ export type TrialFile = {
 export type TrialStatus = 'passed' | 'failed' | 'no_result' | 'running' | 'cancelled';
 
 /**
+ * UnpaidAgent
+ *
+ * Who can do a task without calling a paid model.
+ */
+export type UnpaidAgent = 'solution' | 'nothing' | 'python' | 'tools' | 'visual' | 'desktop';
+
+/**
  * ValidationError
  */
 export type ValidationError = {
@@ -1524,6 +1595,47 @@ export type GetAttemptFileResponses = {
      */
     200: unknown;
 };
+
+export type GetJobChoicesData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/engine/job-choices';
+};
+
+export type GetJobChoicesResponses = {
+    /**
+     * Successful Response
+     */
+    200: JobChoices;
+};
+
+export type GetJobChoicesResponse = GetJobChoicesResponses[keyof GetJobChoicesResponses];
+
+export type SubmitJobData = {
+    body: JobRequest;
+    path?: never;
+    query?: never;
+    url: '/api/engine/jobs';
+};
+
+export type SubmitJobErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type SubmitJobError = SubmitJobErrors[keyof SubmitJobErrors];
+
+export type SubmitJobResponses = {
+    /**
+     * Successful Response
+     */
+    200: JobReference;
+};
+
+export type SubmitJobResponse = SubmitJobResponses[keyof SubmitJobResponses];
 
 export type CancelAttemptData = {
     body: AttemptReference;

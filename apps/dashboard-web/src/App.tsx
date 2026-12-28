@@ -7,6 +7,7 @@ import { JobListPage } from "@/pages/JobListPage.tsx";
 import { JobPage } from "@/pages/JobPage.tsx";
 import { QueuePage } from "@/pages/QueuePage.tsx";
 import { RolloutPage } from "@/pages/RolloutPage.tsx";
+import { SubmitJobPage } from "@/pages/SubmitJobPage.tsx";
 import { TaskPage } from "@/pages/TaskPage.tsx";
 
 export function App() {
@@ -48,6 +49,8 @@ function CurrentPage() {
       return <JobPage jobId={route.jobId} filter={route.filter} />;
     case "queue":
       return <QueuePage />;
+    case "submit-job":
+      return <SubmitJobPage />;
     case "attempt":
       return (
         <AttemptPage
