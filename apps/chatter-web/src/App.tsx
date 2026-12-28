@@ -94,6 +94,7 @@ import {
   UnconfirmedMessageTargetRead,
   readForwardTarget,
 } from "./messageTarget";
+import { messageKey } from "./messageKey";
 import { SendConfirmation } from "./SendConfirmation";
 import {
   laterFromUrl,
@@ -476,8 +477,6 @@ export function App() {
       alive.current = false;
     };
   }, []);
-  const reactionKey = (channel: string, ts: string) =>
-    JSON.stringify([channel, ts]);
   function patchReaction(
     key: string,
     patch: Partial<(typeof reactionState)[string]>,
@@ -496,7 +495,7 @@ export function App() {
     setReactionState((previous) => {
       const next = { ...previous };
       for (const message of messages) {
-        const key = reactionKey(channel, message.ts);
+        const key = messageKey(channel, message.ts);
         const state = previous[key];
         if (
           state &&
@@ -519,9 +518,9 @@ export function App() {
       const page = await loadReplies(channel, ts, cursor);
       const target = page.messages.find((row) => row.ts === ts);
       if (target) {
-        reactionVersions.current[reactionKey(channel, ts)] =
+        reactionVersions.current[messageKey(channel, ts)] =
           ++reactionEpoch.current;
-        patchReaction(reactionKey(channel, ts), {
+        patchReaction(messageKey(channel, ts), {
           reactions: target.deleted ? [] : (target.reactions ?? []),
           pending: false,
           error: "",
@@ -537,7 +536,7 @@ export function App() {
     throw new Error("Message not found in thread.");
   }
   async function recoverReaction(channel: string, ts: string) {
-    const key = reactionKey(channel, ts);
+    const key = messageKey(channel, ts);
     if (reactionLocks.current.has(key)) return;
     reactionLocks.current.add(key);
     patchReaction(key, { pending: true });
@@ -560,7 +559,7 @@ export function App() {
     name: string,
     owned: boolean,
   ) {
-    const key = reactionKey(channel, ts);
+    const key = messageKey(channel, ts);
     if (reactionLocks.current.has(key) || reactionState[key]?.recover) return;
     reactionLocks.current.add(key);
     reactionVersions.current[key] = ++reactionEpoch.current;
@@ -594,7 +593,7 @@ export function App() {
     channel: Channel,
     message: Message,
   ): ReactionControls {
-    const state = reactionState[reactionKey(channel.id, message.ts)];
+    const state = reactionState[messageKey(channel.id, message.ts)];
     return {
       reactions: message.deleted
         ? []
@@ -900,7 +899,7 @@ export function App() {
   messageMutationsRef.current = messageMutations;
   function resolveMessage(channel: string, message: Message): Message | null {
     if (message.deleted) return message;
-    const key = reactionKey(channel, message.ts);
+    const key = messageKey(channel, message.ts);
     if (!Object.hasOwn(messagePatches, key)) return message;
     const patch = messagePatches[key];
     if (!patch) return null;
@@ -950,7 +949,7 @@ export function App() {
     removeForward = false,
   ): Promise<boolean> {
     if (message.deleted) return false;
-    const key = reactionKey(channel, message.ts);
+    const key = messageKey(channel, message.ts);
     if (messageLocks.current.has(key) || messageMutations[key]?.unknown)
       return false;
     messageLocks.current.add(key);
@@ -1002,7 +1001,7 @@ export function App() {
               : null,
       }));
       if (!updated && message.thread_ts && message.thread_ts !== message.ts) {
-        const parentKey = reactionKey(channel, message.thread_ts);
+        const parentKey = messageKey(channel, message.thread_ts);
         setThreadParents((old) => {
           const parent = old[parentKey];
           if (!parent) return old;
@@ -1034,7 +1033,7 @@ export function App() {
     {},
   );
   function rememberParent(channel: string, parent: Message) {
-    const key = JSON.stringify([channel, parent.ts]);
+    const key = messageKey(channel, parent.ts);
     setThreadParents((previous) => {
       return { ...previous, [key]: parent };
     });
@@ -1153,7 +1152,7 @@ export function App() {
     const target = workspace?.channels.find(
       (item) => item.id === selected && item.is_member,
     );
-    const key = reactionKey(selected ?? "", messageTarget);
+    const key = messageKey(selected ?? "", messageTarget);
     const originalPatch = messagePatches[key];
     const version = messageVersions.current[key] ?? 0;
     const wasLocked =
@@ -1295,7 +1294,7 @@ export function App() {
     }));
   }
   async function send(channel: string, threadTs?: string) {
-    const key = threadTs ? JSON.stringify([channel, threadTs]) : channel;
+    const key = threadTs ? messageKey(channel, threadTs) : channel;
     const state = {
       ...(composers[key] ?? emptyComposer),
       draft: drafts.get(channel, threadTs).text,
@@ -1332,7 +1331,7 @@ export function App() {
         // Count the confirmed reply now; a delayed or failed follow-up read
         // must not leave a stale count (older follow-ups are invalidated).
         const version = ++messageVersion.current;
-        const parentKey = reactionKey(channel, threadTs);
+        const parentKey = messageKey(channel, threadTs);
         setThreadParents((old) => {
           const parent = old[parentKey];
           if (!parent) return old;
@@ -1391,7 +1390,7 @@ export function App() {
     const key = picker
       ? pickerKey
       : thread
-        ? JSON.stringify([channelId, thread])
+        ? messageKey(channelId, thread)
         : channelId;
     if (pending.current.has(key))
       throw new Error("Action already in progress.");
@@ -2653,7 +2652,7 @@ export function App() {
                   resolveMessage(channel.id, message)
                 }
                 messageMutation={(ts) =>
-                  messageMutations[reactionKey(channel.id, ts)]
+                  messageMutations[messageKey(channel.id, ts)]
                 }
                 onChangeMessage={(message, text, blocks, removeForward) =>
                   changeMessage(
@@ -2914,9 +2913,7 @@ export function App() {
                     disabled={
                       !channel.is_member ||
                       channel.is_archived ||
-                      Boolean(
-                        composers[JSON.stringify([channel.id, ts])]?.pending,
-                      ) ||
+                      Boolean(composers[messageKey(channel.id, ts)]?.pending) ||
                       Boolean(drafts.get(channel.id, ts).error) ||
                       !hasRichContent(
                         drafts.get(channel.id, ts).text,
@@ -2928,14 +2925,11 @@ export function App() {
                     }
                   />
                 )}
-                threadParent={(ts) =>
-                  threadParents[JSON.stringify([channel.id, ts])]
-                }
+                threadParent={(ts) => threadParents[messageKey(channel.id, ts)]}
                 onThreadParent={(parent) => rememberParent(channel.id, parent)}
                 threadComposer={(ts) => ({
-                  ...(composers[JSON.stringify([channel.id, ts])] ??
-                    emptyComposer),
-                  ...composerFiles(JSON.stringify([channel.id, ts])),
+                  ...(composers[messageKey(channel.id, ts)] ?? emptyComposer),
+                  ...composerFiles(messageKey(channel.id, ts)),
                   sendDisabled: Boolean(drafts.get(channel.id, ts).error),
                   draft: drafts.get(channel.id, ts).text,
                   blocks: drafts.get(channel.id, ts).blocks,
@@ -3067,36 +3061,27 @@ export function App() {
           channels={workspace.channels}
           currentUserId={workspace.userId}
           unknown={Boolean(
-            forwardUnknown[
-              JSON.stringify([forward.sourceChannel, forward.sourceTs])
-            ],
+            forwardUnknown[messageKey(forward.sourceChannel, forward.sourceTs)],
           )}
           unknownDestination={
-            forwardUnknown[
-              JSON.stringify([forward.sourceChannel, forward.sourceTs])
-            ]?.destination
+            forwardUnknown[messageKey(forward.sourceChannel, forward.sourceTs)]
+              ?.destination
           }
           initialText={
-            forwardUnknown[
-              JSON.stringify([forward.sourceChannel, forward.sourceTs])
-            ]?.text
+            forwardUnknown[messageKey(forward.sourceChannel, forward.sourceTs)]
+              ?.text
           }
           initialBlocks={
-            forwardUnknown[
-              JSON.stringify([forward.sourceChannel, forward.sourceTs])
-            ]?.blocks
+            forwardUnknown[messageKey(forward.sourceChannel, forward.sourceTs)]
+              ?.blocks
           }
           unknownScheduledId={
-            forwardUnknown[
-              JSON.stringify([forward.sourceChannel, forward.sourceTs])
-            ]?.schedule?.id
+            forwardUnknown[messageKey(forward.sourceChannel, forward.sourceTs)]
+              ?.schedule?.id
           }
           clock={scheduled.data}
           onSchedule={async (destination, text, blocks, when, id) => {
-            const key = JSON.stringify([
-              forward.sourceChannel,
-              forward.sourceTs,
-            ]);
+            const key = messageKey(forward.sourceChannel, forward.sourceTs);
             if (forwardLocks.current.has(key) || forwardUnknown[key])
               throw new Error("Check Scheduled before trying again.");
             if (!scheduled.data) throw new ApiRejection("clock_unavailable");
@@ -3159,10 +3144,7 @@ export function App() {
           }}
           onCheck={async (id) => {
             try {
-              const key = JSON.stringify([
-                forward.sourceChannel,
-                forward.sourceTs,
-              ]);
+              const key = messageKey(forward.sourceChannel, forward.sourceTs);
               const uncertain = forwardUnknown[key];
               if (uncertain?.schedule) {
                 const data = await scheduled.refresh();
@@ -3212,10 +3194,7 @@ export function App() {
             }
           }}
           onSend={async (destination, text, blocks) => {
-            const key = JSON.stringify([
-              forward.sourceChannel,
-              forward.sourceTs,
-            ]);
+            const key = messageKey(forward.sourceChannel, forward.sourceTs);
             if (forwardLocks.current.has(key) || forwardUnknown[key])
               return "Check the destination before trying again.";
             forwardLocks.current.add(key);
