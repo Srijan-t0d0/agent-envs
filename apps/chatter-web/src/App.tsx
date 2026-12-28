@@ -1,10 +1,4 @@
-import {
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type MouseEvent,
-} from "react";
+import { useEffect, useRef, useState, type MouseEvent } from "react";
 import "./channel-management.css";
 import { ChannelBrowser } from "./ChannelBrowser";
 import { SidebarResizer } from "./SidebarResizer";
@@ -13,10 +7,6 @@ import {
   ApiRejection,
   isInvalidScheduleTime,
   loadWorkspace,
-  loadHistory,
-  forwardMessage,
-  scheduleForwardMessage,
-  matchesForwardSchedule,
   sendScheduled,
   openDm,
   markThread,
@@ -24,9 +14,6 @@ import {
   type Message,
   type Workspace,
   type ScheduledItem,
-  type ForwardSnapshot,
-  type MessageTarget,
-  type ForwardScheduleIntent,
 } from "./api";
 import { ChannelView } from "./ChannelView";
 import { Activity } from "./Activity";
@@ -34,7 +21,7 @@ import { SavedView, TodosView } from "./Later";
 import { ThreadsView } from "./ThreadsView";
 import { AgentsAndTools, DirectMessages } from "./DirectMessages";
 import { FilesView } from "./Files";
-import { Forwarding } from "./Forwarding";
+import { ForwardingLayer } from "./ForwardingLayer";
 import { DirectoryTabs, People } from "./People";
 import {
   IdentityLayer,
@@ -68,7 +55,6 @@ import { useComposeDrafts } from "./useComposeDrafts";
 import { RichEditor } from "./RichEditor";
 import { hasRichContent, type RichBlocks } from "./rich-text";
 import { ScheduleButton, scheduledTime, useScheduled } from "./Scheduling";
-import { ForwardLinkUnavailable } from "./ForwardLinkUnavailable";
 import {
   MissingMessageTarget,
   UnconfirmedMessageTargetRead,
@@ -78,6 +64,7 @@ import { messageKey } from "./messageKey";
 import { SendConfirmation } from "./SendConfirmation";
 import { useAttachments } from "./useAttachments";
 import { useChannelManagement } from "./useChannelManagement";
+import { useForwarding } from "./useForwarding";
 import { useMessageEdits } from "./useMessageEdits";
 import { useReactions } from "./useReactions";
 import { useReadState } from "./useReadState";
@@ -88,7 +75,6 @@ import {
   selectedFromUrl,
 } from "./urlState";
 
-const noForwardRows: Message[] = [];
 type ComposeState = {
   draft: string;
   blocks: RichBlocks | null;
@@ -248,59 +234,7 @@ export function App() {
   const [dmPending, setDmPending] = useState(false);
   const [dmUnknown, setDmUnknown] = useState(false);
   const navigationGeneration = useRef(0);
-  const [forward, setForward] = useState<{
-    snapshot: ForwardSnapshot;
-    sourceChannel: string;
-    sourceTs: string;
-    sourceThreadTs: string | null;
-    sourceKind: "im" | "channel";
-    sourcePrivate: boolean;
-    navigation: number;
-    context: number;
-    opener: HTMLElement | null;
-  }>();
-  const forwardContext = useRef(0);
-  const forwardFocus = useRef<{
-    opener: HTMLElement | null;
-    navigation: number;
-    context: number;
-  } | null>(null);
-  // Wait for committed modal removal, not an animation frame before it.
-  useLayoutEffect(() => {
-    if (forward || !forwardFocus.current) return;
-    const pending = forwardFocus.current;
-    forwardFocus.current = null;
-    if (
-      pending.navigation === navigationGeneration.current &&
-      pending.context === forwardContext.current &&
-      document.activeElement === document.body &&
-      pending.opener?.isConnected
-    )
-      pending.opener.focus();
-  }, [forward]);
   const [channelNavigationEpoch, setChannelNavigationEpoch] = useState(0);
-  const [forwardUnknown, setForwardUnknown] = useState<
-    Record<
-      string,
-      {
-        destination: string;
-        text: string;
-        blocks: RichBlocks | null;
-        schedule?: ForwardScheduleIntent;
-      }
-    >
-  >({});
-  const forwardLocks = useRef(new Set<string>());
-  const [forwardRows, setForwardRows] = useState<Record<string, Message[]>>({});
-  const [forwardLinkError, setForwardLinkError] = useState<{
-    navigation: number;
-    context: number;
-    opener: HTMLButtonElement | null;
-    retry?: MessageTarget;
-  }>();
-  const forwardLinkRequest = useRef(0);
-  const workspaceRef = useRef(workspace);
-  workspaceRef.current = workspace;
   const appMounted = useRef(true);
   useEffect(() => {
     appMounted.current = true;
@@ -308,62 +242,14 @@ export function App() {
       appMounted.current = false;
     };
   }, []);
-  function rememberForwardRows(id: string, rows: Message[]) {
-    setForwardRows((old) => {
-      const existing = old[id] ?? [];
-      const seen = new Set(existing.map((item) => item.ts));
-      return {
-        ...old,
-        [id]: [...existing, ...rows.filter((item) => !seen.has(item.ts))],
-      };
-    });
-  }
-  async function openForwardSource(
-    snapshot: MessageTarget,
-    opener: HTMLButtonElement,
-  ) {
-    const navigation = navigationGeneration.current;
-    const context = forwardContext.current;
-    const request = ++forwardLinkRequest.current;
-    let live = false;
-    let unconfirmedRead = false;
-    try {
-      if (
-        !workspaceRef.current?.channels.some(
-          (item) => item.id === snapshot.channel && item.is_member,
-        )
-      )
-        throw new Error("unavailable");
-      await readForwardTarget(
-        snapshot.channel,
-        snapshot.ts,
-        snapshot.thread_ts,
-      );
-      live = true;
-    } catch (reason) {
-      unconfirmedRead = reason instanceof UnconfirmedMessageTargetRead;
-    }
-    if (
-      !appMounted.current ||
-      navigation !== navigationGeneration.current ||
-      context !== forwardContext.current ||
-      request !== forwardLinkRequest.current ||
-      !opener.isConnected
-    )
-      return;
-    const target = workspaceRef.current?.channels.find(
-      (item) => item.id === snapshot.channel && item.is_member,
-    );
-    if (live && target) {
-      navigateChannel(target, snapshot.thread_ts ?? undefined, snapshot.ts);
-    } else
-      setForwardLinkError({
-        navigation,
-        context,
-        opener,
-        ...(unconfirmedRead ? { retry: snapshot } : {}),
-      });
-  }
+  const forwarding = useForwarding({
+    navigationGeneration,
+    appMounted,
+    workspace,
+    scheduled,
+    navigateChannel,
+    onNotice: setScheduleNotice,
+  });
   const previewGeneration = useRef(0);
   const workspaceGeneration = useRef(0);
   async function refreshWorkspace(signal: AbortSignal) {
@@ -652,19 +538,14 @@ export function App() {
     url.searchParams.delete("thread");
     window.history.replaceState(null, "", url);
     setDraftThread(undefined);
-    if (!sentContext)
-      setForwardLinkError({
-        navigation: navigationGeneration.current,
-        context: forwardContext.current,
-        opener: null,
-      });
+    if (!sentContext) forwarding.linkUnavailable();
   }
   useEffect(() => {
     if (messageTarget === null || (!workspace && !error)) return;
     setMessageReadError(-1);
     const abort = new AbortController();
     const navigation = navigationGeneration.current;
-    const context = forwardContext.current;
+    const context = forwarding.context.current;
     const valid =
       /^[0-9]+\.[0-9]{6}$/.test(messageTarget) &&
       Number.isFinite(
@@ -698,14 +579,14 @@ export function App() {
         if (
           !abort.signal.aborted &&
           navigation === navigationGeneration.current &&
-          context === forwardContext.current
+          context === forwarding.context.current
         ) {
           read.apply(
             root,
             () =>
               !abort.signal.aborted &&
               navigation === navigationGeneration.current &&
-              context === forwardContext.current,
+              context === forwarding.context.current,
           );
           setValidatedMessageEpoch(channelNavigationEpoch);
         }
@@ -713,7 +594,7 @@ export function App() {
         if (
           !abort.signal.aborted &&
           navigation === navigationGeneration.current &&
-          context === forwardContext.current
+          context === forwarding.context.current
         ) {
           if (
             reason instanceof UnconfirmedMessageTargetRead ||
@@ -2018,19 +1899,15 @@ export function App() {
                 onChangeMessage={(message, text, blocks, removeForward) =>
                   edits.change(channel.id, message, text, blocks, removeForward)
                 }
-                forwardRows={forwardRows[channel.id] ?? noForwardRows}
+                forwardRows={forwarding.rowsFor(channel.id)}
                 onForwardRowsApplied={(rows) =>
-                  setForwardRows((old) =>
-                    old[channel.id] === rows
-                      ? { ...old, [channel.id]: noForwardRows }
-                      : old,
-                  )
+                  forwarding.dropRows(channel.id, rows)
                 }
                 onForwardSource={(snapshot, opener) =>
-                  void openForwardSource(snapshot, opener)
+                  void forwarding.openSource(snapshot, opener)
                 }
                 onThreadContextChange={(root) => {
-                  forwardContext.current++;
+                  forwarding.context.current++;
                   if (picking) return;
                   setFailedMessageEpoch(-1);
                   setMessageTarget(null);
@@ -2042,53 +1919,9 @@ export function App() {
                   window.history.replaceState(null, "", url);
                 }}
                 navigationEpoch={channelNavigationEpoch}
-                onForward={(message, opener) => {
-                  const author = workspace.users.find(
-                    (user) => user.id === message.user,
-                  );
-                  setForward({
-                    navigation: navigationGeneration.current,
-                    context: forwardContext.current,
-                    opener,
-                    sourceChannel: channel.id,
-                    sourceTs: message.ts,
-                    sourceThreadTs:
-                      message.thread_ts && message.thread_ts !== message.ts
-                        ? message.thread_ts
-                        : null,
-                    sourceKind: channel.is_im ? "im" : "channel",
-                    sourcePrivate: channel.is_private && !channel.is_im,
-                    snapshot:
-                      message.forward_snapshot &&
-                      !message.text &&
-                      !message.blocks?.length
-                        ? message.forward_snapshot
-                        : {
-                            channel: channel.id,
-                            ts: message.ts,
-                            thread_ts:
-                              message.thread_ts &&
-                              message.thread_ts !== message.ts
-                                ? message.thread_ts
-                                : null,
-                            user: message.user,
-                            author_name:
-                              author?.profile?.display_name ||
-                              author?.real_name ||
-                              author?.name ||
-                              message.user,
-                            text: message.text,
-                            blocks: message.blocks ?? null,
-                            kind: channel.is_im ? "im" : "channel",
-                            label: channel.is_im
-                              ? "Direct Message"
-                              : channel.name,
-                            permalink: "",
-                            is_private: channel.is_private && !channel.is_im,
-                            origin_deleted: false,
-                          },
-                  });
-                }}
+                onForward={(message, opener) =>
+                  forwarding.start(channel, message, opener)
+                }
                 onMessageChannel={(id, ts) => {
                   const target = workspace.channels.find(
                     (item) => item.id === id,
@@ -2403,222 +2236,11 @@ export function App() {
           }}
         />
       ) : null}
-      {forward &&
-      workspace &&
-      forward.navigation === navigationGeneration.current &&
-      forward.context === forwardContext.current ? (
-        <Forwarding
-          snapshot={forward.snapshot}
-          sourceChannel={forward.sourceChannel}
-          sourceTs={forward.sourceTs}
-          sourceThreadTs={forward.sourceThreadTs}
-          sourceKind={forward.sourceKind}
-          sourcePrivate={forward.sourcePrivate}
-          users={workspace.users}
-          channels={workspace.channels}
-          currentUserId={workspace.userId}
-          unknown={Boolean(
-            forwardUnknown[messageKey(forward.sourceChannel, forward.sourceTs)],
-          )}
-          unknownDestination={
-            forwardUnknown[messageKey(forward.sourceChannel, forward.sourceTs)]
-              ?.destination
-          }
-          initialText={
-            forwardUnknown[messageKey(forward.sourceChannel, forward.sourceTs)]
-              ?.text
-          }
-          initialBlocks={
-            forwardUnknown[messageKey(forward.sourceChannel, forward.sourceTs)]
-              ?.blocks
-          }
-          unknownScheduledId={
-            forwardUnknown[messageKey(forward.sourceChannel, forward.sourceTs)]
-              ?.schedule?.id
-          }
-          clock={scheduled.data}
-          onSchedule={async (destination, text, blocks, when, id) => {
-            const key = messageKey(forward.sourceChannel, forward.sourceTs);
-            if (forwardLocks.current.has(key) || forwardUnknown[key])
-              throw new Error("Check Scheduled before trying again.");
-            if (!scheduled.data) throw new ApiRejection("clock_unavailable");
-            const intent: ForwardScheduleIntent = {
-              source_channel: forward.sourceChannel,
-              source_ts: forward.sourceTs,
-              source_thread_ts: forward.sourceThreadTs,
-              channel: destination,
-              text,
-              blocks,
-              id,
-              when: { ...when },
-              timezone: scheduled.data.timezone.name,
-              expectedProvenance: {
-                channel: forward.snapshot.channel,
-                ts: forward.snapshot.ts,
-                thread_ts: forward.snapshot.thread_ts,
-              },
-            };
-            forwardLocks.current.add(key);
-            try {
-              await scheduleForwardMessage(intent);
-              if (
-                appMounted.current &&
-                forward.navigation === navigationGeneration.current &&
-                forward.context === forwardContext.current
-              ) {
-                forwardFocus.current = {
-                  opener: forward.opener,
-                  navigation: forward.navigation,
-                  context: forward.context,
-                };
-                setForward(undefined);
-                setScheduleNotice("Message scheduled.");
-              }
-              void scheduled.refresh().catch(() => {
-                if (appMounted.current)
-                  setScheduleNotice(
-                    "Message scheduled, but Scheduled could not be refreshed. Check Scheduled before trying again.",
-                  );
-              });
-            } catch (reason) {
-              if (!(reason instanceof ApiRejection))
-                setForwardUnknown((old) => ({
-                  ...old,
-                  [key]: { destination, text, blocks, schedule: intent },
-                }));
-              throw reason;
-            } finally {
-              forwardLocks.current.delete(key);
-            }
-          }}
-          onClose={() => {
-            forwardFocus.current = {
-              opener: forward.opener,
-              navigation: forward.navigation,
-              context: forward.context,
-            };
-            setForward(undefined);
-          }}
-          onCheck={async (id) => {
-            try {
-              const key = messageKey(forward.sourceChannel, forward.sourceTs);
-              const uncertain = forwardUnknown[key];
-              if (uncertain?.schedule) {
-                const data = await scheduled.refresh();
-                const item = data.messages.find(
-                  (row) => row.id === uncertain.schedule?.id,
-                );
-                if (!item || !matchesForwardSchedule(item, uncertain.schedule))
-                  return "Scheduled creation is still unconfirmed or changed. Your comment is kept; no retry was made.";
-                if (
-                  appMounted.current &&
-                  forward.navigation === navigationGeneration.current &&
-                  forward.context === forwardContext.current
-                ) {
-                  setForwardUnknown((old) => {
-                    const next = { ...old };
-                    delete next[key];
-                    return next;
-                  });
-                  forwardFocus.current = {
-                    opener: forward.opener,
-                    navigation: forward.navigation,
-                    context: forward.context,
-                  };
-                  setForward(undefined);
-                  setScheduleNotice(
-                    "Forward found in Scheduled. Review its delivery status there.",
-                  );
-                }
-                return null;
-              }
-              const result = await loadHistory(id);
-              if (
-                !appMounted.current ||
-                forward.navigation !== navigationGeneration.current ||
-                forward.context !== forwardContext.current
-              )
-                return null;
-              rememberForwardRows(id, result.messages);
-              setForward(undefined);
-              const target = workspaceRef.current?.channels.find(
-                (item) => item.id === id && item.is_member,
-              );
-              if (target) navigateChannel(target);
-              return null;
-            } catch {
-              return "Could not read destination. Try checking again before forwarding.";
-            }
-          }}
-          onSend={async (destination, text, blocks) => {
-            const key = messageKey(forward.sourceChannel, forward.sourceTs);
-            if (forwardLocks.current.has(key) || forwardUnknown[key])
-              return "Check the destination before trying again.";
-            forwardLocks.current.add(key);
-            let sent = false;
-            try {
-              const result = await forwardMessage(
-                forward.sourceChannel,
-                forward.sourceTs,
-                destination,
-                text,
-                blocks,
-                forward.snapshot,
-              );
-              sent = true;
-              if (
-                appMounted.current &&
-                forward.navigation === navigationGeneration.current &&
-                forward.context === forwardContext.current
-              ) {
-                rememberForwardRows(result.channel, [result.posted]);
-                forwardFocus.current = {
-                  opener: forward.opener,
-                  navigation: forward.navigation,
-                  context: forward.context,
-                };
-                setForward(undefined);
-              }
-              return null;
-            } catch (reason) {
-              if (!sent && reason instanceof ApiRejection)
-                return `Forward rejected: ${reason.message}.`;
-              setForwardUnknown((old) => ({
-                ...old,
-                [key]: { destination, text, blocks },
-              }));
-              return "Forward outcome unknown. Check the destination before trying again.";
-            } finally {
-              forwardLocks.current.delete(key);
-            }
-          }}
-        />
-      ) : null}
-      {forwardLinkError &&
-      forwardLinkError.navigation === navigationGeneration.current &&
-      forwardLinkError.context === forwardContext.current ? (
-        <ForwardLinkUnavailable
-          onClose={() => setForwardLinkError(undefined)}
-          onRetry={
-            forwardLinkError.retry
-              ? () => {
-                  const { retry, opener } = forwardLinkError;
-                  if (!retry || !opener) return;
-                  setForwardLinkError(undefined);
-                  void openForwardSource(retry, opener);
-                }
-              : undefined
-          }
-          onRestoreFocus={() => {
-            if (
-              forwardLinkError.opener?.isConnected &&
-              forwardLinkError.navigation === navigationGeneration.current &&
-              forwardLinkError.context === forwardContext.current
-            )
-              forwardLinkError.opener.focus();
-          }}
-        />
-      ) : null}
+      <ForwardingLayer
+        forwarding={forwarding}
+        workspace={workspace}
+        clock={scheduled.data}
+      />
       {scheduleNotice ? (
         <div className="management-error" role="alert">
           {scheduleNotice}{" "}
