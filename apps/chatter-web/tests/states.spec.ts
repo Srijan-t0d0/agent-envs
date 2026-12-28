@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { test, expect } from "./world";
+import { openChannelBrowser } from "./steps";
 import { webPort } from "../dev-config";
 
 const welcome = "Welcome to Chatter! Say hi in this channel.";
@@ -45,11 +46,11 @@ test("a committed send with a dropped response keeps its draft and never retries
     await route.abort("connectionfailed");
   });
   await page.getByLabel("Message #general").fill(text);
-  await page.getByRole("button", { name: "Send message" }).click();
+  await page.getByRole("button", { name: "Send now" }).click();
   await expect(page.getByRole("alert")).toContainText(
     "may already have been saved",
   );
-  await expect(page.getByLabel("Message #general")).toHaveValue(text);
+  await expect(page.getByLabel("Message #general")).toHaveText(text);
   const rows = (await world.snapshot()).message.filter((m) => m.text === text);
   expect(rows).toHaveLength(1);
   expect(rows[0]).toMatchObject({
@@ -88,7 +89,7 @@ test("a send completing after navigation cannot alter the other channel", async 
   });
   try {
     await page.getByLabel("Message #general").fill(text);
-    await page.getByRole("button", { name: "Send message" }).click();
+    await page.getByRole("button", { name: "Send now" }).click();
     await saved;
     await page.getByRole("link", { name: "#engineering", exact: true }).click();
     await page
@@ -97,7 +98,7 @@ test("a send completing after navigation cannot alter the other channel", async 
     const response = page.waitForResponse("**/ui/draft-send");
     release();
     await response;
-    await expect(page.getByLabel("Message #engineering")).toHaveValue(
+    await expect(page.getByLabel("Message #engineering")).toHaveText(
       "Unsent engineering draft",
     );
     await expect(
@@ -111,7 +112,7 @@ test("a send completing after navigation cannot alter the other channel", async 
         .getByRole("region", { name: "Messages in #general" })
         .getByText(text, { exact: true }),
     ).toHaveCount(1);
-    await expect(page.getByLabel("Message #general")).toHaveValue("");
+    await expect(page.getByLabel("Message #general")).toHaveText("");
     expect(
       (await world.snapshot()).message.filter((m) => m.text === text),
     ).toHaveLength(1);
@@ -148,9 +149,7 @@ test("history failures and invalid timestamps are recoverable and clear the old 
     "Invalid message timestamp",
   );
   await expect(page.getByText(welcome, { exact: true })).toHaveCount(0);
-  await expect(
-    page.getByRole("button", { name: "Send message" }),
-  ).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Send now" })).toBeDisabled();
   await page.unroute("**/ui/history**");
   await page.getByRole("button", { name: "Reload history" }).click();
   await expect(
@@ -188,16 +187,16 @@ test("empty histories and empty intermediate channel pages are supported", async
   );
   await page.goto("/");
   await expect(
-    page.getByText(
-      "This channel has no messages yet. Write the first message below.",
-    ),
+    page.getByText("This is the very beginning of the #general channel."),
   ).toBeVisible();
+  await expect(page.getByLabel("Message #general")).toBeEnabled();
+  const channels = await openChannelBrowser(page);
   await expect(
-    page.getByRole("link", { name: "#random", exact: true }),
+    channels.getByRole("link").filter({ hasText: "# random" }),
   ).toBeVisible();
   expect(pages).toBeGreaterThan(1);
   expect(emptyPage).toBe(true);
-  await expect(page.getByLabel("Message #general")).toBeEnabled();
+  await page.unrouteAll({ behavior: "wait" });
 });
 
 test("the credential proxy rejects cross-origin requests and hides server fixtures", async ({

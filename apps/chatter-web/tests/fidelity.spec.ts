@@ -1,4 +1,5 @@
 import { test, expect } from "./world";
+import { tabTo } from "./steps";
 
 test("message actions are revealed on hover and keyboard focus, with threads and reactions enabled", async ({
   page,
@@ -15,11 +16,8 @@ test("message actions are revealed on hover and keyboard focus, with threads and
   await expect(actions).toBeHidden();
   await row.hover();
   await expect(actions).toBeVisible();
-  for (const name of ["Forward message", "Add to-do"]) {
-    await expect(
-      actions.getByRole("button", { name: `${name} (not available)` }),
-    ).toBeDisabled();
-  }
+  for (const name of ["Forward message…", "Add to-do"])
+    await expect(actions.getByRole("button", { name })).toBeEnabled();
   await expect(
     actions.getByRole("button", { name: "Add reaction" }),
   ).toBeEnabled();
@@ -28,8 +26,8 @@ test("message actions are revealed on hover and keyboard focus, with threads and
   ).toBeEnabled();
   await page.mouse.move(0, 0);
   await expect(actions).toBeHidden();
-  await page.getByRole("button", { name: "5 members" }).focus();
-  await page.keyboard.press("Tab");
+  await page.getByRole("button", { name: /^View all 4 members/ }).focus();
+  await tabTo(page, page.locator(".message-row").first());
   const focused = page.locator(".message-row:focus-visible");
   await expect(focused).toHaveCount(1);
   await expect(
@@ -45,8 +43,7 @@ test("narrow channel keeps composer and focused message actions within the viewp
   const row = page.locator(".message-row").first();
   await expect(row).toBeVisible();
   await page.getByRole("button", { name: "Details for general" }).focus();
-  await page.keyboard.press("Tab");
-  await expect(row).toBeFocused();
+  await tabTo(page, row);
   const actions = row.getByRole("group", {
     name: "Message actions",
   });
@@ -72,7 +69,5 @@ test("narrow channel keeps composer and focused message actions within the viewp
   const editor = page.getByLabel("Message #general");
   await expect(editor).toBeEnabled();
   await editor.fill("Synthetic local draft");
-  await expect(
-    page.getByRole("button", { name: "Send message" }),
-  ).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Send now" })).toBeEnabled();
 });

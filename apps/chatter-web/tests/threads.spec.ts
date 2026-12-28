@@ -1,4 +1,5 @@
 import { test, expect } from "./world";
+import { browseToChannel, threadSendButton } from "./steps";
 import type { Page } from "@playwright/test";
 
 test("confirmed reply remains visible when refresh fails", async ({
@@ -22,14 +23,14 @@ test("confirmed reply remains visible when refresh fails", async ({
   const response = page.waitForResponse((res) =>
     res.url().includes("/ui/draft-send"),
   );
-  await page.getByRole("button", { name: "Send reply" }).click();
+  await threadSendButton(page).click();
   const body = (await (await response).json()) as { ts: string };
   await expect(panel.getByRole("alert")).toContainText("Could not load thread");
   await expect(
     panel.getByText("Confirmed despite failed refresh"),
   ).toBeVisible();
   await expect(panel.locator(`[data-thread-ts="${body.ts}"]`)).toHaveCount(1);
-  await expect(page.getByLabel("Reply to thread")).toHaveValue("");
+  await expect(page.getByLabel("Reply to thread")).toHaveText("");
   expect(writes).toBe(1);
   expect(
     (await world.snapshot()).message
@@ -67,14 +68,14 @@ test("late successful reply remains scoped after switching channel and thread", 
   });
   try {
     await page.getByLabel("Reply to thread").fill("Late successful reply");
-    await page.getByRole("button", { name: "Send reply" }).click();
+    await threadSendButton(page).click();
     await received;
     await page.getByRole("link", { name: "#engineering", exact: true }).click();
     await open(page, "Deploy 412 finished");
     await page.getByLabel("Reply to thread").fill("Engineering thread draft");
     release();
     await completed;
-    await expect(page.getByLabel("Reply to thread")).toHaveValue(
+    await expect(page.getByLabel("Reply to thread")).toHaveText(
       "Engineering thread draft",
     );
     await page.getByRole("link", { name: "#general", exact: true }).click();
@@ -84,7 +85,7 @@ test("late successful reply remains scoped after switching channel and thread", 
     await expect(row.getByRole("button", { name: "1 reply" })).toBeVisible();
     const panel = await open(page, "Lunch order closes at noon.");
     await expect(panel.getByText("Late successful reply")).toBeVisible();
-    await expect(page.getByLabel("Reply to thread")).toHaveValue("");
+    await expect(page.getByLabel("Reply to thread")).toHaveText("");
     const snapshot = await world.snapshot();
     const parent = snapshot.message.find(
       (m) => m.text === "Lunch order closes at noon.",
@@ -97,7 +98,7 @@ test("late successful reply remains scoped after switching channel and thread", 
     expect(writes).toBe(1);
     await page.getByRole("link", { name: "#engineering", exact: true }).click();
     await open(page, "Deploy 412 finished");
-    await expect(page.getByLabel("Reply to thread")).toHaveValue(
+    await expect(page.getByLabel("Reply to thread")).toHaveText(
       "Engineering thread draft",
     );
   } finally {
@@ -174,11 +175,9 @@ test("rejection keeps the reply draft and does not write", async ({
     .poll(async () => (await world.draftRows())[0]?.text)
     .toBe("Rejected reply");
   const withDraft = await world.snapshot();
-  await page.getByRole("button", { name: "Send reply" }).click();
+  await threadSendButton(page).click();
   await expect(page.getByRole("alert")).toContainText("is_archived");
-  await expect(page.getByLabel("Reply to thread")).toHaveValue(
-    "Rejected reply",
-  );
+  await expect(page.getByLabel("Reply to thread")).toHaveText("Rejected reply");
   expect(await world.snapshot()).toEqual(withDraft);
   expect(withDraft.message).toEqual(before.message);
 });
@@ -234,13 +233,7 @@ async function open(page: Page, text: string) {
 }
 test("thread reply box says why it is off until you join", async ({ page }) => {
   await page.goto("/");
-  await page.getByText("Add channels", { exact: true }).click();
-  await page.getByText("Browse channels", { exact: true }).click();
-  await page
-    .getByRole("navigation", { name: "Browse channels" })
-    .getByRole("link")
-    .filter({ hasText: "# random" })
-    .click();
+  await browseToChannel(page, "random");
   const panel = await open(page, "Anyone up for chess on Friday?");
   const box = panel.getByLabel("Reply to thread");
   await expect(panel.getByRole("note")).toHaveText("Join #random to reply.");
@@ -265,7 +258,7 @@ test("new parent, reply, reload and same-world SDK/SQL", async ({
 }) => {
   await page.goto("/");
   await page.getByLabel("Message #general").fill("Thread parent browser test");
-  await page.getByRole("button", { name: "Send message" }).click();
+  await page.getByRole("button", { name: "Send now" }).click();
   const panel = await open(page, "Thread parent browser test");
   await expect(panel.getByText("Thread parent browser test")).toBeVisible();
   await expect(page.getByLabel("Reply to thread")).toBeFocused();
@@ -274,7 +267,7 @@ test("new parent, reply, reload and same-world SDK/SQL", async ({
     (m) => m.text === "Thread parent browser test",
   )!;
   await page.getByLabel("Reply to thread").fill("A durable reply");
-  await page.getByRole("button", { name: "Send reply" }).click();
+  await threadSendButton(page).click();
   await expect(panel.getByText("A durable reply")).toBeVisible();
   const row = page
     .locator(".message-row")
@@ -355,17 +348,17 @@ test("scoped drafts survive closing and channel changes; narrow keyboard focus",
     page.getByRole("region", { name: "Thread", exact: true }),
   ).toHaveCount(0);
   await open(page, "Welcome to Chatter!");
-  await expect(page.getByLabel("Reply to thread")).toHaveValue("");
+  await expect(page.getByLabel("Reply to thread")).toHaveText("");
   await page.getByLabel("Reply to thread").fill("Draft two");
   await page.getByRole("link", { name: "#engineering", exact: true }).click();
   await open(page, "Deploy 412 finished");
-  await expect(page.getByLabel("Reply to thread")).toHaveValue("");
+  await expect(page.getByLabel("Reply to thread")).toHaveText("");
   await page.getByRole("link", { name: "#general", exact: true }).click();
   await open(page, "Lunch order closes at noon.");
-  await expect(page.getByLabel("Reply to thread")).toHaveValue("Draft one");
+  await expect(page.getByLabel("Reply to thread")).toHaveText("Draft one");
   await page.keyboard.press("Escape");
   await open(page, "Welcome to Chatter!");
-  await expect(page.getByLabel("Reply to thread")).toHaveValue("Draft two");
+  await expect(page.getByLabel("Reply to thread")).toHaveText("Draft two");
 });
 
 test("one in-flight reply, lost response preserves draft without retry", async ({
@@ -392,7 +385,7 @@ test("one in-flight reply, lost response preserves draft without retry", async (
   });
   try {
     await page.getByLabel("Reply to thread").fill("Uncertain reply");
-    const send = page.getByRole("button", { name: "Send reply" });
+    const send = threadSendButton(page);
     await send.dispatchEvent("click");
     await received;
     await send.dispatchEvent("click");
@@ -409,7 +402,7 @@ test("one in-flight reply, lost response preserves draft without retry", async (
     await expect(page.getByRole("alert")).not.toContainText(
       "Check channel history",
     );
-    await expect(page.getByLabel("Reply to thread")).toHaveValue(
+    await expect(page.getByLabel("Reply to thread")).toHaveText(
       "Uncertain reply",
     );
     expect(calls).toBe(1);
@@ -420,7 +413,7 @@ test("one in-flight reply, lost response preserves draft without retry", async (
     ).toHaveLength(1);
     await page.getByRole("button", { name: "Close thread" }).click();
     await open(page, "Welcome to Chatter!");
-    await expect(page.getByLabel("Reply to thread")).toHaveValue(
+    await expect(page.getByLabel("Reply to thread")).toHaveText(
       "Unrelated draft",
     );
   } finally {

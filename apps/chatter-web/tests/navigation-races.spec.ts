@@ -1,4 +1,5 @@
 import { test, expect } from "./world";
+import { submitNewChannel } from "./steps";
 
 for (const kind of ["create", "send"] as const) {
   test(`late ${kind} reconciles without changing a newer channel selection`, async ({
@@ -27,11 +28,7 @@ for (const kind of ["create", "send"] as const) {
     );
     let draftId: string | null = null;
     if (kind === "create") {
-      await page.getByRole("button", { name: "Add channels" }).click();
-      await page.getByRole("button", { name: "Create channel" }).click();
-      await page.getByLabel("Channel name").fill("race-channel");
-      await page.getByRole("button", { name: "Next" }).click();
-      await page.getByRole("button", { name: "Create", exact: true }).click();
+      await submitNewChannel(page, "race-channel");
     } else {
       await page
         .getByRole("button", { name: "New message", exact: true })
@@ -51,7 +48,7 @@ for (const kind of ["create", "send"] as const) {
         .getByRole("dialog")
         .getByRole("button", { name: "Close" })
         .click();
-    await page.getByRole("link", { name: "#random" }).click();
+    await page.getByRole("link", { name: "#engineering", exact: true }).click();
     release();
     await expect(
       page.getByRole("link", {
@@ -60,10 +57,10 @@ for (const kind of ["create", "send"] as const) {
       }),
     ).toBeVisible();
     await expect(
-      page.getByRole("button", { name: "Details for random" }),
+      page.getByRole("button", { name: "Details for engineering" }),
     ).toBeVisible();
     if (kind === "send") {
-      await expect(page.getByLabel("Message #random")).toHaveValue("");
+      await expect(page.getByLabel("Message #engineering")).toHaveText("");
       expect(
         (await world.snapshot()).message.filter(
           (m) => m.text === "Draft stays in picker",
@@ -77,7 +74,7 @@ for (const kind of ["create", "send"] as const) {
         .click();
       await expect(
         page.getByLabel("Message (select a recipient first)"),
-      ).toHaveValue("");
+      ).toHaveText("");
     }
   });
 }
@@ -103,11 +100,7 @@ for (const kind of ["create", "send"] as const) {
       },
     );
     if (kind === "create") {
-      await page.getByRole("button", { name: "Add channels" }).click();
-      await page.getByRole("button", { name: "Create channel" }).click();
-      await page.getByLabel("Channel name").fill("failed-refresh");
-      await page.getByRole("button", { name: "Next" }).click();
-      await page.getByRole("button", { name: "Create", exact: true }).click();
+      await submitNewChannel(page, "failed-refresh");
       await expect(
         page.getByRole("dialog").getByText("# failed-refresh"),
       ).toBeVisible();
@@ -136,7 +129,7 @@ for (const kind of ["create", "send"] as const) {
       ).toBeVisible();
       await expect(page.getByLabel("Message Ben Okafor")).toBeDisabled();
       await expect(
-        page.getByRole("button", { name: "Send message", exact: true }),
+        page.getByRole("button", { name: "Send now", exact: true }),
       ).toBeDisabled();
       expect(writes).toBe(1);
       expect(
@@ -172,11 +165,7 @@ test("older workspace refresh cannot overwrite a newer snapshot", async ({
     }
     await route.fulfill({ response });
   });
-  await page.getByRole("button", { name: "Add channels" }).click();
-  await page.getByRole("button", { name: "Create channel" }).click();
-  await page.getByLabel("Channel name").fill("refresh-race");
-  await page.getByRole("button", { name: "Next" }).click();
-  await page.getByRole("button", { name: "Create", exact: true }).click();
+  await submitNewChannel(page, "refresh-race");
   await started;
   await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
   await page.getByRole("button", { name: "New message", exact: true }).click();
@@ -190,7 +179,7 @@ test("older workspace refresh cannot overwrite a newer snapshot", async ({
   release();
   await page.getByRole("button", { name: "Add channels" }).click();
   await expect(
-    page.getByRole("button", { name: "Create channel", exact: true }),
+    page.getByRole("menuitem", { name: "Create a new channel" }),
   ).toBeEnabled();
   await expect(
     page.getByRole("link", { name: "Ben Okafor", exact: true }),

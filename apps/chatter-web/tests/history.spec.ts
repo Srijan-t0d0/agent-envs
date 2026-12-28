@@ -107,7 +107,7 @@ test("older failure retries without losing rows; new posts do not shift cursor p
   const timeline = page.getByRole("region", { name: "Messages in #general" });
   await expect(timeline.locator("[data-message-ts]")).toHaveCount(100);
   await page.getByLabel("Message #general").fill("A new message between pages");
-  await page.getByRole("button", { name: "Send message" }).click();
+  await page.getByRole("button", { name: "Send now" }).click();
   await expect(timeline.getByText("A new message between pages")).toBeVisible();
   await page.route(history, (route) => route.fulfill({ status: 500 }), {
     times: 1,
@@ -210,7 +210,7 @@ test("initial empty page follows its cursor before announcing an empty channel",
       "Loading older messages",
     );
     const empty = timeline.getByText(
-      "This channel has no messages yet. Write the first message below.",
+      "This is the very beginning of the #general channel.",
     );
     await expect(empty).toHaveCount(0);
     release();
@@ -303,9 +303,7 @@ test("empty intermediate pages follow cursors and repeated cursors are rejected"
   );
   expect(calls).toBe(2);
   await expect(
-    timeline.getByText(
-      "This channel has no messages yet. Write the first message below.",
-    ),
+    timeline.getByText("This is the very beginning of the #general channel."),
   ).toHaveCount(0);
   await page.getByRole("button", { name: "Retry older messages" }).click();
   await expect.poll(() => calls).toBe(4);

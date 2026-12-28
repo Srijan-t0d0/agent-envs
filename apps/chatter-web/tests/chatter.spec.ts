@@ -154,7 +154,7 @@ test("concurrent submissions create exactly one durable message", async ({
       (r) =>
         r.url().includes("/ui/draft-send") && r.request().method() === "POST",
     );
-    const button = page.getByRole("button", { name: "Send message" });
+    const button = page.getByRole("button", { name: "Send now" });
     await button.dispatchEvent("click");
     await arrived;
     await button.dispatchEvent("click");
@@ -181,19 +181,38 @@ test("concurrent submissions create exactly one durable message", async ({
       thread_ts: null,
     });
     expect(String(rows[0].ts)).toBe(body.ts.replace(".", ""));
-    expect({ ...withoutMessage(after, text), draft: before.draft }).toEqual(
-      before,
-    );
+    // Posting also moves the sender's own read marker.
+    expect({
+      ...withoutMessage(after, text),
+      draft: before.draft,
+      read_marker: before.read_marker,
+    }).toEqual(before);
     expect(await world.draftRows()).toEqual([
       {
         user_id: "U0000ANA",
         channel_id: "C0000GEN",
         thread_ts: "",
         text: "",
+        blocks: null,
         revision: 2,
+        updated_us: expect.any(Number),
       },
     ]);
-    expect(posts).toEqual([{ channel: "C0000GEN", text, revision: 1 }]);
+    expect(posts).toEqual([
+      {
+        channel: "C0000GEN",
+        text,
+        blocks: [
+          {
+            type: "rich_text",
+            elements: [
+              { type: "rich_text_section", elements: [{ type: "text", text }] },
+            ],
+          },
+        ],
+        revision: 1,
+      },
+    ]);
     await page.reload();
     await expect(
       page
@@ -230,9 +249,9 @@ test("a failed send retains the draft and leaves the database unchanged", async 
   await draft.fill(text);
   await expect.poll(async () => (await world.draftRows())[0]?.text).toBe(text);
   const withDraft = await world.snapshot();
-  await page.getByRole("button", { name: "Send message" }).click();
+  await page.getByRole("button", { name: "Send now" }).click();
   await expect(page.getByRole("alert")).toBeVisible();
-  await expect(draft).toHaveValue(text);
+  await expect(draft).toHaveText(text);
   expect(await world.snapshot()).toEqual(withDraft);
   expect(withDraft.message).toEqual(before.message);
 });
@@ -272,7 +291,7 @@ test("stopping a world removes it and a reset starts from seed", async ({
   const text = `Reset synthetic ${randomUUID()}`;
   await page.goto("/");
   await page.getByLabel("Message #general").fill(text);
-  await page.getByRole("button", { name: "Send message" }).click();
+  await page.getByRole("button", { name: "Send now" }).click();
   await expect(page.getByText(text, { exact: true })).toBeVisible();
   expect(
     (await world.snapshot()).message.some((row) => row.text === text),

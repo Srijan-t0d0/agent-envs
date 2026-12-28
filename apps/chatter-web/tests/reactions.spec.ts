@@ -1,4 +1,5 @@
 import { test, expect } from "./world";
+import { tabTo } from "./steps";
 import type { Locator, Page } from "@playwright/test";
 
 const parentText = "Lunch order closes at noon.";
@@ -7,7 +8,7 @@ async function picker(row: Locator, name: string) {
   await row.getByRole("button", { name: "Add reaction" }).click();
   const dialog = row.page().getByRole("dialog", { name: "Choose a reaction" });
   await dialog.getByLabel("Search emoji").fill(name);
-  await dialog.getByRole("button", { name: `:${name}:`, exact: true }).click();
+  await dialog.getByRole("option", { name: `:${name}:`, exact: true }).click();
 }
 async function open(page: Page, text = parentText) {
   const row = page.locator(".message-row").filter({ hasText: text });
@@ -44,7 +45,7 @@ test("parent and reply reactions persist, share state, and match SQL and SDK", a
       .getByRole("button", { name: ":eyes: 2" }),
   ).toHaveAttribute("aria-pressed", "true");
   await panel.getByLabel("Reply to thread").fill("Reaction reply");
-  await panel.getByRole("button", { name: "Send reply" }).click();
+  await panel.getByRole("button", { name: "Send now" }).click();
   const reply = panel
     .locator(".thread-message")
     .filter({ hasText: "Reaction reply" });
@@ -114,16 +115,25 @@ test("parent and reply reactions persist, share state, and match SQL and SDK", a
       .map((r) => r.user_id),
   ).toEqual(["U0000BEN"]);
   const end = await world.snapshot();
+  // Replying also moves the sender's read marker and follows the thread.
+  const changed = [
+    "reaction",
+    "message",
+    "draft",
+    "read_marker",
+    "thread_subscription",
+  ];
   for (const key of Object.keys(initial))
-    if (key !== "reaction" && key !== "message" && key !== "draft")
-      expect(end[key]).toEqual(initial[key]);
+    if (!changed.includes(key)) expect(end[key], key).toEqual(initial[key]);
   expect(await world.draftRows()).toEqual([
     {
       user_id: "U0000ANA",
       channel_id: "C0000GEN",
       thread_ts: stamp(parent.ts),
       text: "",
+      blocks: null,
       revision: 2,
+      updated_us: expect.any(Number),
     },
   ]);
 });
@@ -192,7 +202,9 @@ test("picker keyboard escape, registry filter and narrow clamping", async ({
   const dialog = page.getByRole("dialog", { name: "Choose a reaction" });
   await expect(dialog.getByLabel("Search emoji")).toBeFocused();
   await dialog.getByLabel("Search emoji").fill("eyes");
-  await expect(dialog.getByRole("button")).toHaveCount(1);
+  await expect(dialog.getByRole("option").first()).toHaveAccessibleName(
+    ":eyes:",
+  );
   const box = (await dialog.boundingBox())!;
   expect(box.x).toBeGreaterThanOrEqual(0);
   expect(box.x + box.width).toBeLessThanOrEqual(390);
@@ -223,8 +235,9 @@ test("picker keyboard escape, registry filter and narrow clamping", async ({
   await row.focus();
   await trigger.focus();
   await page.keyboard.press("Enter");
-  await dialog.getByLabel("Search emoji").fill("custom_local");
-  await page.keyboard.press("Tab");
+  await dialog.getByLabel("Search emoji").fill("custom_");
+  await expect(dialog.getByRole("option")).toHaveCount(1);
+  await tabTo(page, dialog.getByRole("option", { name: ":custom_local:" }));
   await page.keyboard.press("Enter");
   await expect(
     row.getByRole("button", { name: ":custom_local: 1" }),
@@ -400,7 +413,7 @@ test("late reply reaction stays with its original thread", async ({ page }) => {
   await page.goto("/");
   const panel = await open(page);
   await panel.getByLabel("Reply to thread").fill("Delayed reaction reply");
-  await panel.getByRole("button", { name: "Send reply" }).click();
+  await panel.getByRole("button", { name: "Send now" }).click();
   const reply = panel
     .locator(".thread-message")
     .filter({ hasText: "Delayed reaction reply" });
@@ -463,15 +476,14 @@ test("picker search labels stay associated across keyboard-opened instances", as
   await expect(
     dialogs.last().getByRole("textbox", { name: "Search emoji", exact: true }),
   ).toBeFocused();
-  const ids: string[] = [];
-  for (const dialog of await dialogs.all()) {
-    const input = dialog.getByRole("textbox", {
-      name: "Search emoji",
-      exact: true,
-    });
-    await expect(input).toHaveCount(1);
-    ids.push((await input.getAttribute("id"))!);
-  }
+  await expect(dialogs).toHaveCount(2);
+  for (const dialog of await dialogs.all())
+    await expect(
+      dialog.getByRole("textbox", { name: "Search emoji", exact: true }),
+    ).toHaveCount(1);
+  const ids = await dialogs
+    .locator("[id]")
+    .evaluateAll((elements) => elements.map((element) => element.id));
   expect(new Set(ids).size).toBe(ids.length);
 });
 
@@ -494,7 +506,7 @@ test("older history to reply to reaction and reload", async ({
   await expect(row).toBeVisible();
   const panel = await open(page, "History fixture 000");
   await panel.getByLabel("Reply to thread").fill("Older parent reply");
-  await panel.getByRole("button", { name: "Send reply" }).click();
+  await panel.getByRole("button", { name: "Send now" }).click();
   const reply = panel
     .locator(".thread-message")
     .filter({ hasText: "Older parent reply" });

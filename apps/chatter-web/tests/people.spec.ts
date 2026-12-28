@@ -16,7 +16,7 @@ test("directory search, profile and details members", async ({ page }) => {
     page.getByRole("button", { name: "Remove Ben Okafor" }),
   ).toBeVisible();
   await page.getByRole("link", { name: "#general" }).click();
-  await page.getByRole("button", { name: "5 members" }).click();
+  await page.getByRole("button", { name: /^View all 4 members/ }).click();
   const dialog = page.getByRole("dialog");
   await expect(
     dialog.getByRole("button", { name: "Ben Okafor" }),
@@ -53,7 +53,7 @@ test("directory uses persisted profile fields, title filter and restores focus",
   await page.getByLabel("Title").selectOption("Engineer");
   const ben = page.getByRole("button", { name: /Ben Okafor/ });
   await expect(ben).toBeVisible();
-  await expect(page.getByRole("button", { name: /Ana Silva/ })).toHaveCount(0);
+  await expect(page.locator(".person-card")).toHaveCount(1);
   await page.getByLabel("Search people").fill("missing");
   await page.getByLabel("Search people").press("Enter");
   await expect(page.getByRole("status")).toHaveText("No people found.");
@@ -333,10 +333,10 @@ test("late profile response cannot replace later navigation", async ({
   });
   await page.getByRole("button", { name: /Ben Okafor/ }).click();
   await requested;
-  await page.getByRole("link", { name: "#random" }).click();
+  await page.getByRole("link", { name: "#engineering", exact: true }).click();
   release();
   await expect(
-    page.getByRole("button", { name: "Details for random" }),
+    page.getByRole("button", { name: "Details for engineering" }),
   ).toBeVisible();
   await expect(page.getByRole("heading", { name: "Ben Okafor" })).toHaveCount(
     0,
