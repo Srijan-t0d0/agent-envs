@@ -62,7 +62,7 @@ class FakeDesktop:
             raise RuntimeError("Desktop is not ready and isolation-verified")
         return self.executor
 
-    async def freeze_and_grade(self, expected: bytes) -> dict[str, Any]:
+    async def freeze_and_grade(self, expected: bytes | desktop.Tree) -> dict[str, Any]:
         self.events.append("freeze_and_grade")
         self.executor.stopped = True
         self.receipt["writers_stopped"] = True
@@ -118,7 +118,6 @@ def test_scripted_save_runs_grade_and_close(tmp_path: Path) -> None:
     assert fake.dispatched()[0] == (
         "xdotool",
         "mousemove",
-        "--sync",
         "200",
         "180",
         "click",
@@ -354,13 +353,12 @@ def test_relative_frame_dispatches_converted_pixels_and_records_both(
     assert fake.dispatched()[0] == (
         "xdotool",
         "mousemove",
-        "--sync",
         "640",
         "180",
         "click",
         "1",
     )
-    assert fake.dispatched()[1][3:5] == ("1279", "719")
+    assert fake.dispatched()[1][2:4] == ("1279", "719")
     first = fake.rows("agent_decision")[0]
     assert first["raw_coordinates"] == {"x": 500, "y": 250}
     assert first["pixel_coordinates"] == {"x": 640, "y": 180}
@@ -375,9 +373,7 @@ def test_executor_act_still_takes_pixels(tmp_path: Path) -> None:
     # Conversion lives only in the model loop; scripted drivers keep real pixels.
     fake = FakeDesktop(tmp_path / "attempt")
     asyncio.run(fake.executor.act({"kind": "click", "x": 1279, "y": 719}))
-    assert fake.dispatched() == [
-        ("xdotool", "mousemove", "--sync", "1279", "719", "click", "1")
-    ]
+    assert fake.dispatched() == [("xdotool", "mousemove", "1279", "719", "click", "1")]
     with pytest.raises(ValueError):
         asyncio.run(fake.executor.act({"kind": "click", "x": 1280, "y": 0}))
 
@@ -430,7 +426,7 @@ def test_tool_schema_is_frame_neutral_and_desktop_only() -> None:
         "wait",
         "done",
     ]
-    assert set(params["key"]["enum"]) == set(desktop.KEYS)
+    assert params["key"]["enum"] == desktop_agent.BASIC_KEYS
     assert "steps" in params and "delta_y" not in params
 
 
@@ -467,3 +463,24 @@ def test_probe_readings_and_summary(tmp_path: Path) -> None:
     assert json.loads(rows[2])["raw"] is None
     assert (tmp_path / "probe" / "obs-0002.png").exists()
     assert json.loads((tmp_path / "probe" / "probe.json").read_text())["calls"] == 6
+
+
+def test_openbox_surface_refuses_xfce_actions() -> None:
+    for value in (
+        {"kind": "right_click", "x": 1, "y": 1},
+        {"kind": "press", "key": "F2"},
+    ):
+        call = action(value)["tool_calls"][0]
+        with pytest.raises(desktop_agent.Rejected):
+            desktop_agent.parse_model_action(call, "pixels")
+        parsed, _ = desktop_agent.parse_model_action(call, "pixels", desktop_agent.FULL)
+        assert parsed == value
+
+
+def test_drag_converts_both_ends() -> None:
+    call = action({"kind": "drag", "x": 0, "y": 0, "to_x": 500, "to_y": 500})
+    value, raw = desktop_agent.parse_model_action(
+        call["tool_calls"][0], "relative_1000", desktop_agent.FULL
+    )
+    assert (value["to_x"], value["to_y"]) == (640, 360)
+    assert raw == {"x": 0, "y": 0, "to_x": 500, "to_y": 500}

@@ -191,7 +191,6 @@ def test_dispatch_literal_input_and_evidence(
                 "guest",
                 "xdotool",
                 "mousemove",
-                "--sync",
                 "1279",
                 "719",
                 "click",
@@ -217,7 +216,6 @@ def test_dispatch_literal_input_and_evidence(
                 "guest",
                 "xdotool",
                 "mousemove",
-                "--sync",
                 "2",
                 "3",
                 "click",
@@ -357,3 +355,29 @@ def test_recover_refuses_wrong_resource_identity(
     assert not removed
     assert not result["removal_verified"]
     assert {error["role"] for error in result["errors"]} == {"desktop", "network"}
+
+
+TREE = {"in": None, "in/a.txt": b"a", "out": None}
+
+
+def test_grade_tree_names_every_difference() -> None:
+    start = desktop.tree_archive(TREE)
+    assert desktop.grade_tree(start, TREE)["pass"] is True
+    moved = {"in": None, "out": None, "out/b.txt": b"a"}
+    grade = desktop.grade_tree(start, moved)
+    assert (grade["pass"], grade["missing"], grade["unexpected"]) == (
+        False,
+        ["out/b.txt"],
+        ["in/a.txt"],
+    )
+    assert desktop.grade_tree(start, {**TREE, "in/a.txt": b"b"})["changed"] == [
+        "in/a.txt"
+    ]
+    # An empty file where a folder belongs is a change, not a match.
+    assert desktop.grade_tree(start, {**TREE, "out": b""})["changed"] == ["out"]
+
+
+def test_grade_tree_never_accepts_a_link() -> None:
+    linked = archive([("in", b"", tarfile.DIRTYPE), ("in/a.txt", b"", tarfile.SYMTYPE)])
+    grade = desktop.grade_tree(linked, {"in": None, "in/a.txt": b""})
+    assert grade["pass"] is False and grade["unexpected"] == ["in/a.txt"]

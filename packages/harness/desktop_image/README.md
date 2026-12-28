@@ -66,3 +66,19 @@ No `stop-writers` command is provided: the trusted verifier should pause the
 whole container before copying saved output. Pausing does not save unsaved editor
 contents; the agent must explicitly save them first. Stopping the desktop can
 lose unsaved content. No helper reads or writes an expected answer.
+
+## XFCE image
+
+`Dockerfile.xfce` builds the fuller desktop from the same base and snapshot:
+
+```sh
+docker build --platform linux/arm64 -f packages/harness/desktop_image/Dockerfile.xfce \
+  -t agent-desktop-xfce:local packages/harness/desktop_image
+```
+
+It keeps the helper API above. `xfce/guest.py` replaces `start` and `readiness`,
+types short ASCII text without the clipboard, and takes the rest from `guest.py`
+unchanged. `readiness` reports `panel`, `desktop`, `files`, `browser` and
+`started` in place of `editor`. The host must unpack any starting files into
+`/workspace` **before** it sends the password, which is what starts the desktop.
+Set `DESKTOP_APP_URL` to open Firefox on that address at startup.

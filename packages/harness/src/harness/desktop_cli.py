@@ -8,15 +8,19 @@ import sys
 from pathlib import Path
 
 from harness.desktop_check import (
+    FILE_THE_INVOICE,
     INSTRUCTION,
     NOTE,
     acceptance,
     isolation,
     resource_audit,
     scripted,
+    xfce_acceptance,
+    xfce_scripted,
 )
 from harness.desktop_faults import failure_checks
-from harness.desktop_runtime import Desktop, recover
+from harness.desktop_runtime import OPENBOX, XFCE, Desktop, recover
+from harness.desktop_tasks import INVOICE
 from harness.evidence import save
 
 
@@ -25,6 +29,12 @@ def parser() -> argparse.ArgumentParser:
     sub = result.add_subparsers(dest="command", required=True)
     for name in ("start", "scripted", "check", "model"):
         cmd = sub.add_parser(name)
+        cmd.add_argument(
+            "--task",
+            choices=("note", "invoice"),
+            default="note",
+            help="note uses the Openbox image; invoice uses the XFCE image",
+        )
         cmd.add_argument("--image", required=True)
         cmd.add_argument("--firewall-image", required=True)
         cmd.add_argument("--artifacts", type=Path, required=True)
@@ -76,18 +86,21 @@ async def main(argv: list[str] | None = None) -> int:
     if args.command == "check":
         args.artifacts.mkdir(parents=True, exist_ok=False)
         result = {}
+        # The failure matrix tests the lifecycle both desktops share, on Openbox.
+        note = args.task == "note"
         try:
-            result["acceptance"] = await acceptance(
+            result["acceptance"] = await (acceptance if note else xfce_acceptance)(
                 args.artifacts / "acceptance", args.image, args.firewall_image
             )
-            result["failures"] = await failure_checks(
-                args.artifacts / "failures", args.image, args.firewall_image
-            )
+            if note:
+                result["failures"] = await failure_checks(
+                    args.artifacts / "failures", args.image, args.firewall_image
+                )
         finally:
             result["audit"] = await resource_audit(args.artifacts)
             result["pass"] = bool(
                 result.get("acceptance", {}).get("pass")
-                and result.get("failures", {}).get("pass")
+                and (not note or result.get("failures", {}).get("pass"))
                 and result["audit"]["no_owned_resources"]
             )
             save(args.artifacts / "check.json", result)
@@ -95,7 +108,14 @@ async def main(argv: list[str] | None = None) -> int:
         return 0 if result["pass"] else 1
     if args.command == "model":
         return await model_attempt(args)
-    desktop = Desktop(args.artifacts, args.image, args.firewall_image)
+    if args.command == "scripted" and args.task == "invoice":
+        async with asyncio.timeout(180):
+            summary = await xfce_scripted(
+                args.artifacts, args.image, args.firewall_image, FILE_THE_INVOICE
+            )
+        print(json.dumps(summary, indent=2))
+        return 0 if (summary["grade"] or {}).get("pass") else 1
+    desktop = task_desktop(args)
     try:
         await desktop.start()
         print(
@@ -129,17 +149,29 @@ async def main(argv: list[str] | None = None) -> int:
     return 0
 
 
+def task_desktop(args: argparse.Namespace) -> Desktop:
+    note = args.task == "note"
+    return Desktop(
+        args.artifacts,
+        args.image,
+        args.firewall_image,
+        profile=OPENBOX if note else XFCE,
+        files=None if note else INVOICE.start,
+    )
+
+
 async def model_attempt(args: argparse.Namespace) -> int:
     """One fresh, isolation-verified desktop; the agent loop grades and closes it."""
     import httpx
 
-    from harness.desktop_agent import run_desktop_agent
+    from harness.desktop_agent import SURFACES, run_desktop_agent
     from harness.openrouter import OpenRouterProvider
 
     key = os.environ.get("OPENROUTER_API_KEY")
     if not key:
         raise SystemExit("OPENROUTER_API_KEY is not set")
-    desktop = Desktop(args.artifacts, args.image, args.firewall_image)
+    desktop = task_desktop(args)
+    note = args.task == "note"
     summary = None
     try:
         await desktop.start()
@@ -159,10 +191,11 @@ async def model_attempt(args: argparse.Namespace) -> int:
             )
             summary = await run_desktop_agent(
                 provider,
-                INSTRUCTION,
+                INSTRUCTION if note else INVOICE.instruction,
                 desktop,
-                NOTE.encode("utf-8"),
+                NOTE.encode("utf-8") if note else INVOICE.expected,
                 frame=args.frame,
+                surface=SURFACES[desktop.profile.name],
                 action_limit=args.action_limit,
                 timeout=args.timeout,
                 provider_timeout=args.provider_timeout,

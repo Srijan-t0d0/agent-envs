@@ -1,0 +1,5 @@
+[Default Applications]
+text/plain=org.xfce.mousepad.desktop
+text/csv=org.xfce.mousepad.desktop
+inode/directory=thunar.desktop
+image/png=org.xfce.ristretto.desktop

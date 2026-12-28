@@ -588,7 +588,7 @@ source = { editable = "packages/chatter-rollout" }
 dependencies = [
     { name = "chatter" },
     { name = "fastapi" },
-    { name = "harness", extra = ["browser"] },
+    { name = "harness", extra = ["browser", "desktop"] },
     { name = "httpx" },
     { name = "playwright" },
     { name = "sqlalchemy" },
@@ -599,7 +599,7 @@ dependencies = [
 requires-dist = [
     { name = "chatter", editable = "packages/chatter" },
     { name = "fastapi", specifier = "==0.162.0" },
-    { name = "harness", extras = ["browser"], editable = "packages/harness" },
+    { name = "harness", extras = ["browser", "desktop"], editable = "packages/harness" },
     { name = "httpx", specifier = "==0.28.1" },
     { name = "playwright", specifier = "==1.58.0" },
     { name = "sqlalchemy", specifier = "==2.1.5" },

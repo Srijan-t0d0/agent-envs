@@ -2,11 +2,14 @@
 
 import asyncio
 import hashlib
+import ipaddress
 import json
 import re
 import secrets
 import struct
 import uuid
+from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
@@ -14,11 +17,15 @@ from urllib.parse import urlsplit
 import httpx
 
 from harness.desktop import (
+    MAX_TREE,
     DesktopCommandError,
     Executor,
     MissingDesktopFile,
+    Tree,
     command,
     grade_archive,
+    grade_tree,
+    tree_archive,
 )
 from harness.evidence import save
 
@@ -43,6 +50,36 @@ FIREWALL = """table inet desktop_guard {
  }
 }
 """
+# Set by the sidecar's one forwarder on its own packets. Setting a mark needs
+# NET_ADMIN, which no desktop process has. Harbor's rules exempt the same mark.
+FORWARD_MARK = 114514
+HOST_ALIAS = "host.docker.internal"
+
+
+def firewall_rules(app: tuple[str, int] | None = None) -> str:
+    """The guard table, plus one loopback port forwarded to one host app."""
+    if app is None:
+        return FIREWALL
+    address, port = str(ipaddress.IPv4Address(app[0])), int(app[1])
+    if not 1024 <= port <= 65535 or port in (5900, 6080, 12345):
+        raise ValueError("unsupported app port")
+    outgoing = f"""  ct direction reply oifname "lo" tcp sport {port} counter accept
+  oifname "lo" ip daddr 127.0.0.1 tcp dport {port} counter accept
+  meta mark {FORWARD_MARK} ip daddr {address} tcp dport {port} counter accept
+  counter drop
+ }}
+ chain input {{"""
+    incoming = f"""  iifname "lo" ip saddr 127.0.0.1 tcp dport {port} counter accept
+  iifname "lo" ip saddr 127.0.0.1 tcp sport {port} ct direction reply counter accept
+  ip saddr {address} tcp sport {port} ct direction reply counter accept
+  counter drop
+ }}
+ chain forward {{"""
+    return FIREWALL.replace("  counter drop\n }\n chain input {", outgoing).replace(
+        "  counter drop\n }\n chain forward {", incoming
+    )
+
+
 LABEL = "harness.desktop"
 # Pin reviewed content/config, not just an operator-supplied immutable identifier.
 FIREWALL_FINGERPRINT = (
@@ -65,6 +102,35 @@ with tarfile.open(fileobj=sys.stdout.buffer,mode='w|') as archive:
    item=tarfile.TarInfo('note.txt'); item.size=len(data)
    archive.addfile(item,io.BytesIO(data))
 os.close(root)
+"""
+# The same frozen, read-only view of every entry. Links and devices are reported by
+# type, never followed.
+READ_TREE = r"""import io,os,stat,sys,tarfile
+count=total=0
+with tarfile.open(fileobj=sys.stdout.buffer,mode='w|') as archive:
+ def walk(fd,prefix,depth):
+  global count,total
+  if depth>8: raise ValueError('too deep')
+  for name in sorted(os.listdir(fd)):
+   count+=1
+   if count>300: raise ValueError('too many entries')
+   info=os.stat(name,dir_fd=fd,follow_symlinks=False)
+   item=tarfile.TarInfo(prefix+name)
+   if stat.S_ISDIR(info.st_mode):
+    item.type=tarfile.DIRTYPE; archive.addfile(item)
+    child=os.open(name,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW,dir_fd=fd)
+    walk(child,prefix+name+'/',depth+1); os.close(child)
+   elif stat.S_ISREG(info.st_mode):
+    total+=info.st_size
+    if total>524288: raise ValueError('workspace too large')
+    with os.fdopen(os.open(name,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK,dir_fd=fd),'rb') as file: data=file.read(524289)
+    if len(data)!=info.st_size: raise ValueError('unstable file')
+    item.size=len(data); archive.addfile(item,io.BytesIO(data))
+   else:
+    item.type=tarfile.FIFOTYPE; archive.addfile(item)
+ root=os.open('/proc/1/root/workspace',os.O_RDONLY|os.O_DIRECTORY)
+ walk(root,'',0)
+ os.close(root)
 """
 
 
@@ -97,6 +163,55 @@ def check_readiness(ready: Any) -> None:
         raise ReadinessMismatch(f"malformed readiness: {error!r}") from None
     if problems:
         raise ReadinessMismatch("readiness mismatch: " + ",".join(problems))
+
+
+# Where the XFCE guest places the file manager, inside xfwm4's frame.
+FILES_LAYOUT = {"width": 960, "height": 520}
+
+
+def check_xfce_readiness(ready: Any) -> None:
+    """The panel, desktop and file manager are up; a browser is checked if started."""
+    try:
+        files = ready["files"] or {}
+        problems = [
+            name
+            for name, ok in (
+                ("display", ready["display"] == "1280 720"),
+                ("depth", ready["depth"] == 24),
+                ("wm", ready["wm"].endswith('= "Xfwm4"')),
+                ("panel", ready["panel"] is True),
+                ("desktop", ready["desktop"] is True),
+                ("started", ready["started"] is True),
+                *(
+                    (f"files_{key}", files.get(key) == value)
+                    for key, value in FILES_LAYOUT.items()
+                ),
+            )
+            if not ok
+        ]
+    except (KeyError, TypeError, AttributeError) as error:
+        raise ReadinessMismatch(f"malformed readiness: {error!r}") from None
+    if problems:
+        raise ReadinessMismatch("readiness mismatch: " + ",".join(problems))
+
+
+@dataclass(frozen=True)
+class Profile:
+    """What differs between desktops: limits, writable space and the ready check."""
+
+    name: str
+    memory_mb: int
+    cpus: float
+    pids: int
+    home_mb: int
+    tmp_mb: int
+    check: Callable[[Any], None]
+
+
+OPENBOX = Profile("openbox", 256, 0.5, 128, 32, 64, check_readiness)
+# Limits are ceilings, not reservations: XFCE alone uses under 200 MB, Firefox the rest.
+XFCE = Profile("xfce", 1536, 2, 512, 256, 128, check_xfce_readiness)
+PROFILES = {profile.name: profile for profile in (OPENBOX, XFCE)}
 
 
 async def observer_auth(observer_url: str, password: str | None) -> bool:
@@ -263,14 +378,29 @@ async def recover(
 
 
 class Desktop:
-    def __init__(self, root: Path, image: str, firewall_image: str) -> None:
+    def __init__(
+        self,
+        root: Path,
+        image: str,
+        firewall_image: str,
+        *,
+        profile: Profile = OPENBOX,
+        files: Tree | None = None,
+        app_port: int | None = None,
+    ) -> None:
+        """files seeds /workspace; app_port is the one host loopback port offered."""
         self.image, self.firewall_image = image_id(image), image_id(firewall_image)
+        self.profile, self.files, self.app_port = profile, files, app_port
+        if profile is OPENBOX and (files is not None or app_port is not None):
+            raise ValueError("The Openbox profile has no files or app")
         self.ident = uuid.uuid4().hex
         self.path = root / self.ident
         self.receipt: dict[str, Any] = {
             "attempt_id": self.ident,
             "agent_mode": "desktop",
             "coordinate_space": "desktop_pixels",
+            "profile": profile.name,
+            "app_port": app_port,
             "provider": None,
             "human_intervention": False,
             "observer_input": "disabled_at_vnc_server",
@@ -364,6 +494,16 @@ class Desktop:
                     .strip()
                 )
                 self.persist()
+                profile = self.profile
+
+                def limits(memory_mb: int, cpus: float, pids: int) -> list[str]:
+                    return [
+                        *("--memory-swap", f"{memory_mb}m"),
+                        *("--memory", f"{memory_mb}m"),
+                        *("--cpus", str(cpus)),
+                        *("--pids-limit", str(pids)),
+                    ]
+
                 common = [
                     "--pull",
                     "never",
@@ -374,14 +514,6 @@ class Desktop:
                     "ALL",
                     "--security-opt",
                     "no-new-privileges:true",
-                    "--memory-swap",
-                    "256m",
-                    "--memory",
-                    "256m",
-                    "--cpus",
-                    "0.5",
-                    "--pids-limit",
-                    "128",
                     "--log-driver",
                     "local",
                     "--log-opt",
@@ -397,6 +529,12 @@ class Desktop:
                             "--name",
                             self.name("firewall"),
                             *common,
+                            *limits(256, 0.5, 128),
+                            *(
+                                ["--add-host", f"{HOST_ALIAS}:host-gateway"]
+                                if self.app_port is not None
+                                else []
+                            ),
                             "--network",
                             self.name("network"),
                             "--cap-add",
@@ -433,9 +571,29 @@ class Desktop:
                         break
                     except RuntimeError:
                         await asyncio.sleep(0.1)
-                await command(
-                    "exec", "-i", fw, "nft", "-f", "-", data=FIREWALL.encode()
+                app = (
+                    (await self._host_address(fw), self.app_port)
+                    if self.app_port is not None
+                    else None
                 )
+                await command(
+                    "exec",
+                    "-i",
+                    fw,
+                    *("nft", "-f", "-"),
+                    data=firewall_rules(app).encode(),
+                )
+                if app is not None:
+                    self.receipt["app_host"] = app[0]
+                    await command(
+                        "exec",
+                        "-d",
+                        fw,
+                        "/bin/gost",
+                        "-L",
+                        f"tcp://127.0.0.1:{app[1]}/{app[0]}:{app[1]}"
+                        f"?so_mark={FORWARD_MARK}",
+                    )
                 rules = (await command("exec", fw, "nft", "list", "ruleset")).decode()
                 (self.path / "firewall.nft").write_text(rules)
                 if fault:
@@ -448,14 +606,23 @@ class Desktop:
                             "--name",
                             self.name("desktop"),
                             *common,
+                            *limits(profile.memory_mb, profile.cpus, profile.pids),
+                            *(
+                                [
+                                    "--env",
+                                    f"DESKTOP_APP_URL=http://127.0.0.1:{self.app_port}/",
+                                ]
+                                if self.app_port is not None
+                                else []
+                            ),
                             "--network",
                             f"container:{fw}",
                             "--user",
                             "1000:1000",
                             "--tmpfs",
-                            "/tmp:rw,nosuid,nodev,noexec,size=64m,mode=1777",
+                            f"/tmp:rw,nosuid,nodev,noexec,size={profile.tmp_mb}m,mode=1777",
                             "--tmpfs",
-                            "/home/desktop:rw,nosuid,nodev,noexec,size=32m,uid=1000,gid=1000,mode=700",
+                            f"/home/desktop:rw,nosuid,nodev,noexec,size={profile.home_mb}m,uid=1000,gid=1000,mode=700",
                             "--tmpfs",
                             "/workspace:rw,nosuid,nodev,noexec,size=16m,uid=1000,gid=1000,mode=700",
                             self.image,
@@ -467,6 +634,13 @@ class Desktop:
                 self.receipt["resources"]["desktop"]["id"] = desktop
                 self.persist()
                 await command("start", desktop)
+                if self.files is not None:
+                    # Before the password, which is what lets the guest start.
+                    await command(
+                        *("exec", "-i", desktop, "tar", "-xpf", "-", "-C"),
+                        "/workspace",
+                        data=tree_archive(self.files),
+                    )
                 await command(
                     "exec",
                     "-i",
@@ -485,7 +659,7 @@ class Desktop:
                             )
                         )
                         self.receipt["ready"] = ready
-                        check_readiness(ready)
+                        profile.check(ready)
                         await self.executor.capture(role="setup")
                         break
                     except (RuntimeError, ValueError, TimeoutError) as error:
@@ -540,6 +714,15 @@ class Desktop:
                 self.receipt["cleanup_error"] = type(error).__name__
             raise
 
+    async def _host_address(self, firewall: str) -> str:
+        """The host's IPv4 address as Docker wrote it into the sidecar."""
+        hosts = (await command("exec", firewall, "cat", "/etc/hosts")).decode()
+        for line in hosts.splitlines():
+            fields = line.split()
+            if HOST_ALIAS in fields[1:] and ":" not in fields[0]:
+                return fields[0]
+        raise RuntimeError("Docker gave the sidecar no host address")
+
     def mark_isolation_verified(self, check: dict[str, Any]) -> None:
         save(self.path / "isolation.json", check)
         self.receipt["isolation_verified"] = True
@@ -557,13 +740,14 @@ class Desktop:
             raise RuntimeError("Desktop is not ready and isolation-verified")
         return self.executor
 
-    async def freeze_and_grade(self, expected: bytes) -> dict[str, Any] | None:
+    async def freeze_and_grade(self, expected: bytes | Tree) -> dict[str, Any] | None:
+        """bytes grades note.txt; a tree grades the whole workspace."""
         self.executor.stopped = True
         async with asyncio.timeout(30):
             async with self.executor.lock:
                 return await self._freeze_and_grade(expected)
 
-    async def _freeze_and_grade(self, expected: bytes) -> dict[str, Any] | None:
+    async def _freeze_and_grade(self, expected: bytes | Tree) -> dict[str, Any] | None:
         # Pause all guest processes, including possible hidden editor/terminal writers.
         # tmpfs remains mounted so the stopped writer's exact file can be copied.
         self.executor.stopped = True
@@ -632,7 +816,7 @@ class Desktop:
                         READER_IMAGE,
                         "python",
                         "-c",
-                        READ_FILE,
+                        READ_FILE if isinstance(expected, bytes) else READ_TREE,
                     )
                 )
                 .decode()
@@ -640,13 +824,21 @@ class Desktop:
             )
             self.receipt["resources"]["reader"]["id"] = reader
             self.persist()
-            archive = await command("start", "--attach", reader, cap=65536)
+            archive = await command(
+                "start",
+                "--attach",
+                reader,
+                cap=65536 if isinstance(expected, bytes) else MAX_TREE,
+            )
             (self.path / "final-file.tar").write_bytes(archive)
             self.receipt["final_state_captured"] = True
-            result = grade_archive(archive, expected)
-            (self.path / "final-note.txt").write_bytes(
-                result["content_utf8"].encode("utf-8")
-            )
+            if isinstance(expected, bytes):
+                result = grade_archive(archive, expected)
+                (self.path / "final-note.txt").write_bytes(
+                    result["content_utf8"].encode("utf-8")
+                )
+            else:
+                result = grade_tree(archive, expected)
             self.receipt["final_state_captured"] = True
             self.receipt["grading_possible"] = True
             self.receipt["grade"] = result
@@ -655,7 +847,9 @@ class Desktop:
         except ValueError as error:
             self.receipt["grade"] = {
                 "pass": False,
-                "source": "independent_host_bytes",
+                "source": "independent_host_bytes"
+                if isinstance(expected, bytes)
+                else "independent_host_tree",
                 "reason": "file_missing"
                 if isinstance(error, MissingDesktopFile)
                 else type(error).__name__,

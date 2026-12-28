@@ -8,7 +8,7 @@ on the world the way a user would.
 | --- | --- | --- |
 | **CaseOps** | A small helpdesk: customers, orders, tickets, refunds and an audit log. Its rules reject invalid actions the way real software would. | MCP tools |
 | **Chatter** | A Slack-like workspace: Postgres, a Slack-shaped Web API, a React client and seeded people, channels, threads and DMs. | Screenshots, browser code (Playwright in a microVM), or MCP |
-| **Desktop** | A disposable Linux desktop (X11, window manager, native editor) behind a no-egress firewall. | Screenshots with mouse and keyboard |
+| **Desktop** | A disposable XFCE desktop (files, editor, Firefox) behind a firewall that lets it reach Chatter and nothing else. | Screenshots with mouse and keyboard |
 
 Runs go through [Harbor](https://github.com/laude-institute/harbor) jobs. Each
 trial gets its own fresh world, and grading reads the final state, never the

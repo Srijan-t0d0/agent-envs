@@ -1,5 +1,9 @@
 # Disposable native desktop fixture
 
+Two desktops share one runtime. This page describes the Openbox one, a bare
+screen with a text editor, unless a section says otherwise. The
+[XFCE desktop](#xfce-desktop) is the one to use for new tasks.
+
 This is a sibling of the browser visual executor, not a replacement or a Harbor
 adapter. A fixed scripted driver uses native X11 input to write and save a note
 in Mousepad. No provider/model calls occur. Chatter and rollout queues are not
@@ -75,7 +79,7 @@ file; do not put them in URLs, shell arguments, reports or version control.
 
 Every observation is a whole-display PNG, including window decorations and
 native dialogs. PNG validation reuses the existing bounded 1280×720 validator.
-Unexpected dimensions fail; there is **no scaling, crop, zoom or drag** support.
+Unexpected dimensions fail; there is **no scaling, crop or zoom** support.
 Evidence declares `coordinate_space=desktop_pixels`, dimensions, attempt ID and
 sequence. Browser CSS coordinates and browser key permissions remain unchanged.
 
@@ -265,8 +269,126 @@ One paid attempt on a fresh, isolation-verified desktop (requires
   --frame relative_1000 --artifacts runs/desktop-model-attempt
 ```
 
-See [verification report](reports/desktop-executor.md) for exact results,
-resource IDs, readable trajectory and limitations. Next step, after review: one
-bounded model-driven attempt through the existing Provider seam, with model,
-image and tool compatibility checked independently. That is not part of this
-milestone.
+See [verification report](reports/desktop-executor.md) for the scripted
+milestone's exact results, resource IDs, readable trajectory and limitations.
+
+### Model-driven results (2026-12-12/13)
+
+Frame probe, 6 calls per model:
+
+| Model | Frame | Typical miss |
+| --- | --- | --- |
+| `qwen/qwen4-35b-a3b` | pixels | about 9 px |
+| `mistralai/mistral-small-3.2-24b-instruct` | neither fits | about 390 px |
+
+The model family's documented 0–1000 convention did not hold for this model;
+only the probe settled it.
+
+Save-a-note task with `qwen/qwen4-35b-a3b`, `--frame pixels`, 30 actions and
+4 minutes per attempt, each on a fresh isolation-verified desktop:
+
+| Attempts | Passed | Actions | Rejected actions | Cost |
+| ---: | ---: | --- | ---: | ---: |
+| 6 | 6 | 6–12 (median 8) | 0 | $0.0062 total |
+
+Every grade comes from the saved file bytes, and every attempt removed its
+container and network. Two attempts made a wrong click, saw it in the next
+screenshot and recovered. Six passes on one easy task show the loop works;
+they do not establish a pass rate. Run outputs stay under the ignored `runs/`.
+
+## XFCE desktop
+
+A full desktop: application menu, launchers, one taskbar button per window, a
+file manager (Thunar), a text editor (Mousepad), an image viewer, a calculator
+and Firefox. Same pinned base, Debian snapshot, read-only root, dropped
+capabilities, firewall sidecar, view-only observer and freeze-then-grade
+lifecycle as above. What differs is one `Profile` in `desktop_runtime.py`:
+
+| | Openbox | XFCE |
+| --- | --- | --- |
+| Memory / CPU / processes | 256 MB / 0.5 / 128 | 1536 MB / 2 / 512 |
+| Home / `/tmp` | 32 MB / 64 MB | 256 MB / 128 MB |
+| Ready when | one Mousepad window at a fixed place | panel, desktop and a 960x520 file manager are up |
+| Agent actions | click, type, press, scroll, wait | also double_click, right_click, drag and 15 more keys |
+| Graded from | the bytes of `note.txt` | every path, type and byte in `/workspace` |
+
+The memory limit is a ceiling. XFCE used under 200 MB with two small programs
+open, and about 500 MB with Firefox on a blank page.
+
+The Openbox agent's prompt and tool schema are unchanged, so its earlier results
+stay comparable. The image has no terminal, so files are moved through the GUI.
+There is no `xfce4-session`: `guest.py` starts the window manager, panel and
+desktop itself, so an agent cannot log out and end the attempt, and a closed
+panel comes back.
+
+Short plain text is typed key by key; anything longer than 200 bytes, multi-line
+or non-ASCII is pasted through the clipboard. Pasting everything, as Openbox
+does, would drop a file the agent had just cut.
+
+Docker's seccomp profile blocks user namespaces, so Firefox runs with part of
+its own sandbox off. The container and the firewall are the boundary.
+
+### File task
+
+`invoice` (in `desktop_tasks.py`): find Northwind's October invoice among four
+unhelpfully named scans, move it from Inbox to Archive and rename it. Two of the
+other scans are also from Northwind: a quote and an older invoice.
+
+```sh
+docker build --platform linux/arm64 -f packages/harness/desktop_image/Dockerfile.xfce \
+  -t agent-desktop-xfce:local packages/harness/desktop_image
+XFCE=$(docker image inspect agent-desktop-xfce:local --format '{{.Id}}')
+"$PY" -m harness.desktop_cli check --task invoice --desktop-approved \
+  --image "$XFCE" --firewall-image "$FIREWALL" --artifacts runs/desktop-xfce-new
+```
+
+`scripted`, `start` and `model` take `--task invoice` too. Run one check at a
+time: the final audit counts every desktop container on the machine. The failure
+matrix runs only for `note`, because both desktops share that lifecycle code.
+
+### Chatter and files in one task
+
+`invoice-handoff-v1` puts Chatter in the desktop's browser. Dia names an invoice
+in #general; the agent finds it in the files, files it, and posts its total.
+Files are graded from the frozen desktop and Chatter from SQL snapshots, and the
+attempt passes only if both do.
+
+```sh
+(cd apps/chatter-web && npx vite build --outDir ../../runs/desktop-frontend)
+POSTGRES=$(docker image inspect postgres:18.6 --format '{{.Id}}')
+"$PY" -m chatter_rollout.desktop scripted --desktop-approved \
+  --image "$XFCE" --firewall-image "$FIREWALL" --postgres-image "$POSTGRES" \
+  --frontend runs/desktop-frontend --artifacts runs/desktop-handoff-new
+```
+
+The browser reaches Chatter and nothing else. The app listens on the Mac's
+loopback; a forwarder in the sidecar passes that single port through. The guard
+table lets out only packets carrying the forwarder's mark, to that one address
+and port. Setting a mark needs `NET_ADMIN`, which the desktop does not have. The
+isolation check proves that the app is reachable, and that the same host address
+is not, either directly or on another port.
+
+### XFCE model results (2026-12-28)
+
+`qwen/qwen4-35b-a3b`, `--frame pixels`, up to 50 actions, two attempts at a time.
+About $0.02 in total; calls that timed out reported no cost.
+
+| Task | Attempt | Result | Steps | Time |
+| --- | ---: | --- | ---: | ---: |
+| invoice | 1, 2, 3 | all passed | 17, 19, 20 | 68–73 s |
+| invoice-handoff-v1 | 1 | failed: model | 37 | 211 s |
+| invoice-handoff-v1 | 2 | failed: provider | 9 | 211 s |
+| invoice-handoff-v1 | 3 | passed, files and Chatter | 34 | 147 s |
+
+Attempt 1 read Dia's request, then marked her message as a to-do, which the
+strict grade would reject anyway, and kept reopening the old invoice in Archive
+until time ran out. In attempt 2 the provider's replies went from 7 s to 43 s
+each, so it says nothing about the model. Three attempts per task show that both
+tasks can be done, not a pass rate.
+
+### Clicking the same place twice
+
+`xdotool mousemove --sync` waits for the pointer to move, so it hung until the
+five-second deadline when the pointer was already there, which stopped the
+attempt. It affected both desktops and is fixed by dropping `--sync`: X handles
+the move and the click in order. The Openbox model runs above predate the fix.

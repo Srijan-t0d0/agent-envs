@@ -7,6 +7,7 @@ import math
 import os
 import sys
 import tarfile
+from collections.abc import Mapping
 from io import BytesIO
 from pathlib import Path
 from typing import Annotated, Any, Literal
@@ -18,6 +19,9 @@ from harness.code_container import png_bytes, read_capped
 WIDTH, HEIGHT = 1280, 720
 TARGET = "/workspace/note.txt"
 MAX_FILE = 16384
+MAX_TREE = 1024 * 1024
+# Relative POSIX path -> file bytes, or None for a directory.
+Tree = Mapping[str, bytes | None]
 LABEL = "harness.desktop"
 
 
@@ -29,6 +33,26 @@ class Click(Action):
     kind: Literal["click"]
     x: int = Field(ge=0, lt=WIDTH)
     y: int = Field(ge=0, lt=HEIGHT)
+
+
+class DoubleClick(Action):
+    kind: Literal["double_click"]
+    x: int = Field(ge=0, lt=WIDTH)
+    y: int = Field(ge=0, lt=HEIGHT)
+
+
+class RightClick(Action):
+    kind: Literal["right_click"]
+    x: int = Field(ge=0, lt=WIDTH)
+    y: int = Field(ge=0, lt=HEIGHT)
+
+
+class Drag(Action):
+    kind: Literal["drag"]
+    x: int = Field(ge=0, lt=WIDTH)
+    y: int = Field(ge=0, lt=HEIGHT)
+    to_x: int = Field(ge=0, lt=WIDTH)
+    to_y: int = Field(ge=0, lt=HEIGHT)
 
 
 class Type(Action):
@@ -59,6 +83,21 @@ KEYS = {
     "Control+A": "ctrl+a",
     "Control+S": "ctrl+s",
     "Control+L": "ctrl+l",
+    "Control+C": "ctrl+c",
+    "Control+X": "ctrl+x",
+    "Control+V": "ctrl+v",
+    "Control+Z": "ctrl+z",
+    "Control+W": "ctrl+w",
+    "Alt+Tab": "alt+Tab",
+    "Alt+F4": "alt+F4",
+    "Alt+ArrowUp": "alt+Up",
+    "Alt+ArrowLeft": "alt+Left",
+    "F2": "F2",
+    "Delete": "Delete",
+    "Home": "Home",
+    "End": "End",
+    "PageUp": "Prior",
+    "PageDown": "Next",
 }
 
 
@@ -77,6 +116,21 @@ class Press(Action):
         "Control+A",
         "Control+S",
         "Control+L",
+        "Control+C",
+        "Control+X",
+        "Control+V",
+        "Control+Z",
+        "Control+W",
+        "Alt+Tab",
+        "Alt+F4",
+        "Alt+ArrowUp",
+        "Alt+ArrowLeft",
+        "F2",
+        "Delete",
+        "Home",
+        "End",
+        "PageUp",
+        "PageDown",
     ]
 
 
@@ -100,9 +154,12 @@ class Wait(Action):
 
 
 ACTION = TypeAdapter(
-    Annotated[Click | Type | Press | Scroll | Wait, Field(discriminator="kind")]
+    Annotated[
+        Click | DoubleClick | RightClick | Drag | Type | Press | Scroll | Wait,
+        Field(discriminator="kind"),
+    ]
 )
-DesktopAction = Click | Type | Press | Scroll | Wait
+DesktopAction = Click | DoubleClick | RightClick | Drag | Type | Press | Scroll | Wait
 # setup: readiness; step: after a returned action; after_input_failure: a timed-out
 # guest utility may still be running; pre_freeze: last live image before pause.
 ObservationRole = Literal["setup", "step", "after_input_failure", "pre_freeze"]
@@ -187,6 +244,18 @@ async def command(
             process.kill()
         async with asyncio.timeout(2):
             await process.wait()
+
+
+def drag_steps(action: Drag) -> list[str]:
+    """Press, move in steps and release: toolkits ignore a drag that jumps."""
+    steps = 8
+    args = ["mousemove", str(action.x), str(action.y), "sleep", "0.1"]
+    args += ["mousedown", "1", "sleep", "0.15"]
+    for step in range(1, steps + 1):
+        x = action.x + (action.to_x - action.x) * step // steps
+        y = action.y + (action.to_y - action.y) * step // steps
+        args += ["mousemove", str(x), str(y), "sleep", "0.05"]
+    return [*args, "sleep", "0.2", "mouseup", "1"]
 
 
 class Executor:
@@ -294,16 +363,41 @@ class Executor:
             }
             try:
                 async with asyncio.timeout(self.timeout):
+                    # No mousemove --sync: it waits for movement, so it hangs until the
+                    # deadline when the pointer is already there. X keeps the order.
                     if isinstance(action, Click):
                         await self.guest(
                             "xdotool",
                             "mousemove",
-                            "--sync",
                             str(action.x),
                             str(action.y),
                             "click",
                             "1",
                         )
+                    elif isinstance(action, DoubleClick):
+                        await self.guest(
+                            "xdotool",
+                            "mousemove",
+                            str(action.x),
+                            str(action.y),
+                            "click",
+                            "--repeat",
+                            "2",
+                            "--delay",
+                            "80",
+                            "1",
+                        )
+                    elif isinstance(action, RightClick):
+                        await self.guest(
+                            "xdotool",
+                            "mousemove",
+                            str(action.x),
+                            str(action.y),
+                            "click",
+                            "3",
+                        )
+                    elif isinstance(action, Drag):
+                        await self.guest("xdotool", *drag_steps(action))
                     elif isinstance(action, Type):
                         await self.guest(
                             "/usr/bin/python3",
@@ -319,7 +413,6 @@ class Executor:
                         await self.guest(
                             "xdotool",
                             "mousemove",
-                            "--sync",
                             str(action.x),
                             str(action.y),
                             "click",
@@ -388,4 +481,55 @@ def grade_archive(data: bytes, expected: bytes) -> dict[str, Any]:
         "source": "independent_host_bytes",
         "bytes": len(content),
         "content_utf8": content.decode("utf-8", errors="strict"),
+    }
+
+
+def tree_archive(tree: Tree) -> bytes:
+    """A tar of the starting workspace, unpacked by the guest user before startup."""
+    buffer = BytesIO()
+    with tarfile.open(fileobj=buffer, mode="w") as archive:
+        for path in sorted(tree):
+            content = tree[path]
+            item = tarfile.TarInfo(path)
+            item.uid = item.gid = 1000
+            item.mtime = 1_793_448_000  # Fixed, so file dates never vary by attempt.
+            if content is None:
+                item.type, item.mode = tarfile.DIRTYPE, 0o755
+                archive.addfile(item)
+            else:
+                item.size, item.mode = len(content), 0o644
+                archive.addfile(item, BytesIO(content))
+    return buffer.getvalue()
+
+
+def grade_tree(data: bytes, expected: Tree) -> dict[str, Any]:
+    """The whole final workspace must equal the expected paths, types and bytes."""
+    if len(data) > MAX_TREE:
+        raise ValueError("archive too large")
+    actual: dict[str, bytes | None] = {}
+    irregular = []
+    with tarfile.open(fileobj=BytesIO(data), mode="r:") as archive:
+        for member in archive.getmembers():
+            if member.name in actual or member.name in irregular:
+                raise ValueError("duplicate archive entry")
+            if member.isdir():
+                actual[member.name] = None
+            elif member.isfile():
+                file = archive.extractfile(member)
+                assert file is not None
+                actual[member.name] = file.read()
+            else:  # A link or device is never what a task asked for.
+                irregular.append(member.name)
+    missing = sorted(set(expected) - set(actual))
+    unexpected = sorted([*(set(actual) - set(expected)), *irregular])
+    changed = sorted(
+        path for path in set(actual) & set(expected) if actual[path] != expected[path]
+    )
+    return {
+        "pass": not (missing or unexpected or changed),
+        "source": "independent_host_tree",
+        "entries": len(actual) + len(irregular),
+        "missing": missing,
+        "unexpected": unexpected,
+        "changed": changed,
     }

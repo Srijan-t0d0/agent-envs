@@ -387,7 +387,20 @@ def _engineering_filler() -> list[Row]:
 
 # Scenario setups run after the seeded world is created and before the
 # baseline snapshot, through the seed's own insertion path.
-SETUPS: dict[str, list[Row]] = {BUSY_SETUP: _engineering_filler()}
+# Desktop handoff: Dia names the invoice in chat; the files are on the desktop.
+HANDOFF_SETUP = "invoice-request-v1"
+HANDOFF_TEXT = "Filed INV-2041, total $1,284.50"
+HANDOFF_REQUEST: Row = (
+    CHANNEL,
+    "1793447400.000600",
+    "U0000DIA",
+    "Ana, invoice INV-2041 is approved. Please file it and post the total here.",
+    None,
+)
+SETUPS: dict[str, list[Row]] = {
+    BUSY_SETUP: _engineering_filler(),
+    HANDOFF_SETUP: [HANDOFF_REQUEST],
+}
 
 
 def grade_join_reply(
@@ -416,10 +429,19 @@ def grade_busy_react(
     return grade_react(baseline, final)
 
 
+def grade_handoff(
+    baseline: dict[str, Any], final: dict[str, Any] | None
+) -> bool | None:
+    """The chat half only; the desktop grades the files."""
+    if baseline.get("setup") != HANDOFF_SETUP:
+        return None
+    return _check(baseline, final, message=(CHANNEL, HANDOFF_TEXT, None))
+
+
 @dataclass(frozen=True)
 class Scenario:
     name: str
-    task: str  # Harbor task directory
+    task: str | None  # Harbor task directory; None runs only on the desktop
     instruction: str
     target: dict[str, Any]
     grade: Callable[[dict[str, Any], dict[str, Any] | None], bool | None]
@@ -478,6 +500,27 @@ SCENARIOS = {
             grade_busy_react,
             BUSY_SETUP,
         ),
+        Scenario(
+            "invoice-handoff-v1",
+            None,
+            "You are Ana. In Chatter, open in the web browser, Dia has asked in "
+            "#general for one invoice to be filed. The scanned documents are in the "
+            "Inbox of the Work folder (/workspace). Open them to find that invoice, "
+            "move it from Inbox to Archive, and rename it to follow the name of the "
+            "file already in Archive (year-month-vendor-number.txt, using the "
+            "invoice's own date). Then post one new message in #general in exactly "
+            "this form, with the invoice's number and total: "
+            "Filed INV-7644, total $198.00\n"
+            "Do not change any file's contents, any other file, or anything else "
+            "in Chatter.",
+            {"channel": CHANNEL, "text": HANDOFF_TEXT},
+            grade_handoff,
+            HANDOFF_SETUP,
+        ),
     )
 }
-BY_TASK = {scenario.task: scenario for scenario in SCENARIOS.values()}
+BY_TASK = {
+    scenario.task: scenario
+    for scenario in SCENARIOS.values()
+    if scenario.task is not None
+}

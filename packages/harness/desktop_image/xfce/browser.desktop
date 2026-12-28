@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Web Browser
+Exec=/opt/desktop/browser.sh
+Icon=firefox-esr
+Categories=Network;WebBrowser;
+StartupWMClass=firefox-esr

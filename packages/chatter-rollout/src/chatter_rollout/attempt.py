@@ -136,12 +136,12 @@ async def run_attempt(
 ) -> Message:
     if not re.fullmatch(r"sha256:[0-9a-f]{64}", postgres_image):
         raise ValueError("Supply an immutable, already local PostgreSQL image ID")
-    if mode not in {"visual", "browser_code", "mcp"}:
+    if mode not in {"visual", "browser_code", "mcp", "desktop"}:
         raise ValueError("Unsupported agent mode")
     if scenario not in SCENARIOS:
         raise ValueError("Unknown scenario")
     # The owned scripted executor (custom queue) covers only the original task.
-    if external_agent is None and (mode == "mcp" or scenario != "post-v1"):
+    if external_agent is None and (mode in {"mcp", "desktop"} or scenario != "post-v1"):
         raise ValueError("This mode or scenario requires an external agent")
     task = SCENARIOS[scenario]
     if mode == "browser_code" and (

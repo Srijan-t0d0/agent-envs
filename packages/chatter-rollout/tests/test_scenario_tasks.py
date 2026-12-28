@@ -23,6 +23,8 @@ JOIN_REPLY = ("chat.postMessage", {"channel": "C0000RND", "text": "Count me in t
                                    "thread_ts": "1793439000.000100"})
 DM_REACT = ("reactions.add", {"channel": "D0ANACHO", "timestamp": "1793446500.000100",
                               "name": "white_check_mark"})
+FILED = ("chat.postMessage", {"channel": "C0000GEN",
+                              "text": "Filed INV-2041, total $1,284.50"})
 CASES: dict[str, dict[str, Calls]] = {
     "post-v1": {"right": [POST], "wrong": [("chat.postMessage", {
         "channel": "C0000ENG", "text": "Owned synthetic rollout message."})],
@@ -65,6 +67,14 @@ CASES: dict[str, dict[str, Calls]] = {
         "right": [REACT],
         "decoy": [("reactions.add", {**REACT[1], "timestamp": "1793447595.000555"})],
         "both": [REACT, ("reactions.add", {**REACT[1], "timestamp": "1793447595.000555"})],
+    },
+    "invoice-handoff-v1": {
+        "right": [FILED],
+        "example_copied": [("chat.postMessage", {
+            "channel": "C0000GEN", "text": "Filed INV-7644, total $198.00"})],
+        "in_thread": [("chat.postMessage", {**FILED[1],
+                                            "thread_ts": "1793447400.000600"})],
+        "twice": [FILED, FILED],
     },
 }
 

@@ -561,3 +561,15 @@ def test_spawn_and_output_share_one_deadline(monkeypatch: pytest.MonkeyPatch) ->
     elapsed = asyncio.run(run())
     assert elapsed < 0.14  # Not 0.06 spawn + a fresh 0.1 output deadline.
     assert spawned[0].killed
+
+
+def test_app_rules_open_one_port_and_keep_the_default_deny() -> None:
+    assert desktop_runtime.firewall_rules() == desktop_runtime.FIREWALL
+    rules = desktop_runtime.firewall_rules(("192.168.65.254", 50123))
+    assert rules.count("policy drop;") == 3
+    assert rules.count("  counter drop\n }") == 2
+    leaving = [line for line in rules.splitlines() if "ip daddr 192.168.65.254" in line]
+    assert len(leaving) == 1 and "meta mark 114514" in leaving[0]
+    for host, port in (("0.0.0.0/0", 50123), ("192.168.65.254", 5900)):
+        with pytest.raises(ValueError):
+            desktop_runtime.firewall_rules((host, port))
