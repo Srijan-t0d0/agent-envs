@@ -71,6 +71,7 @@ couldn't.
 | `packages/harness` | Agent loops: MCP, screenshot, browser code, desktop |
 | `packages/gitea-world` | Seeded Gitea, its MCP server and grader |
 | `packages/shop-corpus` | Synthetic shop records: quality checks, anonymization, load and search timings |
+| `packages/dashboard`, `apps/dashboard-web` | Local web page for reading runs step by step |
 | `evals/` | Harbor agents and environment, job configs, scripted good/bad runs, reports |
 | `tasks/` | Harbor tasks: instruction, environment, solution and verifier |
 

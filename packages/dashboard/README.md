@@ -1,0 +1,181 @@
+# Runs dashboard
+
+A local, read-only web page for finding out why a run went wrong: the agent, the
+environment or the model provider. It shows what the agent said and did at each step,
+its screenshots, what it changed in the app, and what the grader objected to.
+
+## Run
+
+From the repository root, after `uv sync --all-packages --extra browser`:
+
+```sh
+uv run --no-sync dashboard jobs runs/desktop-harbor/jobs .local/chatter-calibrated/jobs \
+  --evidence runs/desktop-harbor/attempts \
+  --evidence .local/chatter-calibrated/worlds
+```
+
+Then open <http://127.0.0.1:8090>. Each folder must hold Harbor job folders. The
+first run builds the page, which needs Node 22.18 or later; `--build` rebuilds it.
+`--port` changes the port. The server listens on this machine only.
+
+`--evidence` names a folder of attempts, which hold what a run kept outside its job:
+desktop screenshots, and the Chatter database before and after. Without it the steps
+still show, with a note about what is missing.
+
+## Finding your way
+
+**Environments → tasks → rollouts.** The first page lists each environment's tasks. A
+task shows how each model did and every rollout, from all the jobs it ran in. "Jobs"
+is the other way in: one batch at a time, updated live while it runs.
+
+A rollout is one try at a task. Harbor calls it a trial, and so do the API and the
+folders on disk.
+
+Scripted checks are counted apart from rollouts, because most of them are meant to
+fail. "4 of 4 as expected" means that good work passed and bad work failed, the last
+time each script ran.
+"Not as expected" is worth a look before any model's score: the grader may be wrong.
+
+## Reading a rollout
+
+- **Top:** where to look first, health checks of the environment, and leads that jump
+  to the steps where something happened. "Hide" folds it to one line.
+- **Left:** the task, then the transcript. "Problems" keeps only the steps worth a look.
+- **Right:** the evidence. "Screen" marks what the agent did: a ring for a click, two
+  for a double-click, an arrow for a drag or scroll, and a dashed grey ring for an
+  action the harness refused. "After" outlines the area that changed.
+- **Bottom:** the whole run as one bar, and a filmstrip with a dot where the agent
+  acted. Use ← and → to move, space to play, and N for the next problem.
+
+Detail is folded until you open it. A tool call shows its name and arguments on one
+line, then its full arguments and result, then the raw JSON.
+
+For typed text, the mark is where the agent *last clicked*. The runs do not record
+which field had focus.
+
+"Where to look first" follows these rules, in order:
+
+| What the run recorded | Look at |
+|---|---|
+| No reward, and the model provider raised an error | Model provider |
+| No reward for any other reason | Environment |
+| A tool could not reach the app, even if the run was graded | Environment |
+| A script that should pass failed, or one that should fail passed | Environment |
+| Any other script or no-op run failed | Nothing: that is what such checks are for |
+| Five or more inputs changed nothing on screen | Agent or environment |
+| It failed and saved no steps | Agent or environment |
+| Anything else that failed | Agent |
+
+It is a lead, not a verdict. "Look at the agent" means no recorded sign points at the
+environment; an app can still be confusing in a way no check here notices.
+
+A change of fewer than 50 pixels, such as a blinking cursor, counts as no visible
+change. A clock or scrollbar can cross that limit, so a dead click is sometimes missed.
+Copying and moving the text cursor are not judged, because they show nothing.
+
+"Unlike every passing run" counts the rows each run added to the app's database, and
+compares them with passing trials of the same task in the same job.
+
+## What the numbers mean
+
+| Status | Meaning |
+|---|---|
+| Passed | The verifier recorded a reward of 1. |
+| Failed | The verifier recorded a lower reward. |
+| No result | No reward: the trial hit an exception, or ended without a grade. |
+| Running | The trial has no result yet and its job is still active. |
+| Cancelled | The trial was cancelled. |
+
+- "8 of 9 + 1 no result" is 8 passes in 9 graded trials. A trial with no result is
+  never counted as a failure.
+- A cost that was not recorded says so. Totals state how many trials they cover.
+- Rows group trials by task, agent and model. Scripted checks use the same agent for
+  good and bad scripts, so their rows mix the two.
+- Harbor leaves `finished_at` empty for both a running job and a killed one. A job
+  with no new writes for an hour is shown as "Stopped early".
+
+## Compared with `harbor view`
+
+`harbor view` (0.25.0) also browses jobs and trials, and can start and stop runs,
+compare jobs, upload and delete. This page adds four things for the runs here:
+
+- **A diagnosis.** It checks the environment's health and points at suspect steps.
+- **Steps for these agents.** Harbor's trajectory view reads `agent/trajectory.json`,
+  which these agents do not write, so it has no steps to show. This page reads their
+  `episode.jsonl` and `trajectory.jsonl`, with screenshots.
+- **No result kept apart from failure.** For the 10 desktop file trials (8 passed,
+  1 failed, 1 no result), Harbor's task list gives an average reward of 0.8, which
+  counts the missing result as 0. This page shows 8 of 9 and 1 no result.
+- **It cannot change anything.** There are no write endpoints.
+
+## Modules
+
+Python, in `src/dashboard/`:
+
+| Module | Job |
+|---|---|
+| `__main__.py` | Reads the command line, builds the page if needed, starts the server. |
+| `app.py` | The HTTP routes. |
+| `response_security.py` | Allowed hosts and response security headers. |
+| `environments.py` | Groups rollouts by environment and task. |
+| `script_checks.py` | Knows which scripts should pass and which should fail. |
+| `job_store.py` | Finds jobs and trials in the given folders and reads them. |
+| `trial_reader.py` | Reads one trial folder. |
+| `evidence.py` | Finds a trial's trajectory, screenshots and attempt folder. |
+| `trajectory.py` | Turns both trajectory formats into one list of steps. |
+| `step_outcome.py` | Reads what one step did and how it ended. |
+| `screen_changes.py` | Compares a step's screenshots. |
+| `world_changes.py` | Compares the app's database before and after a run. |
+| `grade_differences.py` | Reads what the graders say is wrong. |
+| `run_record.py` | What a diagnosis may use about a run, and the facts it rests on. |
+| `diagnosis.py` | Decides where to look first, and what the grader left unsaid. |
+| `health_checks.py` | Checks the parts around the agent. |
+| `leads.py` | Lists what is worth a look, with its steps. |
+| `status.py` | Decides job states and trial statuses. |
+| `totals.py` | Adds up counts, costs and comparison groups. |
+| `job_feed.py` | Numbers status changes so a client can resume. |
+| `job_event_stream.py` | Follows jobs on disk and yields their changes. |
+| `files.py` | Safe file access: path checks, listing, media types. |
+| `json_values.py` | Takes typed values out of untrusted JSON. |
+| `models.py` | The shapes the API returns. |
+| `openapi.py` | Prints the API schema. |
+
+TypeScript, in `apps/dashboard-web/src/`:
+
+| Module | Job |
+|---|---|
+| `main.tsx`, `App.tsx` | Start the page and pick what to show for the address. |
+| `pages/` | One file per page: environments, task, rollout, jobs, one job. |
+| `environments/` | The table of tasks. |
+| `rollouts/` | Lists of rollouts: table, filter, results by model, likely cause. |
+| `rollout/` | One rollout: diagnosis, transcript, evidence tabs, timeline. |
+| `entities/` | One component for each thing a run records: message, reasoning, tool call, screen action, error, JSON, code. |
+| `shared/` | Badges, labels, notices and `Disclosure`, the one way detail folds. |
+| `lib/` | Addresses, requests, live updates, formatting and the colour theme. |
+| `components/ui/` | shadcn/ui components, added with `npx shadcn add`. |
+| `client/` | Generated. Do not edit. |
+
+## Live updates
+
+`GET /api/jobs/{job_id}/events` sends a job's status changes as server-sent events.
+Ids increase, and a client that reconnects with `Last-Event-ID` gets what it missed.
+If the server restarted or the id is too old, it gets a `snapshot` event instead.
+The page treats every event as a cue to read the job again, so the REST answer is
+always what is shown.
+
+## Files are untrusted
+
+Agents and tools wrote the text and files, so the page only shows text as text.
+File paths cannot leave the trial or its attempt folder, and symlinks are refused.
+Hidden files, such as a desktop's VNC password, are not listed or served.
+Only images and plain text open in the browser; anything else downloads.
+
+## Change it
+
+```sh
+uv run --no-sync pytest packages/dashboard/tests
+npm --prefix apps/dashboard-web run client        # after an API change
+npm --prefix apps/dashboard-web run client:check  # fails if the client is out of date
+npm --prefix apps/dashboard-web run spacing:check # one spacing scale, see styles.css
+npm --prefix apps/dashboard-web run build
+```

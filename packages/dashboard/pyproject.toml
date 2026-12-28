@@ -1,0 +1,14 @@
+[project]
+name = "dashboard"
+version = "0.1.0"
+description = "A read-only local viewer for Harbor job directories."
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = ["fastapi==0.162.0", "pillow==12.1.0", "uvicorn==0.54.0"]
+
+[project.scripts]
+dashboard = "dashboard.__main__:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
