@@ -11,17 +11,9 @@ from harness.desktop_agent import FULL, run_desktop_agent
 from harness.desktop_isolation import ISOLATION_PROBE, isolation
 from harness.desktop_runtime import Desktop
 from harness.desktop_session import run_on_desktop
-from harness.desktop_tasks import FILED, INVOICE
+from harness.desktop_tasks import FILED, INVOICE, NOTE
 from harness.evidence import save
 from harness.provider import ScriptedProvider
-
-NOTE = "Synthetic desktop fixture.\nQuoted: \"hello\" and 'world'.\nUnicode: café — 日本語\n"
-# The graded task in words: exact NOTE bytes saved at /workspace/note.txt.
-INSTRUCTION = (
-    "In the open text editor, enter exactly the text below, then save it as "
-    "/workspace/note.txt. The text is three lines and ends with a newline. "
-    "As a JSON string it is: " + json.dumps(NOTE, ensure_ascii=False) + "\n\n" + NOTE
-)
 
 
 async def scripted(

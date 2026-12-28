@@ -8,8 +8,6 @@ from pathlib import Path
 
 from harness.desktop_check import (
     FILE_THE_INVOICE,
-    INSTRUCTION,
-    NOTE,
     acceptance,
     scripted,
     xfce_acceptance,
@@ -20,7 +18,7 @@ from harness.desktop_isolation import isolation
 from harness.desktop_profiles import OPENBOX, XFCE
 from harness.desktop_runtime import Desktop, recover
 from harness.desktop_session import resource_audit
-from harness.desktop_tasks import INVOICE
+from harness.desktop_tasks import INSTRUCTION, INVOICE, NOTE
 from harness.evidence import save
 from harness.model_client import key_or_exit, open_provider, pinned
 

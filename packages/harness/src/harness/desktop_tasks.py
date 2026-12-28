@@ -1,8 +1,17 @@
-"""Desktop tasks graded from the final file tree: starting files and exact result."""
+"""Desktop tasks: what the model is asked, and the exact files that pass."""
 
+import json
 from dataclasses import dataclass
 
 from harness.desktop_files import Tree
+
+NOTE = "Synthetic desktop fixture.\nQuoted: \"hello\" and 'world'.\nUnicode: café — 日本語\n"
+# The graded task in words: exact NOTE bytes saved at /workspace/note.txt.
+INSTRUCTION = (
+    "In the open text editor, enter exactly the text below, then save it as "
+    "/workspace/note.txt. The text is three lines and ends with a newline. "
+    "As a JSON string it is: " + json.dumps(NOTE, ensure_ascii=False) + "\n\n" + NOTE
+)
 
 
 @dataclass(frozen=True)

@@ -18,7 +18,7 @@ from harness import (
     evidence,
     visual,
 )
-from harness.desktop_check import INSTRUCTION, NOTE
+from harness.desktop_tasks import INSTRUCTION, NOTE
 from harness.provider import Message, ScriptedProvider
 
 

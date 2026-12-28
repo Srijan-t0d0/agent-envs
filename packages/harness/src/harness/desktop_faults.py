@@ -5,11 +5,11 @@ import json
 import os
 import sys
 from pathlib import Path
-from typing import Any
+from typing import Any, override
 
 from harness.desktop import DesktopCommandError, command
-from harness.desktop_check import NOTE
 from harness.desktop_runtime import Desktop, recover
+from harness.desktop_tasks import NOTE
 from harness.evidence import save
 
 MARKER = "/tmp/fault-inflight-dispatched"
@@ -27,6 +27,14 @@ ALIVE = (
     "print(any(b'fault-inflight' in cmd(p) for p in pathlib.Path('/proc')"
     ".glob('[0-9]*/cmdline') if p.parent.name!=me))"
 )
+
+
+class FailsAfterFirewall(Desktop):
+    """Stops once the network and firewall exist, so that cleanup has work to do."""
+
+    @override
+    async def _start_guest(self, fw: str) -> str:
+        raise RuntimeError("Injected startup failure")
 
 
 async def _dispatch_marker(desktop: Desktop, action: asyncio.Task[None]) -> None:
@@ -53,7 +61,8 @@ async def _inflight_alive(desktop: Desktop) -> bool:
 async def _case(
     root: Path, image: str, firewall_image: str, case: str
 ) -> dict[str, Any]:
-    desktop = Desktop(root, image, firewall_image)
+    runtime = FailsAfterFirewall if case == "startup" else Desktop
+    desktop = runtime(root, image, firewall_image)
     result: dict[str, Any] = {
         "attempt_id": desktop.ident,
         "input": None,
@@ -67,7 +76,7 @@ async def _case(
     try:
         if case == "startup":
             try:
-                await desktop.start(fault=True)
+                await desktop.start()
             except RuntimeError as error:
                 if str(error) != "Injected startup failure":
                     raise

@@ -215,7 +215,7 @@ class Desktop:
         self.persist()
         return result
 
-    async def start(self, *, timeout: float = 60, fault: bool = False) -> Executor:
+    async def start(self, *, timeout: float = 60) -> Executor:
         if not 0 < timeout <= 180:
             raise ValueError("Invalid setup deadline")
         self.path.mkdir(parents=True, mode=0o700, exist_ok=False)
@@ -227,8 +227,6 @@ class Desktop:
             async with asyncio.timeout(timeout):
                 await self._check_images()
                 fw = await self._start_firewall()
-                if fault:
-                    raise RuntimeError("Injected startup failure")
                 desktop = await self._start_guest(fw)
                 await self._wait_until_ready()
                 await self._check_observer(fw)

@@ -39,10 +39,10 @@ def test_desktop_agent_loop_scripted_provider(tmp_path: Path) -> None:
     import json
 
     from harness.desktop_agent import run_desktop_agent
-    from harness.desktop_check import INSTRUCTION, NOTE
     from harness.desktop_isolation import isolation
     from harness.desktop_runtime import Desktop
     from harness.desktop_session import resource_audit
+    from harness.desktop_tasks import INSTRUCTION, NOTE
     from harness.provider import ScriptedProvider
 
     steps = [
