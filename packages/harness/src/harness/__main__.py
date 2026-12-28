@@ -7,11 +7,11 @@ import os
 import sys
 from pathlib import Path
 
-import httpx
 from mcp import Client
 
 from harness.loop import run_episode
-from harness.openrouter import OpenRouterProvider, ProviderError
+from harness.model_client import open_provider, pinned
+from harness.openrouter import ProviderError
 
 
 async def main() -> int:
@@ -61,21 +61,13 @@ async def main() -> int:
         raise SystemExit(
             "OPENROUTER_API_KEY is not set (try: uv run --env-file .env ...)"
         )
-    headers = {"Authorization": f"Bearer {key}"}
+    # Explicit host pinning disables fallbacks; sorting only influences provider selection.
+    routing = pinned(args.only) or ({"sort": args.sort} if args.sort else None)
     # Both client connections are scoped to the episode and close on failure as well as success.
     async with (
-        httpx.AsyncClient(
-            base_url="https://openrouter.ai/api/v1", headers=headers, timeout=120
-        ) as http,
+        open_provider(args.model, key, routing=routing, timeout=120) as provider,
         Client(args.mcp_url) as client,
     ):
-        routing: dict[str, object] | None = None
-        # Explicit host pinning disables fallbacks; sorting only influences provider selection.
-        if args.only:
-            routing = {"only": [args.only], "allow_fallbacks": False}
-        elif args.sort:
-            routing = {"sort": args.sort}
-        provider = OpenRouterProvider(http, args.model, routing=routing)
         episode = None
         try:  # catch it inside: anything raised out of Client comes out wrapped
             # Read the task and delegate the bounded MCP conversation to the existing loop.

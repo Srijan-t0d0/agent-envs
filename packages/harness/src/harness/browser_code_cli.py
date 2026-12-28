@@ -3,16 +3,12 @@
 import argparse
 import asyncio
 import json
-import os
 import signal
 from pathlib import Path
 
-import httpx
-
 from harness.browser_code import FIXTURE, run_browser_code
 from harness.evidence import sanitize
-from harness.openai import OpenAIProvider
-from harness.openrouter import OpenRouterProvider
+from harness.model_client import key_or_exit, open_provider, pinned
 
 
 # Restrict execution to the owned fixture and require explicit image and cost approval.
@@ -83,10 +79,7 @@ async def main(argv: list[str] | None = None) -> int:
     args = parser().parse_args(argv)
     if args.provider == "openai" and args.only is not None:
         raise SystemExit("--only is supported only by OpenRouter")
-    key_name = "OPENAI_API_KEY" if args.provider == "openai" else "OPENROUTER_API_KEY"
-    key = os.environ.get(key_name)
-    if key is None or key == "":
-        raise SystemExit(f"{key_name} is not set")
+    key = key_or_exit(args.provider)
     # Convert termination into cancellation so the runner can preserve evidence.
     task = asyncio.current_task()
     assert task is not None
@@ -94,22 +87,13 @@ async def main(argv: list[str] | None = None) -> int:
     loop.add_signal_handler(signal.SIGTERM, task.cancel)
     try:
         # Optionally pin provider routing without fallback, then pass through limits.
-        async with httpx.AsyncClient(
-            base_url="https://api.openai.com/v1"
-            if args.provider == "openai"
-            else "https://openrouter.ai/api/v1",
-            headers={"Authorization": f"Bearer {key}"},
+        async with open_provider(
+            args.model,
+            key,
+            name=args.provider,
+            routing=pinned(args.only),
             timeout=args.provider_timeout,
-        ) as http:
-            provider = (
-                OpenAIProvider if args.provider == "openai" else OpenRouterProvider
-            )(
-                http,
-                args.model,
-                routing={"only": [args.only], "allow_fallbacks": False}
-                if args.only
-                else None,
-            )
+        ) as provider:
             summary = await run_browser_code(
                 provider,
                 args.task.read_text(),

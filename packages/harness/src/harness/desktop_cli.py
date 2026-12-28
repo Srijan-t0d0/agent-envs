@@ -3,7 +3,6 @@
 import argparse
 import asyncio
 import json
-import os
 import sys
 from pathlib import Path
 
@@ -23,6 +22,7 @@ from harness.desktop_runtime import Desktop, recover
 from harness.desktop_session import resource_audit
 from harness.desktop_tasks import INVOICE
 from harness.evidence import save
+from harness.model_client import key_or_exit, open_provider, pinned
 
 
 def parser() -> argparse.ArgumentParser:
@@ -163,14 +163,9 @@ def task_desktop(args: argparse.Namespace) -> Desktop:
 
 async def model_attempt(args: argparse.Namespace) -> int:
     """One fresh, isolation-verified desktop; the agent loop grades and closes it."""
-    import httpx
-
     from harness.desktop_agent import SURFACES, run_desktop_agent
-    from harness.openrouter import OpenRouterProvider
 
-    key = os.environ.get("OPENROUTER_API_KEY")
-    if not key:
-        raise SystemExit("OPENROUTER_API_KEY is not set")
+    key = key_or_exit()
     desktop = task_desktop(args)
     note = args.task == "note"
     summary = None
@@ -178,18 +173,9 @@ async def model_attempt(args: argparse.Namespace) -> int:
         await desktop.start()
         async with asyncio.timeout(120):
             await isolation(desktop)
-        async with httpx.AsyncClient(
-            base_url="https://openrouter.ai/api/v1",
-            headers={"Authorization": f"Bearer {key}"},
-            timeout=args.provider_timeout,
-        ) as http:
-            provider = OpenRouterProvider(
-                http,
-                args.model,
-                routing={"only": [args.only], "allow_fallbacks": False}
-                if args.only
-                else None,
-            )
+        async with open_provider(
+            args.model, key, routing=pinned(args.only), timeout=args.provider_timeout
+        ) as provider:
             summary = await run_desktop_agent(
                 provider,
                 INSTRUCTION if note else INVOICE.instruction,

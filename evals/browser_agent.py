@@ -19,13 +19,11 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-import httpx
 from harbor.agents.base import BaseAgent
 from harbor.environments.base import BaseEnvironment
 from harbor.models.agent.context import AgentContext
 
-from harness.openai import OpenAIProvider
-from harness.openrouter import OpenRouterProvider
+from harness.model_client import SERVICES, open_provider, pinned
 from harness.protocol import strict_object
 from harness.provider import Message, ScriptedProvider
 
@@ -163,27 +161,19 @@ class BrowserAgent(BaseAgent):
         if self.provider == "scripted":
             yield ScriptedProvider(self.script)
             return
-        key_name = (
-            "OPENAI_API_KEY" if self.provider == "openai" else "OPENROUTER_API_KEY"
-        )
+        key_name = SERVICES[self.provider].key_name
         key = super().extra_env.get(key_name) or os.environ.get(key_name)
         if not key:
             raise ValueError(f"{key_name} is not set")
         assert self.model_name is not None
-        async with httpx.AsyncClient(
-            base_url="https://api.openai.com/v1"
-            if self.provider == "openai"
-            else "https://openrouter.ai/api/v1",
-            headers={"Authorization": f"Bearer {key}"},
+        async with open_provider(
+            self.model_name,
+            key,
+            name=self.provider,
+            routing=pinned(self.only),
             timeout=self.provider_timeout,
-        ) as http:
-            yield (OpenAIProvider if self.provider == "openai" else OpenRouterProvider)(
-                http,
-                self.model_name,
-                routing={"only": [self.only], "allow_fallbacks": False}
-                if self.only
-                else None,
-            )
+        ) as provider:
+            yield provider
 
     async def run(
         self, instruction: str, environment: BaseEnvironment, context: AgentContext

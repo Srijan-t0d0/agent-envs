@@ -8,7 +8,6 @@ import argparse
 import asyncio
 import json
 import math
-import os
 import re
 import statistics
 import struct
@@ -16,11 +15,9 @@ import zlib
 from pathlib import Path
 from typing import Any
 
-import httpx
-
 from harness.desktop_agent import SYSTEM, TOOLS, to_pixels
 from harness.evidence import observation_message, sanitize, save
-from harness.openrouter import OpenRouterProvider
+from harness.model_client import key_or_exit, open_provider
 from harness.png import HEIGHT, WIDTH
 from harness.protocol import decision, decision_snapshot, strict_object
 from harness.provider import Message, Provider
@@ -193,31 +190,24 @@ def parser() -> argparse.ArgumentParser:
 
 async def main(argv: list[str] | None = None) -> int:
     args = parser().parse_args(argv)
-    key = os.environ.get("OPENROUTER_API_KEY")
-    if not key:
-        raise SystemExit("OPENROUTER_API_KEY is not set")
+    key = key_or_exit()
     results: dict[str, Any] = {}
-    async with httpx.AsyncClient(
-        base_url="https://openrouter.ai/api/v1",
-        headers={"Authorization": f"Bearer {key}"},
-        timeout=60,
-    ) as http:
-        for model in args.model:
-            provider = OpenRouterProvider(http, model)
-            out = args.out / re.sub(r"[^A-Za-z0-9._-]", "__", model)
+    for model in args.model:
+        out = args.out / re.sub(r"[^A-Za-z0-9._-]", "__", model)
+        async with open_provider(model, key, timeout=60) as provider:
             summary = await probe(provider, out)
-            results[model] = {
-                k: summary[k]
-                for k in (
-                    "valid_answers",
-                    "best_reading",
-                    "readings",
-                    "prompt_tokens",
-                    "completion_tokens",
-                    "cost_usd",
-                )
-                if k in summary
-            }
+        results[model] = {
+            k: summary[k]
+            for k in (
+                "valid_answers",
+                "best_reading",
+                "readings",
+                "prompt_tokens",
+                "completion_tokens",
+                "cost_usd",
+            )
+            if k in summary
+        }
     print(json.dumps(results, indent=2))
     return 0
 
