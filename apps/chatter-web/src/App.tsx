@@ -311,11 +311,15 @@ export function App() {
     navigationGeneration,
     refreshWorkspace,
     onConversationChanged: refreshMetadataHistory,
-    onCreated: openCreatedChannel,
+    onCreated: (id) => {
+      openNewChannel(id);
+      setAddPeopleTo({ id, afterCreate: true });
+    },
+    onReplaced: openNewChannel,
     closeDetails: () => setDetails(undefined),
     navigateChannel,
   });
-  function openCreatedChannel(id: string) {
+  function openNewChannel(id: string) {
     const url = new URL(window.location.href);
     url.searchParams.set("channel", id);
     url.searchParams.delete("message");
@@ -1569,7 +1573,6 @@ export function App() {
               setChannelDirectory(false);
               navigate(event, channel);
             }}
-            onCreated={(id) => setAddPeopleTo({ id, afterCreate: true })}
           />
         ) : picking &&
           composeDraft.deleted &&

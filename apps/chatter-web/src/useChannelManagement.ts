@@ -14,6 +14,7 @@ export function useChannelManagement({
   refreshWorkspace,
   onConversationChanged,
   onCreated,
+  onReplaced,
   closeDetails,
   navigateChannel,
 }: {
@@ -22,6 +23,8 @@ export function useChannelManagement({
   refreshWorkspace(signal: AbortSignal): Promise<Workspace>;
   onConversationChanged(channel: string): void;
   onCreated(channel: string): void;
+  /** A private channel was replaced by a new one with other members. */
+  onReplaced(channel: string): void;
   closeDetails(): void;
   navigateChannel(channel: Channel): void;
 }) {
@@ -80,7 +83,8 @@ export function useChannelManagement({
         id &&
         navigation === navigationGeneration.current
       ) {
-        onCreated(id);
+        if (method === "create") onCreated(id);
+        else onReplaced(id);
         setCreateChannel(false);
         setChannelName((current) => (current === args.name ? "" : current));
       }

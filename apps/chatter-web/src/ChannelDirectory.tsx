@@ -13,7 +13,6 @@ export function ChannelDirectory({
   search,
   onSearch,
   onOpen,
-  onCreated,
 }: {
   workspace: Workspace;
   management: ReturnType<typeof useChannelManagement>;
@@ -22,7 +21,6 @@ export function ChannelDirectory({
   search: string;
   onSearch(search: string): void;
   onOpen(event: MouseEvent<HTMLAnchorElement>, channel: Channel): void;
-  onCreated(channel: string): void;
 }) {
   const createChannelButton = useRef<HTMLButtonElement>(null);
   return (
@@ -69,17 +67,10 @@ export function ChannelDirectory({
             createChannelButton.current?.focus();
           }}
           onCreate={() =>
-            void management
-              .manage("create", {
-                name: management.createForm.name,
-                is_private: management.createForm.isPrivate,
-              })
-              .then((ok) => {
-                const id = new URLSearchParams(window.location.search).get(
-                  "channel",
-                );
-                if (ok && id) onCreated(id);
-              })
+            void management.manage("create", {
+              name: management.createForm.name,
+              is_private: management.createForm.isPrivate,
+            })
           }
         />
       ) : null}
