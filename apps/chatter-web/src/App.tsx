@@ -13,15 +13,12 @@ import {
   ApiRejection,
   isInvalidScheduleTime,
   loadWorkspace,
-  manageChannel,
-  replacePrivateChannel,
   loadHistory,
   forwardMessage,
   scheduleForwardMessage,
   matchesForwardSchedule,
   sendScheduled,
   openDm,
-  setGroupName as saveGroupName,
   markThread,
   type Channel,
   type Message,
@@ -80,6 +77,7 @@ import {
 import { messageKey } from "./messageKey";
 import { SendConfirmation } from "./SendConfirmation";
 import { useAttachments } from "./useAttachments";
+import { useChannelManagement } from "./useChannelManagement";
 import { useMessageEdits } from "./useMessageEdits";
 import { useReactions } from "./useReactions";
 import { useReadState } from "./useReadState";
@@ -188,7 +186,6 @@ export function App() {
     () => new URLSearchParams(window.location.search).get("view") === "compose",
   );
   const [channelDirectory, setChannelDirectory] = useState(false);
-  const [createChannel, setCreateChannel] = useState(false);
   // The "Add people to channel" dialog after Create / intro card.
   const [addPeopleTo, setAddPeopleTo] = useState<{
     id: string;
@@ -220,12 +217,7 @@ export function App() {
     if (target) navigateChannel(target);
   };
   const createChannelButton = useRef<HTMLButtonElement>(null);
-  const [channelName, setChannelName] = useState("");
-  const [privateChannel, setPrivateChannel] = useState(false);
   const [channelSearch, setChannelSearch] = useState("");
-  const [managementError, setManagementError] = useState("");
-  const [managementPending, setManagementPending] = useState(false);
-  const [managementUnknown, setManagementUnknown] = useState(false);
   const [directory, setDirectory] = useState(
     () => new URLSearchParams(window.location.search).get("view") === "people",
   );
@@ -255,7 +247,6 @@ export function App() {
   const [dmError, setDmError] = useState("");
   const [dmPending, setDmPending] = useState(false);
   const [dmUnknown, setDmUnknown] = useState(false);
-  const managementLock = useRef(false);
   const navigationGeneration = useRef(0);
   const [forward, setForward] = useState<{
     snapshot: ForwardSnapshot;
@@ -463,6 +454,26 @@ export function App() {
       setShowAgents(false);
     }
   }, [showDrafts, directory, channelDirectory, picking]);
+  const management = useChannelManagement({
+    navigationGeneration,
+    refreshWorkspace,
+    onConversationChanged: refreshMetadataHistory,
+    onCreated: openCreatedChannel,
+    closeDetails: () => setDetails(undefined),
+    navigateChannel,
+  });
+  function openCreatedChannel(id: string) {
+    const url = new URL(window.location.href);
+    url.searchParams.set("channel", id);
+    url.searchParams.delete("message");
+    setMessageTarget(null);
+    url.searchParams.delete("view");
+    url.searchParams.delete("q");
+    window.history.pushState(null, "", url);
+    setSelected(id);
+    setChannelDirectory(false);
+    setDetails(undefined);
+  }
   function openFiles() {
     navigationGeneration.current++;
     setShowDms(false);
@@ -1131,99 +1142,6 @@ export function App() {
       if (draftId === activeComposeId.current) setDmPending(false);
     }
   }
-  async function manage(
-    method: string,
-    args: Record<string, unknown>,
-  ): Promise<boolean> {
-    if (managementLock.current || managementPending || managementUnknown)
-      return false;
-    managementLock.current = true;
-    const navigation = navigationGeneration.current;
-    setManagementPending(true);
-    setManagementError("");
-    let confirmed = false;
-    try {
-      const id =
-        method === "replacePrivate"
-          ? await replacePrivateChannel(
-              args.channel as string,
-              args.users as string[],
-            )
-          : method === "groupName"
-            ? (await saveGroupName(
-                args.channel as string,
-                args.name as string,
-                false,
-                args.expected_name as string,
-              ),
-              undefined)
-            : await manageChannel(method, args);
-      confirmed = true;
-      if (
-        [
-          "groupName",
-          "rename",
-          "setTopic",
-          "setPurpose",
-          "archive",
-          "unarchive",
-          "invite",
-          "join",
-        ].includes(method) &&
-        typeof args.channel === "string"
-      )
-        refreshMetadataHistory(args.channel);
-      const updated = await refreshWorkspace(new AbortController().signal);
-      if (
-        (method === "create" || method === "replacePrivate") &&
-        id &&
-        navigation === navigationGeneration.current
-      ) {
-        const url = new URL(window.location.href);
-        url.searchParams.set("channel", id);
-        url.searchParams.delete("message");
-        setMessageTarget(null);
-        url.searchParams.delete("view");
-        url.searchParams.delete("q");
-        window.history.pushState(null, "", url);
-        setSelected(id);
-        setChannelDirectory(false);
-        setDetails(undefined);
-        setCreateChannel(false);
-        setChannelName((current) => (current === args.name ? "" : current));
-      }
-      if (
-        method === "leave" &&
-        navigation === navigationGeneration.current &&
-        !updated.channels.some((c) => c.id === args.channel)
-      )
-        setDetails(undefined);
-      // A deleted channel is gone; move to #general like Slack.
-      if (method === "delete" && navigation === navigationGeneration.current) {
-        const next =
-          updated.channels.find((c) => c.id === "C0000GEN") ??
-          updated.channels.find((c) => c.is_member);
-        if (next) navigateChannel(next);
-        else setDetails(undefined);
-      }
-      return true;
-    } catch (reason) {
-      if (!confirmed && reason instanceof ApiRejection)
-        setManagementError(`Action rejected: ${reason.message}.`);
-      else {
-        setManagementUnknown(true);
-        setManagementError(
-          confirmed
-            ? "Saved, but refresh failed. Reload to see the current state."
-            : "Action outcome unknown. Reload before trying again; it may have been saved.",
-        );
-      }
-      return false;
-    } finally {
-      managementLock.current = false;
-      setManagementPending(false);
-    }
-  }
   function openCompose(id: string) {
     navigationGeneration.current++;
     setComposeId(id);
@@ -1501,12 +1419,7 @@ export function App() {
   function openChannelBrowser(create: boolean) {
     closeSidebarViews();
     setChannelDirectory(true);
-    if (create) {
-      setChannelName("");
-      setPrivateChannel(false);
-      if (!managementUnknown) setManagementError("");
-      setCreateChannel(true);
-    }
+    if (create) management.createForm.show();
   }
   // Composer "/" shortcut rows that open App-level views.
   const slashShortcut = useRef<(id: string) => void>(() => {});
@@ -1729,7 +1642,9 @@ export function App() {
             navigateChannel(target);
           setDetails("about");
         }}
-        onLeave={(target) => void manage("leave", { channel: target.id })}
+        onLeave={(target) =>
+          void management.manage("leave", { channel: target.id })
+        }
         onEditDefaults={() => setIdentityModal("preferences")}
         onReadChanged={() => void reads.poll()}
       />
@@ -1934,43 +1849,42 @@ export function App() {
                 ref={createChannelButton}
                 onClick={() => {
                   navigationGeneration.current++;
-                  setChannelName("");
-                  setPrivateChannel(false);
-                  if (!managementUnknown) setManagementError("");
-                  setCreateChannel(true);
+                  management.createForm.show();
                 }}
               >
                 Create Channel
               </button>
             </div>
-            {createChannel ? (
+            {management.createForm.open ? (
               <CreateChannel
                 team={workspace.team}
                 taken={workspace.channels
                   .filter((c) => !c.is_im && !c.is_mpim)
                   .map((c) => c.name)}
-                name={channelName}
-                onName={setChannelName}
-                isPrivate={privateChannel}
-                onPrivacy={setPrivateChannel}
-                pending={managementPending}
-                unknown={managementUnknown}
-                error={managementError}
+                name={management.createForm.name}
+                onName={management.createForm.setName}
+                isPrivate={management.createForm.isPrivate}
+                onPrivacy={management.createForm.setPrivate}
+                pending={management.pending}
+                unknown={management.unknown}
+                error={management.error}
                 onClose={() => {
                   navigationGeneration.current++;
-                  setCreateChannel(false);
+                  management.createForm.close();
                   createChannelButton.current?.focus();
                 }}
                 onCreate={() =>
-                  void manage("create", {
-                    name: channelName,
-                    is_private: privateChannel,
-                  }).then((ok) => {
-                    const id = new URLSearchParams(window.location.search).get(
-                      "channel",
-                    );
-                    if (ok && id) setAddPeopleTo({ id, afterCreate: true });
-                  })
+                  void management
+                    .manage("create", {
+                      name: management.createForm.name,
+                      is_private: management.createForm.isPrivate,
+                    })
+                    .then((ok) => {
+                      const id = new URLSearchParams(
+                        window.location.search,
+                      ).get("channel");
+                      if (ok && id) setAddPeopleTo({ id, afterCreate: true });
+                    })
                 }
               />
             ) : null}
@@ -1981,7 +1895,7 @@ export function App() {
                 setChannelDirectory(false);
                 navigate(e, c);
               }}
-              onManage={manage}
+              onManage={management.manage}
             />
           </div>
         ) : picking &&
@@ -2212,7 +2126,7 @@ export function App() {
                   navigationGeneration.current++;
                   setDetails(tab);
                 }}
-                onManage={manage}
+                onManage={management.manage}
                 notificationDefault={workspace.preferences.notifications}
                 reactionControls={(message) =>
                   reactions.controls(channel, message)
@@ -2718,13 +2632,13 @@ export function App() {
           <button onClick={() => window.location.reload()}>Reload</button>
         </div>
       ) : null}
-      {managementError && !(channelDirectory && createChannel) ? (
+      {management.error && !(channelDirectory && management.createForm.open) ? (
         <div className="management-error" role="alert">
-          {managementError}{" "}
-          {managementUnknown ? (
+          {management.error}{" "}
+          {management.unknown ? (
             <button onClick={() => window.location.reload()}>Reload</button>
           ) : (
-            <button onClick={() => setManagementError("")}>Dismiss</button>
+            <button onClick={() => management.dismissError()}>Dismiss</button>
           )}
         </div>
       ) : null}
@@ -2750,15 +2664,17 @@ export function App() {
                   ?.members ?? []
               ).includes(user.id),
           )}
-          busy={managementPending}
-          error={managementError}
-          unknown={managementUnknown}
+          busy={management.pending}
+          error={management.error}
+          unknown={management.unknown}
           onCancel={() => setAddPeopleTo(undefined)}
           onInvite={(ids) =>
-            void manage("invite", {
-              channel: addPeopleTo.id,
-              users: ids.join(","),
-            }).then((ok) => ok && setAddPeopleTo(undefined))
+            void management
+              .manage("invite", {
+                channel: addPeopleTo.id,
+                users: ids.join(","),
+              })
+              .then((ok) => ok && setAddPeopleTo(undefined))
           }
           onReplace={() => undefined}
         />
@@ -2776,9 +2692,9 @@ export function App() {
           onClose={() => setDetails(undefined)}
           onMessage={messagePerson}
           existingDm={existingDm}
-          onManage={manage}
-          managementError={managementError}
-          managementUnknown={managementUnknown}
+          onManage={management.manage}
+          managementError={management.error}
+          managementUnknown={management.unknown}
         />
       ) : null}
       <IdentityLayer
