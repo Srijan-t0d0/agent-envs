@@ -38,6 +38,7 @@ import {
   type LiveMessage,
 } from "./api";
 import { canForwardMessage } from "./Forwarding";
+import { highlightTarget } from "./highlightTarget";
 import { MessageEditor, type MessageMutation } from "./MessageEditor";
 import { RichEditor } from "./RichEditor";
 import { AttachButton, PendingChips, type PendingFile } from "./Attachments";
@@ -172,16 +173,6 @@ function moveMessageFocus(
 }
 function microseconds(ts: string): bigint {
   return BigInt(ts.replace(".", ""));
-}
-
-/** Briefly mark the navigated-to message (search results, links, Activity). */
-function highlightTarget(element: HTMLElement) {
-  element.classList.add("is-search-highlight");
-  element.setAttribute("data-highlighted", "true");
-  setTimeout(() => {
-    element.classList.remove("is-search-highlight");
-    element.removeAttribute("data-highlighted");
-  }, 6000);
 }
 
 export function ChannelView({

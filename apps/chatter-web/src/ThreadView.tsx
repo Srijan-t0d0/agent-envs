@@ -25,6 +25,7 @@ import { hasRichContent, type RichBlocks } from "./rich-text";
 import { Icon } from "./icons";
 import { MessageEditor, type MessageMutation } from "./MessageEditor";
 import { canForwardMessage } from "./Forwarding";
+import { highlightTarget } from "./highlightTarget";
 import { AttachButton, PendingChips, type PendingFile } from "./Attachments";
 import {
   ReactionChips,
@@ -88,16 +89,6 @@ type Props = {
   /** A reply's channel copy was added or removed. */
   onBroadcastChange?(message: LiveMessage): void;
 };
-
-/** Briefly mark the navigated-to message (search results, links, Activity). */
-function highlightTarget(element: HTMLElement) {
-  element.classList.add("is-search-highlight");
-  element.setAttribute("data-highlighted", "true");
-  setTimeout(() => {
-    element.classList.remove("is-search-highlight");
-    element.removeAttribute("data-highlighted");
-  }, 6000);
-}
 
 export function ThreadView({
   channel,
