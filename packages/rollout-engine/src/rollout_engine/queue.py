@@ -195,7 +195,7 @@ class Queue:
             WHERE a.id=?""",
             (ident,),
         ).fetchone()
-        retries = json.loads(row["config_json"]).get("retries", 0)
+        retries: int = json.loads(row["config_json"]).get("retries", 0)
         return self._count_earlier(db, ident) < retries
 
     def _count_earlier(self, db: sqlite3.Connection, ident: str) -> int:
@@ -290,6 +290,21 @@ class Queue:
     def running(self) -> list[dict[str, Any]]:
         with closing(self._connect()) as db:
             return self._fetch(db, "a.status='running'", ())
+
+    def running_to_cancel(self) -> set[str]:
+        with closing(self._connect()) as db:
+            rows = db.execute(
+                "SELECT id FROM attempts WHERE status='running' AND cancel_requested=1"
+            )
+            return {row["id"] for row in rows}
+
+    def queued_agents(self) -> list[dict[str, Any]]:
+        """The settings of every agent that still has work, each one once."""
+        with closing(self._connect()) as db:
+            rows = db.execute(
+                "SELECT DISTINCT agent_json FROM attempts WHERE status='queued'"
+            )
+            return [json.loads(row["agent_json"]) for row in rows]
 
     def retry(self, ident: str) -> str:
         """Queue a finished attempt again because a person asked for it."""

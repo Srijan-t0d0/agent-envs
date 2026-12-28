@@ -10,6 +10,7 @@ import pytest
 
 from rollout_engine.attempt import AttemptOptions
 from rollout_engine.queue import Queue
+from rollout_engine.settings import ClusterSettings
 from rollout_engine.supervisor import SupervisorLock, run_queue
 
 TASK = str(Path(__file__).resolve().parents[3] / "tasks" / "refund-over-limit")
@@ -124,3 +125,10 @@ def test_a_stopped_engine_leaves_the_retry_waiting(
     rows = asyncio.run(stop_during_the_attempt())
     assert [row["status"] for row in rows] == ["interrupted", "queued"]
     assert rows[1]["predecessor"] == rows[0]["id"]
+
+
+def test_only_a_cluster_may_run_more_than_sixteen(tmp_path: Path) -> None:
+    cluster = ClusterSettings(context="any", registry="any")
+    assert asyncio.run(run_queue(tmp_path, 200, cluster=cluster)) == []
+    with pytest.raises(ValueError, match="16"):
+        asyncio.run(run_queue(tmp_path, 17))

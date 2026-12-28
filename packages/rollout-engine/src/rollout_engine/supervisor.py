@@ -16,6 +16,11 @@ from rollout_engine.settings import AgentSettings, ClusterSettings
 
 Message = dict[str, Any]
 
+# This machine carries every container with Docker, but only the agents with a cluster.
+MAX_RUNNING_DOCKER = 16
+MAX_RUNNING_CLUSTER = 200
+POLL_SECONDS = 1
+
 
 def interrupted_result(stopped: bool) -> Message:
     return {
@@ -144,9 +149,8 @@ class Controller:
     def check_queued_agents(self) -> None:
         if self.cluster is None:
             return
-        for row in self.queue.rows():
-            if row["status"] == "queued":
-                self.cluster.check_agent(AgentSettings.read(row["agent"]))
+        for agent in self.queue.queued_agents():
+            self.cluster.check_agent(AgentSettings.read(agent))
 
     def record_finished(self) -> None:
         finished = [item for item in self.running if item.execution.done()]
@@ -172,26 +176,23 @@ class Controller:
             self.running.append(RunningAttempt(row["id"], row["token"], execution))
 
     def cancel_unwanted(self) -> None:
-        cancelled = {
-            row["id"] for row in self.queue.running() if row["cancel_requested"]
-        }
+        to_cancel = self.queue.running_to_cancel()
         for item in self.running:
-            unwanted = self.stopping or item.ident in cancelled
+            unwanted = self.stopping or item.ident in to_cancel
             if unwanted and not item.execution.cancelling():
                 item.execution.cancel()
 
     def is_done(self) -> bool:
         if self.running:
             return False
-        return self.stopping or not any(
-            row["status"] == "queued" for row in self.queue.rows()
-        )
+        return self.stopping or self.queue.count("queued") == 0
 
     async def wait_for_change(self) -> None:
+        """Return when an attempt ends, or in time to notice a cancel or a stop."""
         if self.running:
             await asyncio.wait(
                 [item.execution for item in self.running],
-                timeout=0.05,
+                timeout=POLL_SECONDS,
                 return_when=asyncio.FIRST_COMPLETED,
             )
 
@@ -216,8 +217,9 @@ async def run_queue(
     cluster: ClusterSettings | None = None,
 ) -> list[Message]:
     """Run until the queue is empty, the engine is stopped or too many are stuck."""
-    if type(max_running) is not int or not 1 <= max_running <= 16:
-        raise ValueError("max_running must be between 1 and 16")
+    limit = MAX_RUNNING_DOCKER if cluster is None else MAX_RUNNING_CLUSTER
+    if type(max_running) is not int or not 1 <= max_running <= limit:
+        raise ValueError(f"max_running must be between 1 and {limit}")
     if type(max_stuck) is not int or not 0 <= max_stuck < max_running:
         raise ValueError("max_stuck must be at least 0 and less than max_running")
     root = root.resolve()

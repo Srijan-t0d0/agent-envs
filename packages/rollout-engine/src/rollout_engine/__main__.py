@@ -82,7 +82,8 @@ def parser() -> argparse.ArgumentParser:
         "--max-running",
         type=int,
         default=1,
-        help="maximum concurrent attempts (default: %(default)s)",
+        help="attempts at once, up to 16 with Docker and 200 in a cluster "
+        "(default: %(default)s)",
     )
     run.add_argument(
         "--max-stuck",
