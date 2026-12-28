@@ -41,6 +41,7 @@ All paid runs used `qwen/qwen4-35b-a3b` on OpenRouter. Sample sizes are small
 | Desktop executor lifecycle (scripted, no model) | Acceptance and fault cases pass: deadlines, crashes and hard kills still freeze, grade and clean up. | [executor report](packages/harness/reports/desktop-executor.md) |
 | Rollout lifecycle (scripted) | Concurrency, cancellation and crash recovery leave no containers or sandboxes behind. | [Harbor check](evals/reports/chatter-operational-check.md), [custom queue](evals/reports/custom-rollout-operational-check.md) |
 | Gitea tasks (scripted, no model yet) | 12/12 checks give the expected reward. Killing Gitea during a trial gives no reward instead of a 0. | [Gitea world](packages/gitea-world/README.md) |
+| Synthetic shop data | Blurring postcode and birth year takes unique people from 96.5% to 0%, but 99.1% of orders still stand out by date and amount. | [shop corpus](packages/shop-corpus/README.md) |
 
 The paid runs in this table cost about $0.34 in total.
 
@@ -69,6 +70,7 @@ couldn't.
 | `packages/chatter-rollout` | Fresh Chatter worlds per attempt, graders, the earlier custom queue |
 | `packages/harness` | Agent loops: MCP, screenshot, browser code, desktop |
 | `packages/gitea-world` | Seeded Gitea, its MCP server and grader |
+| `packages/shop-corpus` | Synthetic shop records: quality checks, anonymization, load and search timings |
 | `evals/` | Harbor agents and environment, job configs, scripted good/bad runs, reports |
 | `tasks/` | Harbor tasks: instruction, environment, solution and verifier |
 

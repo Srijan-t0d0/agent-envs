@@ -1,0 +1,10 @@
+[project]
+name = "shop-corpus"
+version = "0.1.0"
+description = "Synthetic shop records with quality checks, anonymization and load/search measurements."
+requires-python = ">=3.12"
+dependencies = []
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
