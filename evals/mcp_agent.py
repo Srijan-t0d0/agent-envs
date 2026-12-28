@@ -16,7 +16,29 @@ from typing import Any
 import mcp
 from browser_agent import BrowserAgent
 
-from harness.loop import Message, run_episode
+from harness.loop import Message, Provider, run_episode
+
+
+class PhaseProvider:
+    """Passes calls on, and knows whether a failure came from the model or a tool."""
+
+    def __init__(self, provider: Provider) -> None:
+        self.provider = provider
+        self.calls: list[Message] = getattr(provider, "calls", [])
+        self.phase = "setup"
+
+    async def complete(self, messages: list[Message], tools: list[Message]) -> Message:
+        self.phase = "provider"
+        reply = await self.provider.complete(messages, tools)
+        self.phase = "tools"
+        return reply
+
+
+def root_error(error: BaseException) -> BaseException:
+    """The MCP client's task groups wrap whatever is raised inside them."""
+    while isinstance(error, BaseExceptionGroup) and len(error.exceptions) == 1:
+        error = error.exceptions[0]
+    return error
 
 
 class McpAgent(BrowserAgent):
@@ -52,12 +74,13 @@ class McpAgent(BrowserAgent):
                 "tool_seconds": self.operation_timeout,
             },
         }
+        tracked = PhaseProvider(provider)
         calls_start = len(getattr(provider, "calls", []))
         try:
             async with asyncio.timeout(self.timeout):
                 async with mcp.Client(url) as client:
                     episode = await run_episode(
-                        provider,
+                        tracked,
                         client,
                         instruction,
                         log_path=log,
@@ -70,12 +93,16 @@ class McpAgent(BrowserAgent):
             summary["answer"] = episode.answer
         except TimeoutError:
             summary["stop_reason"] = "timeout"
+            summary["error"] = {"phase": tracked.phase, "type": "TimeoutError"}
         except asyncio.CancelledError:
             summary["stop_reason"] = "cancelled"
             raise
         except Exception as error:  # noqa: BLE001 - recorded, then reported by run()
             summary["stop_reason"] = "error"
-            summary["error"] = {"type": type(error).__name__}
+            summary["error"] = {
+                "phase": tracked.phase,
+                "type": type(root_error(error)).__name__,
+            }
         finally:
             # A decision is one model reply, whether or not it called tools.
             summary["decisions"] = sum(1 for _ in log.open())

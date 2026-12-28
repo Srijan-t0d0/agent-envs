@@ -4,6 +4,7 @@ import asyncio
 import json
 import tempfile
 import unittest
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 from unittest.mock import patch
@@ -17,6 +18,9 @@ from test_environment import MockEnvironment
 from chatter.api import create_app
 from chatter.mcp_server import build_server
 from chatter.world import drop_world, fresh_world
+from harness.loop import ScriptedProvider
+from harness.openrouter import ProviderError
+from harness.tools import run_tool_calls
 
 URL = "http://127.0.0.1:34567/mcp"
 
@@ -141,6 +145,59 @@ class McpAgentTest(unittest.IsolatedAsyncioTestCase):
                 self.assertRaisesRegex(RuntimeError, "stopped: timeout"),
             ):
                 await agent.run("look", environment(), AgentContext())
+
+    async def test_failures_name_their_phase_and_real_error(self) -> None:
+        class DownProvider:
+            async def complete(self, *args: Any) -> None:
+                raise ProviderError("down")
+
+        class SlowProvider:
+            async def complete(self, *args: Any) -> None:
+                await asyncio.sleep(5)
+
+        async def lost(*args: Any) -> None:
+            raise ConnectionError("tools are gone")
+
+        reads = ScriptedProvider(
+            [
+                {
+                    "role": "assistant",
+                    "content": None,
+                    "tool_calls": [
+                        {
+                            "id": "call_0",
+                            "type": "function",
+                            "function": {"name": "list_channels", "arguments": "{}"},
+                        }
+                    ],
+                }
+            ]
+        )
+        for provider, tools, stop, error in (
+            (DownProvider(), None, "error", ("provider", "ProviderError")),
+            (SlowProvider(), None, "timeout", ("provider", "TimeoutError")),
+            (reads, lost, "error", ("tools", "ConnectionError")),
+        ):
+            with self.subTest(error=error), tempfile.TemporaryDirectory() as directory:
+                logs = Path(directory)
+                agent = self.agent(logs, [], timeout=0.5)
+                await agent.setup(environment())
+
+                @asynccontextmanager
+                async def open_provider(provider: Any = provider) -> Any:
+                    yield provider
+
+                with (
+                    patch("mcp_agent.mcp.Client", lambda url: Client(self.server)),
+                    patch.object(agent, "open_provider", open_provider),
+                    patch("harness.loop.run_tool_calls", tools or run_tool_calls),
+                    self.assertRaisesRegex(RuntimeError, f"stopped: {stop}"),
+                ):
+                    await agent.run("look", environment(), AgentContext())
+                summary = json.loads((logs / "mcp" / "summary.json").read_text())
+                self.assertEqual(
+                    summary["error"], {"phase": error[0], "type": error[1]}
+                )
 
     def test_paid_providers_still_need_cost_approval(self) -> None:
         with tempfile.TemporaryDirectory() as directory, self.assertRaises(ValueError):
