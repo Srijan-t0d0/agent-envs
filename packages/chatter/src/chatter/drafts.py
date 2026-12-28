@@ -2,6 +2,7 @@
 
 from typing import Any
 
+from fastapi import FastAPI, Request
 from sqlalchemy import func
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -13,6 +14,7 @@ from chatter.file_store import pending_files
 from chatter.messages import chat_post_message
 from chatter.models import Channel, ComposeDraft, Draft, Member, Message, User
 from chatter.rich_text import validate_blocks
+from chatter.ui_auth import current_user, json_body
 from chatter.wire import ApiError, make_ts
 
 
@@ -199,3 +201,29 @@ async def send_draft(
     session.add(draft)
     await session.commit()
     return {**message, "draft": projection(channel, thread, draft)}
+
+
+def register_ui_routes(app: FastAPI) -> None:
+    @app.api_route("/ui/draft", methods=["GET", "POST"])
+    @app.post("/ui/draft-send")
+    @app.get("/ui/drafts")
+    async def drafts(request: Request) -> dict[str, object]:
+        async with app.state.sessions() as session:
+            user = await current_user(request, session)
+            try:
+                if request.url.path == "/ui/drafts":
+                    return {"ok": True, "drafts": await list_drafts(session, user)}
+                if request.method == "GET":
+                    return {
+                        "ok": True,
+                        "draft": await get_draft(
+                            session, user, dict(request.query_params)
+                        ),
+                    }
+                body = await json_body(request)
+                if request.url.path == "/ui/draft-send":
+                    return {"ok": True, **await send_draft(session, user, body)}
+                return {"ok": True, "draft": await save_draft(session, user, body)}
+            except ApiError as exc:
+                await session.rollback()
+                return {"ok": False, "error": exc.code, **exc.fields}

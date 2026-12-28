@@ -5,6 +5,7 @@ import uuid
 from typing import Any
 
 from fastapi import FastAPI, Request
+from pydantic import BaseModel
 from sqlalchemy import delete, func
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -312,6 +313,92 @@ async def convert_to_private(
     session.add(channel)
     await session.commit()
     return await conversations_info(session, user, {"channel": channel.id})
+
+
+class ReplacePrivateChannel(BaseModel):
+    channel: str
+    users: list[str]
+
+
+def register_replace_route(app: FastAPI) -> None:
+    @app.post("/ui/replace-private-channel")
+    async def replace_private_channel(
+        request: Request, body: ReplacePrivateChannel
+    ) -> dict[str, object]:
+        async with app.state.sessions() as session:
+            user = await current_user(request, session)
+            try:
+                await lock_names(session)
+                old = await management_channel(session, user, {"channel": body.channel})
+                if not old.is_private:
+                    raise ApiError("invalid_channel_type")
+                if old.is_archived:
+                    raise ApiError("is_archived")
+                if old.creator != user.id:
+                    raise ApiError("not_authorized")
+                name = channel_name({"name": old.name})
+                await ensure_name_available(session, name, old.id)
+                if (
+                    not body.users
+                    or len(body.users) > 1000
+                    or len(set(body.users)) != len(body.users)
+                ):
+                    raise ApiError("invalid_arguments")
+                members = set(
+                    (
+                        await session.exec(
+                            select(Member.user_id).where(Member.channel_id == old.id)
+                        )
+                    ).all()
+                )
+                for uid in body.users:
+                    if not uid or "\0" in uid:
+                        raise ApiError("invalid_arguments")
+                    recipient = await session.get(User, uid)
+                    if recipient is None:
+                        raise ApiError("user_not_found")
+                    if recipient.deleted:
+                        raise ApiError("user_disabled")
+                    if uid in members:
+                        raise ApiError("already_in_channel")
+                number = 1
+                while True:
+                    suffix = "-archived" + (f"-{number}" if number > 1 else "")
+                    archived_name = name[: 80 - len(suffix)] + suffix
+                    existing = (
+                        await session.exec(
+                            select(Channel.id).where(
+                                Channel.kind == "channel", Channel.name == archived_name
+                            )
+                        )
+                    ).first()
+                    if existing is None:
+                        break
+                    number += 1
+                now = await world_seconds(session)
+                old.name = archived_name
+                old.is_archived = True
+                session.add(old)
+                fresh = Channel(
+                    id="G" + uuid.uuid4().hex.upper(),
+                    name=name,
+                    is_private=True,
+                    created=now,
+                    creator=user.id,
+                )
+                session.add(fresh)
+                await session.flush()
+                for uid in members | set(body.users):
+                    session.add(Member(channel_id=fresh.id, user_id=uid))
+                await session.commit()
+                return {
+                    "ok": True,
+                    "channel": {"id": fresh.id, "name": name},
+                    "archived": {"id": old.id, "name": archived_name},
+                }
+            except ApiError as exc:
+                await session.rollback()
+                return {"ok": False, "error": exc.code}
 
 
 def register_channel_admin_routes(app: FastAPI) -> None:

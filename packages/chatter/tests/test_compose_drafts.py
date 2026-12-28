@@ -9,7 +9,7 @@ from sqlalchemy import create_engine
 from sqlmodel import Session, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from chatter import group_names, ui
+from chatter import compose_drafts, group_names
 from chatter.conversations import conversations_open
 from chatter.messages import chat_post_message
 from chatter.models import Channel, ComposeDraft, Draft, Member, Message, User
@@ -150,10 +150,10 @@ def test_compose_lifecycle_send_and_rollback(
                 await original(session, user, args, **kwargs)
                 raise RuntimeError("after flush")
 
-            monkeypatch.setattr(ui, "chat_post_message", fail)
+            monkeypatch.setattr(compose_drafts, "chat_post_message", fail)
             with pytest.raises(RuntimeError, match="after flush"):
                 await client.post("/ui/compose-send", json=payload)
-            monkeypatch.setattr(ui, "chat_post_message", original)
+            monkeypatch.setattr(compose_drafts, "chat_post_message", original)
             original_update = group_names.update_group_name
 
             async def fail_after_name(
@@ -163,10 +163,10 @@ def test_compose_lifecycle_send_and_rollback(
                 await session.flush()
                 raise RuntimeError("after name flush")
 
-            monkeypatch.setattr(ui, "update_group_name", fail_after_name)
+            monkeypatch.setattr(compose_drafts, "update_group_name", fail_after_name)
             with pytest.raises(RuntimeError, match="after name flush"):
                 await client.post("/ui/compose-send", json=payload)
-            monkeypatch.setattr(ui, "update_group_name", original_update)
+            monkeypatch.setattr(compose_drafts, "update_group_name", original_update)
             with Session(engine) as session:
                 assert len(session.exec(select(Channel)).all()) == before_channels
                 assert len(session.exec(select(Member)).all()) == before_members

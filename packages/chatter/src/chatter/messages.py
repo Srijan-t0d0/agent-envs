@@ -3,6 +3,7 @@
 import copy
 from typing import Any
 
+from fastapi import FastAPI, Request
 from sqlalchemy import delete
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -31,6 +32,7 @@ from chatter.models import (
 )
 from chatter.rich_text import fallback, validate_blocks
 from chatter.thread_follows import auto_follow
+from chatter.ui_auth import current_user
 from chatter.unreads import set_marker
 from chatter.wire import ApiError, decode_cursor, encode_cursor, make_ts, ts_key
 
@@ -400,3 +402,25 @@ async def conversations_replies(
             else ""
         },
     }
+
+
+def register_ui_routes(app: FastAPI) -> None:
+    @app.get("/ui/history")
+    @app.get("/ui/replies")
+    async def display_messages(request: Request) -> dict[str, object]:
+        async with app.state.sessions() as session:
+            user = await current_user(request, session)
+            try:
+                handler = (
+                    conversations_history
+                    if request.url.path.endswith("history")
+                    else conversations_replies
+                )
+                return {
+                    "ok": True,
+                    **await handler(
+                        session, user, dict(request.query_params), display=True
+                    ),
+                }
+            except ApiError as exc:
+                return {"ok": False, "error": exc.code, **exc.fields}

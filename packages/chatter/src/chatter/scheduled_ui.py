@@ -6,13 +6,19 @@ from datetime import UTC, datetime
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from fastapi import FastAPI, Request
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from chatter import compose_drafts, drafts
+from chatter.arguments import page_cursor
 from chatter.clock import lock_clock, world_seconds, world_us
 from chatter.conversations import conversations_open
-from chatter.forwarding import lock_channels, resolve_delivery_link
+from chatter.forwarding import (
+    lock_channels,
+    project_private_payload,
+    resolve_delivery_link,
+)
 from chatter.group_names import locked_group, update_group_name
 from chatter.messages import chat_post_message, validate_post_message
 from chatter.models import (
@@ -24,7 +30,14 @@ from chatter.models import (
     User,
     WorldMeta,
 )
-from chatter.scheduling import enqueue, pending_projection, validate_schedule_time
+from chatter.scheduling import (
+    enqueue,
+    integer,
+    pending_projection,
+    validate_schedule_time,
+)
+from chatter.sent_ui import list_sent
+from chatter.ui_auth import current_user, json_body
 from chatter.wire import ApiError, make_ts
 
 
@@ -568,3 +581,78 @@ async def action(
     if name == "delete":
         return await delete(session, user, row)
     raise ApiError("invalid_arguments")
+
+
+def register_ui_routes(app: FastAPI) -> None:
+    @app.get("/ui/sent")
+    @app.get("/ui/scheduled")
+    @app.post("/ui/draft-schedule")
+    @app.post("/ui/compose-draft-schedule")
+    @app.post("/ui/scheduled-edit")
+    @app.post("/ui/scheduled-update")
+    @app.post("/ui/scheduled-reschedule")
+    @app.post("/ui/scheduled-send")
+    @app.post("/ui/scheduled-cancel")
+    @app.post("/ui/scheduled-delete")
+    async def scheduled(request: Request) -> dict[str, object]:
+        async with app.state.sessions() as session:
+            user = await current_user(request, session)
+            try:
+                if request.method == "GET":
+                    if request.url.path == "/ui/sent":
+                        args = dict(request.query_params)
+                        result = await list_sent(
+                            session,
+                            user.id,
+                            cursor=page_cursor(args),
+                            limit=integer(args.get("limit", 100), "invalid_limit"),
+                        )
+                        now = await world_seconds(session)
+                        return await project_private_payload(
+                            session,
+                            user,
+                            {
+                                "ok": True,
+                                **result,
+                                "world_time": now,
+                                "timezone": {
+                                    "name": user.tz,
+                                    "label": user.tz_label,
+                                    "offset": user.tz_offset,
+                                },
+                            },
+                        )
+                    return await project_private_payload(
+                        session,
+                        user,
+                        {
+                            "ok": True,
+                            **await list_scheduled(session, user),
+                        },
+                    )
+                body = await json_body(request)
+                if any(
+                    key in body
+                    for key in (
+                        "message_link",
+                        "forward_snapshot",
+                        "remove_link_preview",
+                    )
+                ):
+                    raise ApiError("invalid_arguments")
+                if request.url.path == "/ui/draft-schedule":
+                    result = await draft_schedule(session, user, body)
+                elif request.url.path == "/ui/compose-draft-schedule":
+                    result = await compose_schedule(session, user, body)
+                else:
+                    name = request.url.path.removeprefix("/ui/scheduled-")
+                    result = await action(session, user, name, body)
+                return await project_private_payload(
+                    session, user, {"ok": True, **result}
+                )
+            except ApiError as exc:
+                result = await project_private_payload(
+                    session, user, {"ok": False, "error": exc.code, **exc.fields}
+                )
+                await session.rollback()
+                return result

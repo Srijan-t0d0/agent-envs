@@ -548,6 +548,42 @@ async def mark_activity(
     return {"marked": len(entries)}
 
 
+def register_unread_routes(app: FastAPI) -> None:
+    @app.get("/ui/updates")
+    @app.get("/ui/activity")
+    @app.post("/ui/thread-mark")
+    async def unread_views(request: Request) -> dict[str, object]:
+        async with app.state.sessions() as session:
+            user = await current_user(request, session)
+            try:
+                if request.url.path == "/ui/activity":
+                    return {
+                        "ok": True,
+                        **await activity(
+                            session,
+                            user,
+                            request.query_params.get("filter", "all"),
+                            # Filters › "Cleared items".
+                            include_cleared=request.query_params.get("cleared") == "1",
+                        ),
+                    }
+                if request.url.path == "/ui/thread-mark":
+                    body = await json_body(request)
+                    return {
+                        "ok": True,
+                        **await mark_thread(session, user, body),
+                    }
+                # Polled by every open client: cheap per-conversation state.
+                return {
+                    "ok": True,
+                    "channels": await read_states(session, user),
+                    "activity_unread": (await activity(session, user))["unread_count"],
+                }
+            except ApiError as exc:
+                await session.rollback()
+                return {"ok": False, "error": exc.code, **exc.fields}
+
+
 def register_ui_routes(app: FastAPI) -> None:
     @app.post("/ui/activity-mark")
     @app.post("/ui/activity-clear")
