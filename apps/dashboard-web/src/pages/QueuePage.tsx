@@ -65,8 +65,9 @@ export function QueuePage() {
             <AttemptTable attempts={shownAttempts} onChange={reload} />
           )}
           <p className="text-xs text-muted-foreground">
-            Only “Failed” is the agent’s own failure. A world that broke, or a
-            run that was interrupted, says nothing about the agent.
+            Only “Failed” is the agent’s own failure. A world that broke, a
+            model call that failed or a run that was interrupted says nothing
+            about the agent.
           </p>
         </section>
       )}

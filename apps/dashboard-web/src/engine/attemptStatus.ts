@@ -1,4 +1,10 @@
-import { Box, CirclePause, type LucideIcon, TriangleAlert } from "lucide-react";
+import {
+  Box,
+  CirclePause,
+  Cloud,
+  type LucideIcon,
+  TriangleAlert,
+} from "lucide-react";
 
 import type { AttemptStatus } from "@/client/types.gen.ts";
 
@@ -31,16 +37,23 @@ export const ATTEMPT_STATUSES: Record<AttemptStatus, StatusDescription> = {
     meaning:
       "The agent's program ended before the agent was done, so this does not count as a failed task.",
   },
+  execution_error: {
+    label: "Run broke",
+    color: "bg-warn/14 text-warn",
+    meaning:
+      "The agent's program crashed or ran out of time, so there is no grade. The cause can be the agent or something around it.",
+  },
+  model_error: {
+    label: "Model call failed",
+    color: "bg-suspect-provider/10 text-suspect-provider",
+    Icon: Cloud,
+    meaning:
+      "The model's server was down or refused the call. This says nothing about the agent, and the world was fine.",
+  },
   setup_error: {
     ...BROKEN_WORLD,
     label: "World did not start",
     meaning: "The agent never ran, so this says nothing about it.",
-  },
-  execution_error: {
-    ...BROKEN_WORLD,
-    label: "Run broke",
-    meaning:
-      "Something broke while the agent worked, such as the world, a model call or a time limit. It is not a verdict on the agent.",
   },
   verification_error: {
     ...BROKEN_WORLD,

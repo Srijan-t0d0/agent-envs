@@ -17,7 +17,8 @@ export function QueueNotices({ root, attempts }: QueueOverview) {
       <Notice>
         <div className="min-w-0 space-y-2">
           <p>
-            The engine starts nothing new until somebody has looked at{" "}
+            Unless it runs with --max-stuck, the engine starts nothing new until
+            somebody has looked at{" "}
             {unresolved.map(({ id, task }) => (
               <a key={id} href={attemptHref(id)}>
                 {task}
@@ -41,7 +42,7 @@ export function QueueNotices({ root, attempts }: QueueOverview) {
           {countOf(queued.length, "attempt")} queued, and nothing is running.
           This page only queues work. Start the engine in a terminal:
         </p>
-        <EngineCommand root={root} command="run --slots 1" />
+        <EngineCommand root={root} command="run --max-running 1" />
       </div>
     </Notice>
   );

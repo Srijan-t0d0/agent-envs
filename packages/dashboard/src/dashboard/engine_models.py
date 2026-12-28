@@ -19,6 +19,7 @@ class AttemptStatus(StrEnum):
     SUCCEEDED = "succeeded"
     TASK_FAILED = "task_failed"
     AGENT_ERROR = "agent_error"  # the agent's program ended early
+    MODEL_ERROR = "model_error"  # the call to the model failed
     SETUP_ERROR = "setup_error"  # the world did not start
     EXECUTION_ERROR = "execution_error"  # the run broke while the agent worked
     VERIFICATION_ERROR = "verification_error"  # nobody knows the grade

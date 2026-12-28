@@ -126,11 +126,14 @@ written yet is left out. The page updates itself while something is queued or ru
 |---|---|
 | Passed, Failed | The grader's verdict. |
 | Agent stopped early | Its program ended before it was done, so this is not counted as failed. |
-| World did not start, Run broke, Not graded | Nothing. Something around the agent broke. |
+| Run broke | Nothing certain. Its program crashed or ran out of time, and there is no grade. |
+| Model call failed | Nothing. The model's server was down or refused the call. |
+| World did not start, Not graded | Nothing. The world broke. |
 | Interrupted | Nothing. The engine stopped first. |
-| Needs attention | Nothing. Part of the attempt may still run, and the engine starts no new work until you run `reconcile`. |
+| Needs attention | Nothing. Part of the attempt may still run, and by default the engine starts no new work until you run `reconcile`. |
 
 "Cancel" stops a queued or running attempt. "Retry" queues a finished one again.
+A retry, by you or by the engine, links to the attempt it replaces.
 "Submit a job" takes tasks, one agent and up to 100 repeats, and says how many attempts
 that makes. It offers only agents that cost nothing: the task's solution, nothing, or a
 script in this repository. Use the command line for a paid model.

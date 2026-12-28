@@ -115,7 +115,7 @@ export type AttemptReference = {
  *
  * The engine's own statuses. Only TASK_FAILED says that the agent failed.
  */
-export type AttemptStatus = 'queued' | 'running' | 'succeeded' | 'task_failed' | 'agent_error' | 'setup_error' | 'execution_error' | 'verification_error' | 'cancelled' | 'interrupted' | 'needs_attention';
+export type AttemptStatus = 'queued' | 'running' | 'succeeded' | 'task_failed' | 'agent_error' | 'model_error' | 'setup_error' | 'execution_error' | 'verification_error' | 'cancelled' | 'interrupted' | 'needs_attention';
 
 /**
  * AttemptSummary
