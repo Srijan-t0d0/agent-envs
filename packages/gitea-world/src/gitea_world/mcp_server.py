@@ -3,6 +3,9 @@
 Gitea quietly ignores some mistakes, such as filtering by a label that does not
 exist. The tools check those first, so an agent is never told something untrue.
 
+For the same reason, an edit answers only with what it changed. Agents send edits in
+parallel, so the rest of the issue may be changing at that moment.
+
 Each time Gitea cannot be reached, a line goes to the outage log. The verifier reads
 it, because such an attempt says nothing about the agent.
 """
@@ -28,10 +31,27 @@ def summarize_issue(issue: dict[str, Any]) -> dict[str, object]:
         "title": issue["title"],
         "state": issue["state"],
         "author": issue["user"]["login"],
-        "labels": sorted(label["name"] for label in issue["labels"]),
-        "assignees": sorted(user["login"] for user in issue["assignees"] or []),
+        "labels": label_names(issue["labels"]),
+        "assignees": logins(issue["assignees"]),
         "created_at": issue["created_at"],
         "comments": issue["comments"],
+    }
+
+
+def label_names(labels: list[dict[str, Any]]) -> list[str]:
+    return sorted(label["name"] for label in labels)
+
+
+def logins(users: list[dict[str, Any]] | None) -> list[str]:
+    """Gitea sends null when nobody is assigned."""
+    return sorted(user["login"] for user in users or [])
+
+
+def describe_comment(comment: dict[str, Any]) -> dict[str, object]:
+    return {
+        "author": comment["user"]["login"],
+        "created_at": comment["created_at"],
+        "body": comment["body"],
     }
 
 
@@ -65,22 +85,6 @@ def build_server(http: httpx.Client, outage_log: Path) -> MCPServer:
             raise ToolError(
                 f"unknown_label: {', '.join(unknown)}. Known: {', '.join(sorted(known))}"
             )
-
-    def read_issue(number: int) -> dict[str, object]:
-        issue = request_gitea("GET", f"/issues/{number}").json()
-        comments = request_gitea("GET", f"/issues/{number}/comments").json()
-        return {
-            **summarize_issue(issue),
-            "body": issue["body"],
-            "comments": [
-                {
-                    "author": comment["user"]["login"],
-                    "created_at": comment["created_at"],
-                    "body": comment["body"],
-                }
-                for comment in comments
-            ],
-        }
 
     @server.tool()
     def search_issues(
@@ -116,7 +120,13 @@ def build_server(http: httpx.Client, outage_log: Path) -> MCPServer:
     @server.tool()
     def get_issue(number: int) -> dict[str, object]:
         """Read one issue in full, with its comments, oldest first."""
-        return read_issue(number)
+        issue = request_gitea("GET", f"/issues/{number}").json()
+        comments = request_gitea("GET", f"/issues/{number}/comments").json()
+        return {
+            **summarize_issue(issue),
+            "body": issue["body"],
+            "comments": [describe_comment(comment) for comment in comments],
+        }
 
     @server.tool()
     def read_file(path: str) -> str:
@@ -130,26 +140,32 @@ def build_server(http: httpx.Client, outage_log: Path) -> MCPServer:
     def set_labels(number: int, labels: list[str]) -> dict[str, object]:
         """Replace all of an issue's labels with the ones given."""
         check_labels(labels)
-        request_gitea("PUT", f"/issues/{number}/labels", json={"labels": labels})
-        return read_issue(number)
+        response = request_gitea(
+            "PUT", f"/issues/{number}/labels", json={"labels": labels}
+        )
+        return {"number": number, "labels": label_names(response.json())}
 
     @server.tool()
     def set_assignees(number: int, assignees: list[str]) -> dict[str, object]:
         """Replace everyone assigned to an issue with the logins given."""
-        request_gitea("PATCH", f"/issues/{number}", json={"assignees": assignees})
-        return read_issue(number)
+        response = request_gitea(
+            "PATCH", f"/issues/{number}", json={"assignees": assignees}
+        )
+        return {"number": number, "assignees": logins(response.json()["assignees"])}
 
     @server.tool()
     def set_state(number: int, state: Literal["open", "closed"]) -> dict[str, object]:
         """Close or reopen an issue."""
-        request_gitea("PATCH", f"/issues/{number}", json={"state": state})
-        return read_issue(number)
+        response = request_gitea("PATCH", f"/issues/{number}", json={"state": state})
+        return {"number": number, "state": response.json()["state"]}
 
     @server.tool()
     def add_comment(number: int, body: str) -> dict[str, object]:
         """Post a comment on an issue."""
-        request_gitea("POST", f"/issues/{number}/comments", json={"body": body})
-        return read_issue(number)
+        response = request_gitea(
+            "POST", f"/issues/{number}/comments", json={"body": body}
+        )
+        return {"number": number, "comment": describe_comment(response.json())}
 
     return server
 
