@@ -15,6 +15,21 @@ from typing import Any
 
 from rollout_engine.settings import plan_job
 
+# The world broke, so nobody knows what the agent would have done.
+BROKEN_WORLD = {"setup_error", "verification_error", "interrupted"}
+
+
+def agent_has_result(result: dict[str, Any]) -> bool:
+    """Whether the agent failed or was graded before the attempt was interrupted."""
+    for record in (result, result.get("saved") or {}):
+        outcome = (record.get("primary") or {}).get("outcome")
+        if (
+            outcome in {"agent_error", "execution_error"}
+            or record.get("grade") is not None
+        ):
+            return True
+    return False
+
 
 class Queue:
     def __init__(self, root: Path | str) -> None:
@@ -163,7 +178,50 @@ class Queue:
                 finished_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?""",
                 (status, encoded, ident),
             )
+            if self._should_retry(db, ident, status, result):
+                self._queue_again(db, ident)
             return True
+
+    def _should_retry(
+        self, db: sqlite3.Connection, ident: str, status: str, result: dict[str, Any]
+    ) -> bool:
+        if status not in BROKEN_WORLD:
+            return False
+        # The engine can be stopped after the agent has failed: that is no broken world.
+        if status == "interrupted" and agent_has_result(result):
+            return False
+        row = db.execute(
+            """SELECT j.config_json FROM attempts a JOIN jobs j ON j.id=a.job_id
+            WHERE a.id=?""",
+            (ident,),
+        ).fetchone()
+        retries = json.loads(row["config_json"]).get("retries", 0)
+        return self._count_earlier(db, ident) < retries
+
+    def _count_earlier(self, db: sqlite3.Connection, ident: str) -> int:
+        """How many attempts this one replaces, directly or through others."""
+        row = db.execute(
+            """WITH RECURSIVE earlier(id) AS (
+                SELECT predecessor FROM attempts WHERE id=?
+                UNION ALL
+                SELECT a.predecessor FROM attempts a JOIN earlier e ON a.id=e.id
+            ) SELECT COUNT(id) FROM earlier""",
+            (ident,),
+        ).fetchone()
+        return int(row[0])
+
+    def _queue_again(self, db: sqlite3.Connection, ident: str) -> str:
+        """Add a new attempt that replaces this one; this one stays as evidence."""
+        new_id = uuid.uuid4().hex
+        db.execute(
+            """INSERT INTO attempts
+            (id, job_id, task, agent_json, repeat_index, predecessor, status, created_at, artifact_relative)
+            SELECT ?, job_id, task, agent_json, repeat_index, id, 'queued',
+                strftime('%Y-%m-%dT%H:%M:%fZ','now'), ?
+            FROM attempts WHERE id=?""",
+            (new_id, new_id, ident),
+        )
+        return new_id
 
     def reconcile(self, ident: str, token: str, result: dict[str, Any]) -> bool:
         """Record trusted manual recovery, retaining the original result evidence."""
@@ -234,26 +292,12 @@ class Queue:
             return self._fetch(db, "a.status='running'", ())
 
     def retry(self, ident: str) -> str:
+        """Queue a finished attempt again because a person asked for it."""
         with self._transaction() as db:
             row = db.execute(
-                "SELECT job_id, task, agent_json, repeat_index, status FROM attempts WHERE id=?",
+                "SELECT status FROM attempts WHERE id=?",
                 (ident,),
             ).fetchone()
             if row is None or row["status"] in ("queued", "running", "needs_attention"):
                 raise ValueError("Only resolved terminal attempts can be retried")
-            new_id = uuid.uuid4().hex
-            db.execute(
-                """INSERT INTO attempts
-                (id, job_id, task, agent_json, repeat_index, predecessor, status, created_at, artifact_relative)
-                VALUES (?, ?, ?, ?, ?, ?, 'queued', strftime('%Y-%m-%dT%H:%M:%fZ','now'), ?)""",
-                (
-                    new_id,
-                    row["job_id"],
-                    row["task"],
-                    row["agent_json"],
-                    row["repeat_index"],
-                    ident,
-                    new_id,
-                ),
-            )
-            return new_id
+            return self._queue_again(db, ident)

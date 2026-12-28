@@ -87,11 +87,15 @@ def plan_job(config: Any, folder: Path) -> list[tuple[str, dict[str, Any], int]]
 
     Everything is checked here, so that a mistake is reported before anything runs.
     """
-    if not isinstance(config, dict) or set(config) - {"tasks", "agents", "repeats"}:
-        raise ValueError("a job has tasks, agents and repeats")
+    known = {"tasks", "agents", "repeats", "retries"}
+    if not isinstance(config, dict) or set(config) - known:
+        raise ValueError("a job has tasks, agents, repeats and retries")
     repeats = config.get("repeats", 1)
     if type(repeats) is not int or not 1 <= repeats <= 100:
         raise ValueError("repeats must be from 1 to 100")
+    retries = config.get("retries", 0)
+    if type(retries) is not int or not 0 <= retries <= 10:
+        raise ValueError("retries must be from 0 to 10")
     if not config.get("tasks") or not config.get("agents"):
         raise ValueError("a job needs at least one task and one agent")
     tasks = [load_task(folder / path) for path in config["tasks"]]

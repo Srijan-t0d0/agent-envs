@@ -104,3 +104,23 @@ def test_stuck_attempts_take_a_place_until_there_are_too_many(
     assert statuses[:5] == ["needs_attention", *["succeeded"] * 3, "needs_attention"]
     assert set(statuses[5:]) == {"queued"}
     assert most_after_stuck == 1
+
+
+def test_a_stopped_engine_leaves_the_retry_waiting(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def stop_during_the_attempt() -> list[dict[str, Any]]:
+        stop = asyncio.Event()
+
+        async def attempt(options: AttemptOptions) -> dict[str, Any]:
+            stop.set()
+            await asyncio.sleep(60)
+            return finished()
+
+        monkeypatch.setattr("rollout_engine.supervisor.run_attempt", attempt)
+        return await run_queue(tmp_path, stop=stop)
+
+    Queue(tmp_path).submit(config() | {"retries": 3})
+    rows = asyncio.run(stop_during_the_attempt())
+    assert [row["status"] for row in rows] == ["interrupted", "queued"]
+    assert rows[1]["predecessor"] == rows[0]["id"]

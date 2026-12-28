@@ -69,6 +69,8 @@ async def recover_attempt(root: Path, row: Message) -> Message:
         receipt = json.loads((path / "attempt.json").read_text())
         if receipt["attempt_id"] != ident or receipt["project"] != project_name(ident):
             raise RuntimeError("the receipt belongs to another attempt")
+        # Kept so that an agent that already had its result does not get another try.
+        result["saved"] = {key: receipt.get(key) for key in ("primary", "grade")}
         settings = json.loads((path / "settings.json").read_text())
         # Attempts from before there were clusters do not have this setting.
         cluster = ClusterSettings.read(settings.get("cluster"))

@@ -263,6 +263,7 @@ def test_evidence_errors_override_grade_without_changing_it(
         {"tasks": []},
         {"repeats": True},
         {"repeats": 101},
+        {"retries": -1},
         {"agents": [{"kind": "other"}]},
         {"agents": [{"kind": "solution", "api_key": "secret"}]},
         {"agents": [{"kind": "tools"}]},
@@ -278,3 +279,106 @@ def test_a_wrong_job_is_refused_before_anything_runs(
     with pytest.raises(ValueError):
         queue.submit(config() | change)
     assert queue.rows() == []
+
+
+@pytest.mark.parametrize("outcome", ["setup_error", "verification_error"])
+def test_a_broken_world_is_retried_until_the_limit(
+    tmp_path: Path, outcome: str
+) -> None:
+    queue = Queue(tmp_path)
+    queue.submit(config() | {"retries": 2})
+    ends = 0
+    while row := queue.claim("worker"):
+        assert queue.finish(row["id"], row["token"], result(outcome, None))
+        assert not queue.finish(row["id"], row["token"], result(outcome, None))
+        ends += 1
+    assert ends == 3
+    rows = queue.rows()
+    assert [row["status"] for row in rows] == [outcome] * 3
+    assert [row["predecessor"] for row in rows] == [None, rows[0]["id"], rows[1]["id"]]
+
+
+def test_a_result_and_its_retry_are_saved_together_or_not_at_all(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    queue = Queue(tmp_path)
+    queue.submit(config() | {"retries": 1})
+    row = queue.claim("worker")
+    assert row is not None
+    queue_again = Queue._queue_again
+
+    def crash_after_queueing(self: Queue, db: sqlite3.Connection, ident: str) -> str:
+        queue_again(self, db, ident)
+        raise KeyboardInterrupt
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Queue, "_queue_again", crash_after_queueing)
+        with pytest.raises(KeyboardInterrupt):
+            queue.finish(row["id"], row["token"], result("setup_error", None))
+    assert [item["status"] for item in queue.rows()] == ["running"]
+    assert queue.finish(row["id"], row["token"], result("setup_error", None))
+    assert [item["status"] for item in queue.rows()] == ["setup_error", "queued"]
+
+
+@pytest.mark.parametrize(
+    ("receipt", "interrupted", "status"),
+    [
+        (result(), False, "succeeded"),
+        (result(grade=False), False, "task_failed"),
+        (result("agent_error", None), False, "agent_error"),
+        (result("setup_error", None) | {"cleanup": {}}, False, "needs_attention"),
+        (result(grade=False), True, "interrupted"),
+        (result("agent_error", None), True, "interrupted"),
+        (
+            result("interrupted", None) | {"saved": result(grade=False)},
+            True,
+            "interrupted",
+        ),
+    ],
+)
+def test_what_an_agent_did_is_never_retried(
+    tmp_path: Path, receipt: dict[str, Any], interrupted: bool, status: str
+) -> None:
+    queue = Queue(tmp_path)
+    queue.submit(config() | {"retries": 5})
+    row = queue.claim("worker")
+    assert row is not None
+    record = queue.interrupt if interrupted else queue.finish
+    assert record(row["id"], row["token"], receipt)
+    assert [item["status"] for item in queue.rows()] == [status]
+
+
+def test_a_cancelled_attempt_is_never_retried(tmp_path: Path) -> None:
+    queue = Queue(tmp_path)
+    queue.submit(config() | {"retries": 5})
+    row = queue.claim("worker")
+    assert row is not None and queue.request_cancel(row["id"])
+    assert queue.finish(row["id"], row["token"], result("setup_error", None))
+    assert [item["status"] for item in queue.rows()] == ["cancelled"]
+
+
+def test_a_queue_from_before_retries_still_opens(tmp_path: Path) -> None:
+    ident = "a" * 32
+    with sqlite3.connect(tmp_path / "queue.sqlite3") as db:
+        db.executescript(f"""
+            CREATE TABLE jobs (
+                id TEXT PRIMARY KEY, config_json TEXT NOT NULL, created_at TEXT NOT NULL
+            );
+            CREATE TABLE attempts (
+                id TEXT PRIMARY KEY, job_id TEXT NOT NULL REFERENCES jobs(id),
+                task TEXT NOT NULL, agent_json TEXT NOT NULL, repeat_index INTEGER NOT NULL, predecessor TEXT,
+                status TEXT NOT NULL, token TEXT, owner TEXT, created_at TEXT NOT NULL,
+                claimed_at TEXT, finished_at TEXT, cancel_requested INTEGER NOT NULL DEFAULT 0,
+                artifact_relative TEXT NOT NULL, result_json TEXT
+            );
+            INSERT INTO jobs VALUES ('job', '{{"tasks": ["old"]}}', '2026');
+            INSERT INTO attempts (id, job_id, task, agent_json, repeat_index, status,
+                created_at, artifact_relative)
+            VALUES ('{ident}', 'job', 'old', '{{"kind": "nothing"}}', 0, 'queued',
+                '2026', '{ident}');
+        """)
+    queue = Queue(tmp_path)
+    row = queue.claim("worker")
+    assert row is not None and row["id"] == ident
+    assert queue.finish(ident, row["token"], result("setup_error", None))
+    assert [item["status"] for item in queue.rows()] == ["setup_error"]
