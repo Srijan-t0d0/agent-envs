@@ -1,45 +1,35 @@
 # Harbor agents
 
-- `harness_agent:HarnessAgent`: existing CaseOps MCP agent.
+- `harness_agent:HarnessAgent`: the MCP agent, for CaseOps, Gitea and Chatter.
 - `browser_agent:VisualAgent`: screenshots and bounded mouse/keyboard actions.
 - `browser_agent:BrowserCodeAgent`: Python/Playwright in a Docker Sandbox microVM.
-- `desktop_agent:DesktopAgent`: mouse and keyboard on an XFCE desktop. It works only
-  with `desktop_environment:DesktopEnvironment`; see [Desktop tasks](#desktop-tasks).
+- `desktop_agent:DesktopAgent`: mouse and keyboard on an XFCE desktop; see
+  [Desktop tasks](#desktop-tasks).
 
 The browser adapters are host-side agents. They reuse the existing model loops;
 Harbor owns trial scheduling, task services, timeouts, teardown and reward
-verification. They do not start Chatter or use the custom rollout queue.
+verification.
+
+Every agent also writes its steps as Harbor's `agent/trajectory.json`, so
+`harbor view` shows them. Its own JSONL log stays the full record.
 
 ## Browser task contract
 
-A trusted task must start its disposable UI **before agent setup**, expose it to
-the Harbor runner host, and publish `/tmp/browser-task.json` in Harbor's agent
-environment:
+The task's Compose file needs an `app` service that publishes port 8080 on this host:
 
-```json
-{"url": "http://127.0.0.1:49152/"}
+```yaml
+app:
+  ports: ["127.0.0.1::8080"]
 ```
 
-This is the only manifest field. The adapter downloads it with Harbor's file API;
-the task image does not need Python, pip or Playwright. The manifest is limited to
-4096 characters. URLs must use HTTP, numeric IPv4 loopback, an explicit nonzero
-port, and the root path, without credentials, query parameters or fragments.
+Docker picks a free port for every trial, and the adapter asks Docker Compose which one
+it was. The agent runs on this host, not in the task's containers, so the task must run
+on local Docker. The app must need no login: see [the Chatter tasks](chatter-README.md),
+where the app adds the user's token itself.
 
-**The port is on the runner host, not the task container.** Task infrastructure
-must arrange the port publication or tunnel; the adapter does not discover Docker
-addresses or create tunnels. Each concurrent trial needs its own fresh world and
-unique loopback port. A remote Harbor backend needs a trusted tunnel to the
-runner host. The task owns that tunnel's cleanup too.
-
-Use only reviewed benchmark tasks. The manifest grants access to a host loopback
-service; URL validation cannot prove service ownership. Never point it at a
-personal browser, an existing development world, or an admin endpoint. The
-existing CaseOps MCP tasks do not implement this browser contract.
-
-Keep the task verifier outside the agent interface. It must independently inspect
-the final application state and write Harbor's reward. `done`, `finish`, and a
-decision limit end an attempt; none asserts a passing grade. Match task, seed and
-browser identity across the two modes when comparing them.
+Keep the verifier outside the agent's reach. It must read the final application state
+itself and write Harbor's reward. `done`, `finish` and a decision limit end an attempt;
+none of them claims a passing grade.
 
 ### Supported web applications
 
@@ -72,7 +62,7 @@ and add the same small gateway used by Chatter (the image contains no Chatter ap
 docker build -t harness-browser-code:local packages/harness/browser_worker
 BASE_IMAGE="$(docker image inspect harness-browser-code:local --format '{{.Id}}')"
 docker build --build-arg BASE="$BASE_IMAGE" -t harness-browser-gateway:local \
-  packages/chatter-rollout/worker
+  -f packages/harness/browser_worker/Dockerfile.gateway packages/harness/browser_worker
 IMAGE="$(docker image inspect harness-browser-gateway:local --format '{{.Id}}')"
 ```
 
@@ -135,11 +125,18 @@ environment, not a host-side sandbox left by a killed process.
 `tasks/desktop-invoice-handoff` adds Chatter in the desktop's browser: read a
 request, file the invoice, post its total. Files and chat must both be right.
 
-Build the images and the frontend as described in
-[DESKTOP.md](../packages/harness/DESKTOP.md#xfce-desktop), put your image IDs in the
-job file, then run the free checks before any paid job:
+Both are ordinary Harbor tasks. The desktop is the task's main container. The agent
+runs on this host and has only the screen, mouse and keyboard, which it uses through
+Harbor's `exec`. The file task has no network. In the other, the desktop reaches the
+Chatter app but not its database or the internet.
+
+Build the images once, then run the free checks before any paid job:
 
 ```sh
+docker build --platform linux/arm64 -f packages/harness/desktop_image/Dockerfile.xfce \
+  -t agent-desktop-xfce:local packages/harness/desktop_image
+docker build -f packages/harness/desktop_image/Dockerfile.task -t desktop-world:dev .
+docker build -f packages/chatter-tasks/image/Dockerfile -t chatter-world:dev .
 PYTHONPATH=evals uv run harbor run -c evals/jobs/desktop-checks.yaml
 PYTHONPATH=evals uv run --env-file .env harbor run -c evals/jobs/desktop-qwen.yaml
 ```
@@ -148,27 +145,19 @@ In the checks, the good script and Harbor's oracle must earn 1, and the near mis
 and nop 0. The oracle's `solve.sh` runs inside the desktop, so it has no more reach
 than the agent.
 
-How a trial maps onto Harbor's phases:
+After the agent, a collect hook stops every program on the desktop and packs the files.
+Then the app stops and saves its database, as in [the Chatter tasks](chatter-README.md).
+A separate container without a network grades both.
 
-| Phase | What happens |
-| --- | --- |
-| environment start | fresh desktop (and Chatter world), checked for isolation |
-| agent | the model acts; the desktop is then frozen, read and removed |
-| verifier | `tests/test.sh` grades the saved files and SQL snapshots |
-
-If the provider or the desktop fails, the agent raises `InfrastructureError`. Harbor
-then skips grading, and the job's retry rule reruns the trial. Harbor deletes a
-retried trial's own directory, but every try stays under `runtime_root` with a
-`trial.json` naming its trial. Report how many were rerun beside the pass rate.
-
-`host_environment.py` holds what the Chatter and desktop environments share: the
-wait for Harbor's agent, and the byte-for-byte check on task scripts.
+If the provider or the desktop fails, the agent raises `InfrastructureError`, and the
+job's retry rule reruns the trial. Harbor deletes a retried trial's own directory, so
+report how many were rerun beside the pass rate.
 
 ## Offline checks
 
 ```sh
 uv run python -m unittest discover -s evals
-uv run pytest -q packages/harness/tests packages/chatter-rollout/tests
+uv run pytest -q packages/harness/tests packages/chatter-tasks/tests
 ```
 
 These cover adapter configuration, target validation, mode dispatch, host-only

@@ -1,0 +1,42 @@
+# The agent's container shares a network with the tools, not with the app or database.
+# Agents that use the screen run on the host and open the app's published port.
+services:
+  main:
+    depends_on:
+      mcp-server:
+        condition: service_healthy
+  mcp-server:
+    image: chatter-world:dev
+    command: python -m chatter.mcp_server --api http://app:8080 --host 0.0.0.0 --port 8000
+    networks: [default, world]
+    depends_on:
+      app:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('localhost', 8000))"]
+      interval: 1s
+      timeout: 5s
+      retries: 30
+  app:
+    image: chatter-world:dev
+    command: python -m chatter_tasks.world serve join-reply-v1
+    environment:
+      CHATTER_ADMIN_URL: postgresql://postgres:chatter@db:5432/postgres
+    networks: [world, screen]
+    ports: ["127.0.0.1::8080"]
+    depends_on: [db]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/ui/bootstrap')"]
+      interval: 1s
+      timeout: 5s
+      retries: 60
+  db:
+    image: postgres:18.6
+    environment:
+      POSTGRES_PASSWORD: chatter
+    networks: [world]
+    tmpfs: ["/var/lib/postgresql:size=512m"]
+networks:
+  world:
+    internal: true
+  screen: {}

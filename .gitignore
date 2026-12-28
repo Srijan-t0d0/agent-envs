@@ -12,6 +12,7 @@ jobs/
 !evals/jobs/
 .local/chatter-ui/
 .local/chatter-rollout/
+!packages/rollout-engine/jobs/
 .local/chatter-comparison/
 .local/chatter-operational-*/
 .local/docker-sandboxes/

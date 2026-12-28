@@ -50,7 +50,7 @@ cost telemetry unknown rather than reporting zero. See the
 
 `harness.visual.run_visual(provider, instruction, url, artifacts, ...)` reuses `Provider.complete(messages, tools)` and the existing OpenRouter Chat Completions provider. The directory must not exist. Default bounds are 30 decisions / 120 seconds; configurable provider and operation caps are additionally limited by the remaining deadline. Final evidence gets at most 5 extra seconds and owned-resource cleanup at most 6 extra seconds. Limits can be reduced or explicitly changed by trusted callers.
 
-C4 attach mode owns **only its fresh browser/context**. It never resets, drops, stops or owns the supplied app/server/database. Explicitly approve the disposable synthetic URL and exact intended writes before a real Chatter smoke run. Do not use the background development world. No default development ports are duplicated. This attach runner does not implement world/server ownership. The separate [trusted Chatter rollout package](../chatter-rollout/README.md) owns disposable worlds, services, SQL verification and local batches outside this loop.
+C4 attach mode owns **only its fresh browser/context**. It never resets, drops, stops or owns the supplied app/server/database. Explicitly approve the disposable synthetic URL and exact intended writes before a real Chatter smoke run. Do not use the background development world. No default development ports are duplicated. This attach runner does not implement world/server ownership. The [Harbor tasks](../../evals/README.md) own disposable worlds, services and grading outside this loop.
 
 Only one `computer_action` tool is exposed: bounded integer-coordinate click/scroll, literal text, allowlisted keys, wait or done. It cannot read DOM/locators, run code, choose navigation URLs, inspect network responses or invoke MCP/host tools. Browser operations run sequentially without mutation retries. Typing uses input events, not evaluated code or keyboard syntax. Multiple calls execute none and receive matching rejection results. Missing/duplicate IDs or unrepresentable messages terminate as protocol errors; malformed decisions count toward the limit. `done` means stop, not success.
 
@@ -71,7 +71,7 @@ Errors record exception types, not HTTP response bodies/headers. Text records re
 Small reusable seams, without a generic adapter hierarchy:
 
 - **C4b:** existing `Provider` / `OpenRouterProvider`, `harness.evidence` image/redaction/reconstruction helpers and JSON terminal conventions. The [isolated code worker](browser_worker/README.md) is implemented separately; visual permissions stay unchanged.
-- **C5:** trusted caller supplies an approved URL/readiness and owns world/server lifecycle outside the loop. [`chatter-rollout`](../chatter-rollout/README.md) implements that Chatter-specific integration; the generic harness remains world-agnostic.
+- **C5:** trusted caller supplies an approved URL/readiness and owns world/server lifecycle outside the loop. [Harbor tasks](../../evals/README.md) implement that integration; the generic harness remains world-agnostic.
 - **C7:** the existing MCP `run_episode` / CLI remain independent. No Chatter MCP adapter is added.
 
 No queue, dashboard, task library or deployment is included in this package. Docker Sandbox execution belongs only to `browser_code`; the visual runner remains screenshot-only and uses a fresh host browser.

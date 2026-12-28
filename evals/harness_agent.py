@@ -14,25 +14,31 @@ from harbor.agents.base import BaseAgent
 from harbor.agents.capabilities import AgentCapabilities
 from harbor.environments.base import BaseEnvironment
 from harbor.models.agent.context import AgentContext
+from harbor.models.trajectories import Agent
+from harbor_trajectory import write_trajectory
 
 SECONDS_BETWEEN_COPIES = 2.0
 
 
 class HarnessAgent(BaseAgent):
-    capabilities = AgentCapabilities(mcp_servers=True)
+    capabilities = AgentCapabilities(mcp_servers=True, atif=True)
 
     def __init__(
         self,
         logs_dir: Path,
         only: str | None = None,
         max_turns: int | str = 20,
+        script: str | dict[str, str] | None = None,
         **kwargs: Any,
     ) -> None:
         super().__init__(logs_dir=logs_dir, **kwargs)
         self.only = only
         self.max_turns = int(max_turns)
+        # Fixed turns instead of a model: one file, or one per task directory.
+        self.script = script
         if self.max_turns < 1:
             raise ValueError("max_turns must be at least 1")
+        self.instruction: str | None = None
 
     @staticmethod
     def name() -> str:
@@ -81,12 +87,16 @@ class HarnessAgent(BaseAgent):
     ) -> None:
         if not self.model_name:
             raise ValueError("model_name is required")
+        self.instruction = instruction
         urls = [server.url for server in self.mcp_servers if server.url]
         if len(urls) != 1:
             raise ValueError("task must declare exactly one MCP server with a URL")
-        key = (
-            self.extra_env.get("OPENROUTER_API_KEY") or os.environ["OPENROUTER_API_KEY"]
-        )
+        env = {}
+        if self.script is None:
+            env["OPENROUTER_API_KEY"] = (
+                self.extra_env.get("OPENROUTER_API_KEY")
+                or os.environ["OPENROUTER_API_KEY"]
+            )
         with tempfile.TemporaryDirectory() as directory:
             task = Path(directory) / "instruction.md"
             task.write_text(instruction)
@@ -109,11 +119,12 @@ class HarnessAgent(BaseAgent):
         ]
         if self.only:
             command.extend(["--only", self.only])
+        if self.script is not None:
+            await environment.upload_file(self._script_path(), "/tmp/script.json")
+            command.extend(["--script", "/tmp/script.json"])
         copying = asyncio.create_task(self._copy_episode_while_running(environment))
         try:
-            result = await environment.exec(
-                shlex.join(command), env={"OPENROUTER_API_KEY": key}
-            )
+            result = await environment.exec(shlex.join(command), env=env)
         finally:
             copying.cancel()
             with suppress(asyncio.CancelledError):
@@ -124,6 +135,13 @@ class HarnessAgent(BaseAgent):
             raise RuntimeError(
                 f"harness failed (exit {result.return_code}); see harness.txt"
             )
+
+    def _script_path(self) -> Path:
+        if isinstance(self.script, dict):
+            config = json.loads((self.logs_dir.parent / "config.json").read_text())
+            return Path(self.script[Path(config["task"]["path"]).name])
+        assert self.script is not None
+        return Path(self.script)
 
     async def _copy_episode_while_running(self, environment: BaseEnvironment) -> None:
         """Harbor copies the logs at the end; this lets a run be watched before that."""
@@ -136,6 +154,14 @@ class HarnessAgent(BaseAgent):
                     (self.logs_dir / "episode.jsonl").write_bytes(copy.read_bytes())
 
     def populate_context_post_run(self, context: AgentContext) -> None:
+        write_trajectory(
+            self.logs_dir / "episode.jsonl",
+            self.logs_dir,
+            agent=Agent(
+                name=self.name(), version=self.version(), model_name=self.model_name
+            ),
+            instruction=self.instruction,
+        )
         path = self.logs_dir / "summary.json"
         if not path.exists():
             return

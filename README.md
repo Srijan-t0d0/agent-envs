@@ -8,7 +8,7 @@ on the world the way a user would.
 | --- | --- | --- |
 | **CaseOps** | A small helpdesk: customers, orders, tickets, refunds and an audit log. Its rules reject invalid actions the way real software would. | MCP tools |
 | **Chatter** | A Slack-like workspace: Postgres, a Slack-shaped Web API, a React client and seeded people, channels, threads and DMs. | Screenshots, browser code (Playwright in a microVM), or MCP |
-| **Desktop** | A disposable XFCE desktop (files, editor, Firefox) behind a firewall that lets it reach Chatter and nothing else. | Screenshots with mouse and keyboard |
+| **Desktop** | A disposable XFCE desktop (files, editor, Firefox) whose network reaches Chatter and nothing else. | Screenshots with mouse and keyboard |
 | **Gitea** | A real Gitea server with a small shop repository, dozens of issues and a written issue policy. | MCP tools |
 
 Runs go through [Harbor](https://github.com/laude-institute/harbor) jobs. Each
@@ -17,7 +17,7 @@ agent's own claim of success.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/agent-envs-dark.svg">
-  <img alt="How one trial runs: a Harbor task goes to the rollout engine, which seeds a fresh world (CaseOps, Chatter or Desktop) and starts an agent that acts through MCP tools, screenshots, browser code or mouse and keys; a grader reads the final state and returns the reward" src="docs/diagrams/agent-envs-light.svg" width="100%">
+  <img alt="How one trial runs: Harbor starts a fresh world for each trial (CaseOps, Chatter, Gitea or Desktop) and an agent that acts through MCP tools, screenshots, browser code or mouse and keys; a grader reads the final state and returns the reward" src="docs/diagrams/agent-envs-light.svg" width="100%">
 </picture>
 
 ### Watch a run
@@ -74,6 +74,24 @@ trial, or its containers can't be removed afterwards, the verifier prints
 still counts such a trial as 0, so leave trials with errors out of pass rates
 and training data.
 
+## How one trial runs in Harbor
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/harbor-trial-dark.svg">
+  <img alt="Six steps of one trial: Harbor starts the task's containers, the agent works, its container is stopped, a hook saves the final state and Harbor copies it out, the world is removed, and a separate container without a network gives the reward" src="docs/diagrams/harbor-trial-light.svg" width="100%">
+</picture>
+
+## Rebuilding a small part of it
+
+To learn what Harbor does for me, I built [a small engine](packages/rollout-engine/README.md)
+that runs the same task folders. Starting containers was the easy part. The hard part was
+cleaning up after the engine itself was killed. Nothing else here depends on it.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/engine-attempt-dark.svg">
+  <img alt="Six steps in the engine: an attempt leaves the queue, its names are written down before anything starts, the agent works, the engine is killed while the agent keeps running, it starts again and stops what it can identify, and the attempt ends without a grade and can be retried" src="docs/diagrams/engine-attempt-light.svg" width="100%">
+</picture>
+
 ## Layout
 
 | Path | Contents |
@@ -81,7 +99,8 @@ and training data.
 | `packages/caseops` | CaseOps world, rules and MCP server |
 | `packages/chatter` | Chatter API, seed data and MCP server |
 | `apps/chatter-web` | Chatter React client and its Playwright tests |
-| `packages/chatter-rollout` | Fresh Chatter worlds per attempt, graders, the earlier custom queue |
+| `packages/chatter-tasks` | The Chatter tasks' worlds and graders, and the image Harbor runs them from |
+| `packages/rollout-engine` | A learning project: my own small runner for the same `tasks/`. Nothing else uses it |
 | `packages/harness` | Agent loops: MCP, screenshot, browser code, desktop |
 | `packages/gitea-world` | Seeded Gitea, its MCP server and grader |
 | `packages/shop-corpus` | Synthetic shop records: quality checks, anonymization, load and search timings |
@@ -113,6 +132,9 @@ Harbor saves rewards and usage under `jobs/`; each trial's `agent/` directory
 contains `episode.jsonl`, `summary.json`, and `harness.txt`.
 
 ### Browser agents in Harbor
+
+The six Chatter tasks run from one image; [Chatter tasks in Harbor](evals/chatter-README.md)
+shows how, and has the commands.
 
 Use `browser_agent:VisualAgent` for screenshots/actions or
 `browser_agent:BrowserCodeAgent` for isolated Python/Playwright. Both reuse the

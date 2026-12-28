@@ -1,0 +1,91 @@
+"""What to run: which agent, and the jobs that combine agents with tasks."""
+
+from dataclasses import asdict, dataclass, fields
+from pathlib import Path
+from typing import Any
+
+from harness.docker_cli import image_id
+from rollout_engine.task import load_task
+
+SCRIPTED = {"python"}
+UNSCRIPTED = {"solution", "nothing"}
+# These need a model, or a script of fixed replies that stands in for one.
+MODELS = {"tools", "visual", "browser_code", "desktop"}
+KINDS = SCRIPTED | UNSCRIPTED | MODELS
+
+
+@dataclass(frozen=True, kw_only=True)
+class AgentSettings:
+    kind: str
+    # One file, or one per task name. Paths are relative to where the job is submitted.
+    script: str | dict[str, str] | None = None
+    model: str | None = None
+    provider: str = "openrouter"
+    only: str | None = None
+    # A paid model runs only when the job says so.
+    cost_approved: bool = False
+    image: str | None = None
+    action_limit: int = 30
+    timeout: float = 300
+    provider_timeout: float = 60
+
+    def __post_init__(self) -> None:
+        if self.kind not in KINDS:
+            raise ValueError(f"agent kind must be one of {sorted(KINDS)}")
+        if self.kind in SCRIPTED and self.script is None:
+            raise ValueError(f"{self.kind} needs a script")
+        if self.kind in UNSCRIPTED and (self.script or self.model):
+            raise ValueError(f"{self.kind} takes no script or model")
+        if self.kind in MODELS:
+            if (self.script is None) == (self.model is None):
+                raise ValueError(f"{self.kind} needs either a script or a model")
+            if self.model is not None and self.cost_approved is not True:
+                raise ValueError("a model costs money: set cost_approved to true")
+        if self.kind == "browser_code":
+            if self.image is None:
+                raise ValueError("browser_code needs the gateway image's ID")
+            image_id(self.image)
+        if self.provider not in {"openrouter", "openai"}:
+            raise ValueError("provider must be openrouter or openai")
+        if self.kind == "tools" and self.provider != "openrouter":
+            raise ValueError("the tools agent calls OpenRouter only")
+        if self.action_limit < 1 or self.timeout <= 0 or self.provider_timeout <= 0:
+            raise ValueError("limits must be positive")
+
+    @classmethod
+    def read(cls, value: Any) -> "AgentSettings":
+        """Unknown keys are refused, so a key or password cannot end up in the queue."""
+        if not isinstance(value, dict) or set(value) - {f.name for f in fields(cls)}:
+            raise ValueError("unknown agent settings")
+        return cls(**value)
+
+    def script_for(self, task: str) -> Path | None:
+        script = self.script.get(task) if isinstance(self.script, dict) else self.script
+        return Path(script) if script is not None else None
+
+
+def plan_job(config: Any, folder: Path) -> list[tuple[str, dict[str, Any], int]]:
+    """Check a job and list its attempts: (task path, agent settings, repeat).
+
+    Everything is checked here, so that a mistake is reported before anything runs.
+    """
+    if not isinstance(config, dict) or set(config) - {"tasks", "agents", "repeats"}:
+        raise ValueError("a job has tasks, agents and repeats")
+    repeats = config.get("repeats", 1)
+    if type(repeats) is not int or not 1 <= repeats <= 100:
+        raise ValueError("repeats must be from 1 to 100")
+    if not config.get("tasks") or not config.get("agents"):
+        raise ValueError("a job needs at least one task and one agent")
+    tasks = [load_task(folder / path) for path in config["tasks"]]
+    planned = []
+    for value in config["agents"]:
+        agent = AgentSettings.read(value)
+        for task in tasks:
+            settings = asdict(agent)
+            if agent.script is not None:
+                script = agent.script_for(task.name)
+                if script is None or not (folder / script).is_file():
+                    raise ValueError(f"no script for {task.name}")
+                settings["script"] = str((folder / script).resolve())
+            planned += [(str(task.path), settings, index) for index in range(repeats)]
+    return planned

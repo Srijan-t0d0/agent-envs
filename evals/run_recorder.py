@@ -59,8 +59,7 @@ class RunRecorder(BaseJobPlugin):
         if hook.event in {TrialEvent.END, TrialEvent.CANCEL}:
             self.active_trials.pop(hook.trial_name, None)
         elif hook.trial_name not in self.active_trials:
-            runtime_root = hook.config.environment.kwargs.get("runtime_root")
-            self.active_trials[hook.trial_name] = ActiveTrial(folder, runtime_root)
+            self.active_trials[hook.trial_name] = ActiveTrial(folder)
 
     async def _sample_until_cancelled(self) -> None:
         transport = httpx.AsyncHTTPTransport(uds=find_docker_socket())
@@ -89,15 +88,12 @@ class RunRecorder(BaseJobPlugin):
 class ActiveTrial:
     """One running trial, and how to tell which containers are its own."""
 
-    def __init__(self, folder: Path, runtime_root: str | None) -> None:
+    def __init__(self, folder: Path) -> None:
         self.folder = folder
-        self.runtime_root = Path(runtime_root) if runtime_root else None
-        self.attempt_ids: set[str] = set()
 
     async def record_sample(
         self, docker: httpx.AsyncClient, containers: list[dict[str, Any]]
     ) -> None:
-        self._find_attempt_ids()
         own_containers = {
             name: container["Id"]
             for container in containers
@@ -126,31 +122,7 @@ class ActiveTrial:
         if project.startswith(f"{self.folder.name.lower()}__"):
             service = str(labels.get(COMPOSE_SERVICE, "container"))
             return f"grader {service}" if "__verifier" in project else service
-        for attempt_id in self.attempt_ids & set(labels.values()):
-            name = str(container["Names"][0]).lstrip("/")
-            return name.replace(attempt_id, "").strip("-_")
         return None
-
-    def _find_attempt_ids(self) -> None:
-        """Our desktop and Chatter worlds start their own containers, labelled with
-        an attempt id. The attempt's trial.json says which trial it belongs to.
-        """
-        if self.runtime_root is None:
-            return
-        for record in self.runtime_root.glob("*/trial.json"):
-            attempt = record.parent
-            if attempt.name in self.attempt_ids or belongs_to(record, self.folder.name):
-                self.attempt_ids.add(attempt.name)
-                self.attempt_ids.update(
-                    path.name for path in (attempt / "agent").glob("*") if path.is_dir()
-                )
-
-
-def belongs_to(record: Path, trial_name: str) -> bool:
-    try:
-        return bool(json.loads(record.read_text())["trial"] == trial_name)
-    except (OSError, ValueError, KeyError):  # still being written, or removed
-        return False
 
 
 async def read_usage(docker: httpx.AsyncClient, ident: str) -> dict[str, float] | None:

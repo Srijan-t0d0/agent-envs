@@ -1,0 +1,356 @@
+"""Draw the two animated README pictures: one trial in Harbor, one attempt in the engine.
+
+    uv run python docs/diagrams/lifecycles.py
+
+Each picture has six steps. An element names the steps in which it shows. Readers who
+turn motion off see the elements marked `still`, with all six captions.
+"""
+
+from html import escape
+from pathlib import Path
+
+STEP_SECONDS = 4
+STEPS = 6
+FONT = "-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif"
+MONO = "ui-monospace,SFMono-Regular,Menlo,Consolas,monospace"
+LIGHT = {
+    "text": "#1f2328",
+    "soft": "#59636e",
+    "line": "#c4cbd3",
+    "box": "#ffffff",
+    "group": "#f6f8fa",
+    "blue": "#0969da",
+    "green": "#1a7f37",
+    "red": "#cf222e",
+}
+DARK = {
+    "text": "#e6edf3",
+    "soft": "#9aa4af",
+    "line": "#424a53",
+    "box": "#161b22",
+    "group": "#0d1117",
+    "blue": "#58a6ff",
+    "green": "#3fb950",
+    "red": "#ff7b72",
+}
+
+
+class Picture:
+    def __init__(self, title: str, captions: list[str], colors: dict[str, str]) -> None:
+        self.title, self.captions, self.colors = title, captions, colors
+        self.parts: list[str] = []
+        self.styles: dict[str, str] = {}
+
+    def show(self, steps: range, content: str, *, still: bool = False) -> None:
+        """Show content during these steps (1 to 6), fading in and out."""
+        name = f"s{steps.start}_{steps.stop}"
+        start = 100 * (steps.start - 1) / STEPS
+        end = 100 * (steps.stop - 1) / STEPS
+        self.styles[name] = (
+            f"@keyframes {name}{{0%,{start:.1f}%{{opacity:0}}"
+            f"{start + 1.5:.1f}%,{end - 1:.1f}%{{opacity:1}}{end:.1f}%,100%{{opacity:0}}}}"
+            f".{name}{{animation:{name} {STEP_SECONDS * STEPS}s linear infinite}}"
+        )
+        hidden = "" if still else " moving"
+        self.parts.append(f'<g class="{name}{hidden}">{content}</g>')
+
+    def always(self, content: str) -> None:
+        self.parts.append(content)
+
+    # Shapes
+
+    def text(
+        self, x: float, y: float, words: str, *, size: float = 13, color: str = "text",
+        weight: int = 400, middle: bool = False, mono: bool = False,
+    ) -> str:  # fmt: skip
+        return (
+            f'<text x="{x}" y="{y}" font-size="{size}" font-weight="{weight}"'
+            f' fill="{self.colors[color]}"'
+            + (' text-anchor="middle"' if middle else "")
+            + (' class="mono"' if mono else "")
+            + f">{escape(words)}</text>"
+        )
+
+    def box(
+        self, x: float, y: float, w: float, h: float, *, line: str = "line",
+        fill: str = "box", dashed: bool = False, thick: float = 1.3,
+    ) -> str:  # fmt: skip
+        return (
+            f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="8"'
+            f' fill="{self.colors[fill]}" stroke="{self.colors[line]}"'
+            f' stroke-width="{thick}"'
+            + (' stroke-dasharray="5 5"' if dashed else "")
+            + "/>"
+        )
+
+    def group(self, x: float, y: float, w: float, h: float, label: str) -> str:
+        return self.box(x, y, w, h, fill="group") + self.text(
+            x + 16, y + 26, label, size=13, weight=600, color="soft"
+        )
+
+    def arrow(self, points: str, *, color: str = "blue") -> str:
+        """A path whose dashes run towards its arrowhead."""
+        return (
+            f'<path d="{points}" fill="none" stroke="{self.colors[color]}"'
+            f' stroke-width="2" class="flow" marker-end="url(#{color})"/>'
+        )
+
+    def container(
+        self, x: float, y: float, name: str, role: str, *, state: str = "running"
+    ) -> str:
+        color = {"running": "green", "stopped": "soft", "removed": "soft"}[state]
+        gone = state == "removed"
+        ink = "soft" if state != "running" else "text"
+        return (
+            self.box(x, y, 210, 58, dashed=gone, fill="group" if gone else "box")
+            + (
+                ""
+                if gone
+                else f'<circle cx="{x + 18}" cy="{y + 22}" r="5" fill="{self.colors[color]}"/>'
+            )
+            + self.text(x + 32, y + 27, name, weight=600, color=ink)
+            + self.text(x + 32, y + 45, state if state != "running" else role, size=12,
+                        color="soft")
+        )  # fmt: skip
+
+    def file(self, x: float, y: float, name: str, note: str) -> str:
+        return (
+            self.box(x, y, 226, 40)
+            + self.text(x + 12, y + 17, name, size=12, mono=True)
+            + self.text(x + 12, y + 32, note, size=11, color="soft")
+        )
+
+    def svg(self) -> str:
+        width, top = 1120, 412
+        column = (width - 40) / STEPS
+        strip = []
+        for index, caption in enumerate(self.captions):
+            x = 20 + index * column
+            lines = caption.split("\n")
+            words = "".join(
+                self.text(x + 12, top + 46 + 17 * i, line, size=12.5)
+                for i, line in enumerate(lines)
+            )
+            number = self.text(x + 12, top + 24, str(index + 1), size=14, weight=700)
+            strip.append(
+                self.box(x + 3, top, column - 6, 98, fill="group") + number + words
+            )
+        for index in range(STEPS):
+            self.show(
+                range(index + 1, index + 2),
+                f'<rect x="{23 + index * column}" y="{top}" width="{column - 6}"'
+                f' height="98" rx="8" fill="none" stroke="{self.colors["blue"]}"'
+                ' stroke-width="2.5"/>',
+            )
+        heads = "".join(
+            f'<marker id="{color}" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6"'
+            f' markerHeight="6" orient="auto"><path d="M0 0L8 4L0 8z"'
+            f' fill="{self.colors[color]}"/></marker>'
+            for color in ("blue", "green", "red")
+        )
+        css = (
+            f"text{{font-family:{FONT}}}.mono{{font-family:{MONO}}}"
+            ".flow{stroke-dasharray:7 5;animation:flow .7s linear infinite}"
+            "@keyframes flow{to{stroke-dashoffset:-12}}"
+            + "".join(self.styles.values())
+            + "@media (prefers-reduced-motion:reduce)"
+            "{*{animation:none!important}.moving{opacity:0}}"
+        )
+        return (
+            f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} 530"'
+            f' width="{width}" height="530" role="img" aria-label="{escape(self.title)}">'
+            f"<title>{escape(self.title)}</title><style>{css}</style><defs>{heads}</defs>"
+            + self.text(20, 34, self.title, size=18, weight=700)
+            + "".join(strip)
+            + "".join(self.parts)
+            + "</svg>\n"
+        )
+
+
+def harbor(colors: dict[str, str]) -> str:
+    p = Picture(
+        "One trial in Harbor",
+        [
+            "Harbor starts the\ntask's containers with\na fresh, seeded world.",
+            "The agent works. Every\nstep it takes is saved.",
+            "Harbor stops the agent's\ncontainer first, so it\ncan't act any more.",
+            "Then a hook in the app\nsaves the final state,\nand Harbor copies it out.",
+            "The whole world is\nremoved. Only the\nfiles are left.",
+            "A new container with no\nnetwork compares the\nstates: the reward.",
+        ],
+        colors,
+    )
+    p.always(p.box(20, 60, 210, 140))
+    p.always(p.text(36, 88, "harbor run", mono=True, weight=600, size=14))
+    p.always(p.text(36, 114, "every task × every agent", color="soft", size=12.5))
+    p.always(p.text(36, 136, "several trials at once,", color="soft", size=12.5))
+    p.always(p.text(36, 154, "with time limits", color="soft", size=12.5))
+    p.always(p.group(290, 60, 470, 320, "The task's containers"))
+    p.always(p.group(820, 60, 280, 320, "The trial's folder"))
+
+    main, app, db = (310, 104), (530, 194), (310, 300)
+    p.show(range(1, 2), p.arrow("M230 130H284"), still=True)
+    p.show(range(1, 3), p.container(*main, "main", "the agent's container"), still=True)
+    p.show(range(3, 5), p.container(*main, "main", "", state="stopped"))
+    p.show(range(1, 5), p.container(*app, "app", "Chatter's API"), still=True)
+    p.show(range(1, 5), p.container(*db, "db", "Postgres, seeded"), still=True)
+    # In step 6 the grader takes the app's place.
+    for place, name, last in ((main, "main", 6), (app, "app", 5), (db, "db", 6)):
+        p.show(range(5, last + 1), p.container(*place, name, "", state="removed"))
+    p.show(range(2, 3), p.arrow("M520 133H635V188") + p.arrow("M635 252V329H526"))
+    p.show(range(2, 3), p.text(560, 124, "acts", size=12, color="blue"))
+    p.show(range(4, 5), p.arrow("M740 223H830", color="green"))
+
+    p.show(
+        range(4, 7), p.file(847, 148, "baseline.json", "the world before"), still=True
+    )
+    p.show(
+        range(2, 7),
+        p.file(847, 100, "trajectory.json", "what the agent did"),
+        still=True,
+    )
+    p.show(
+        range(4, 7), p.file(847, 196, "final-state.json", "the world after"), still=True
+    )
+    p.show(
+        range(6, 7),
+        p.box(530, 186, 210, 74, line="green", thick=2)
+        + p.text(635, 216, "Grader", weight=600, middle=True, size=14)
+        + p.text(635, 238, "its own container, no network", size=12, color="soft", middle=True)
+        + p.arrow("M847 216H746", color="green")
+        + p.arrow("M635 260V324H840", color="green"),
+    )  # fmt: skip
+    p.show(
+        range(6, 7),
+        p.box(847, 300, 226, 50, line="green", thick=2)
+        + p.text(
+            960, 331, "reward: 1", weight=700, color="green", size=16, middle=True
+        ),
+        still=True,
+    )
+    return p.svg()
+
+
+def engine(colors: dict[str, str]) -> str:
+    p = Picture(
+        "My own small engine on the same tasks, and what happens when it is killed",
+        [
+            "Attempts wait in a\nSQLite queue. A free\nslot takes the next one.",
+            "The engine writes down\neach name, and only then\nstarts what it names.",
+            "The agent works in the\nsame containers Harbor\nwould start.",
+            "The engine is killed.\nThe agent and the world\nkeep running.",
+            "It starts again, reads\nits notes, and stops only\nwhat it can identify.",
+            "No grade: nobody knows\nhow it would have ended.\nA retry gets a new world.",
+        ],
+        colors,
+    )
+    p.always(p.group(20, 60, 250, 320, "Queue"))
+    p.always(p.group(560, 60, 540, 320, "One attempt"))
+
+    def row(y: float, name: str, status: str, color: str) -> str:
+        return (
+            p.box(36, y, 218, 44)
+            + p.text(48, y + 19, name, size=12, mono=True)
+            + p.text(48, y + 35, status, size=11.5, color=color, weight=600)
+        )
+
+    p.show(range(1, 2), row(100, "chatter-post", "queued", "soft"))
+    p.show(range(2, 6), row(100, "chatter-post", "running", "blue"))
+    p.show(
+        range(6, 7),
+        row(100, "chatter-post", "interrupted, no grade", "red"),
+        still=True,
+    )
+    p.always(row(152, "refund-over-limit", "queued", "soft"))
+    p.show(
+        range(6, 7),
+        row(204, "chatter-post", "queued again: a retry", "blue"),
+        still=True,
+    )
+
+    alive = p.box(320, 100, 190, 66) + p.text(
+        415, 128, "Engine", weight=600, middle=True, size=14
+    )
+    p.show(
+        range(1, 4),
+        alive
+        + p.text(415, 149, "one slot, one attempt", size=12, color="soft", middle=True),
+    )
+    p.show(
+        range(4, 5),
+        p.box(320, 100, 190, 66, line="red", dashed=True, thick=2)
+        + p.text(415, 128, "Engine", weight=600, middle=True, size=14, color="soft")
+        + p.text(415, 149, "killed", size=13, color="red", weight=700, middle=True),
+        still=True,
+    )
+    p.show(
+        range(5, 7),
+        alive
+        + p.text(
+            415, 149, "started again", size=12, color="green", weight=600, middle=True
+        ),
+    )
+    p.show(range(1, 2), p.arrow("M254 122H314"))
+    p.show(range(2, 4), p.arrow("M510 122H574"))
+    p.show(range(5, 6), p.arrow("M584 146H516"))
+
+    # The notes come first, then what they name.
+    p.always(
+        p.box(580, 100, 230, 200)
+        + p.text(596, 124, "attempt.json", mono=True, weight=600, size=13)
+    )
+    notes = (
+        "containers  rollout-3f9c…",
+        "agent       process 4127",
+        "            started 03:20:46",
+    )
+    for index, note in enumerate(notes):
+        p.show(
+            range(2, 7),
+            f'<text x="596" y="{152 + 22 * index}" font-size="11.5" xml:space="preserve"'
+            f' class="mono" fill="{colors["text"]}">{note}</text>',
+            still=True,
+        )
+    p.show(
+        range(5, 6),
+        p.text(
+            596, 238, "start time and attempt id", size=12, color="green", weight=600
+        )
+        + p.text(
+            596, 256, "both match: safe to stop", size=12, color="green", weight=600
+        ),
+        still=True,
+    )
+    p.show(
+        range(6, 7),
+        p.text(596, 238, "stopped and removed", size=12, color="green", weight=600),
+    )
+
+    agent, world = (860, 100), (860, 200)
+    p.show(range(2, 5), p.arrow("M810 168H854V130"))
+    p.show(range(2, 6), p.container(*agent, "agent", "its own process"), still=True)
+    p.show(
+        range(2, 6), p.container(*world, "app, db", "a fresh, seeded world"), still=True
+    )
+    p.show(range(3, 5), p.arrow("M965 158V194"))
+    p.show(
+        range(4, 5),
+        p.text(
+            860, 290, "still running, with nobody", size=12.5, color="red", weight=600
+        )
+        + p.text(860, 308, "to stop them", size=12.5, color="red", weight=600),
+    )
+    p.show(range(6, 7), p.container(*agent, "agent", "", state="removed"))
+    p.show(range(6, 7), p.container(*world, "app, db", "", state="removed"))
+    p.always(
+        p.text(576, 350, "If nothing goes wrong it ends like Harbor: stop the agent, save, grade, remove.",
+               size=12, color="soft")
+    )  # fmt: skip
+    return p.svg()
+
+
+if __name__ == "__main__":
+    folder = Path(__file__).parent
+    for name, draw in (("harbor-trial", harbor), ("engine-attempt", engine)):
+        for mode, colors in (("light", LIGHT), ("dark", DARK)):
+            (folder / f"{name}-{mode}.svg").write_text(draw(colors))

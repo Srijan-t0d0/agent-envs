@@ -1,0 +1,26 @@
+{
+  "tasks": [
+    "tasks/chatter-busy-react",
+    "tasks/chatter-dm-react",
+    "tasks/chatter-join-reply",
+    "tasks/chatter-post",
+    "tasks/chatter-react",
+    "tasks/chatter-thread-reply",
+    "tasks/desktop-file-invoice",
+    "tasks/desktop-invoice-handoff",
+    "tasks/gitea-assign-owners",
+    "tasks/gitea-close-stale-issues",
+    "tasks/gitea-triage-new-issues",
+    "tasks/gitea-weekly-review",
+    "tasks/refund-over-limit",
+    "tasks/triage-damaged-box"
+  ],
+  "agents": [
+    {
+      "kind": "solution"
+    },
+    {
+      "kind": "nothing"
+    }
+  ]
+}

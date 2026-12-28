@@ -5,13 +5,15 @@ import asyncio
 import json
 import os
 import sys
+from contextlib import AbstractAsyncContextManager, nullcontext
 from pathlib import Path
 
 from mcp import Client
 
 from harness.loop import run_episode
 from harness.model_client import open_provider, pinned
-from harness.openrouter import ProviderError
+from harness.openrouter import OpenRouterProvider, ProviderError
+from harness.provider import ScriptedProvider, load_script
 
 
 async def main() -> int:
@@ -52,20 +54,28 @@ async def main() -> int:
     parser.add_argument(
         "--only", help="pin one host, e.g. open-inference; no fallbacks"
     )
+    parser.add_argument(
+        "--script", type=Path, help="replay these JSON turns; no model is called"
+    )
     args = parser.parse_args()
 
     # Prepare host-side logging and credentials before opening either network client.
     args.log.parent.mkdir(parents=True, exist_ok=True)
     key = os.environ.get("OPENROUTER_API_KEY", "")
-    if not key:
+    if not key and args.script is None:
         raise SystemExit(
             "OPENROUTER_API_KEY is not set (try: uv run --env-file .env ...)"
         )
     # Explicit host pinning disables fallbacks; sorting only influences provider selection.
     routing = pinned(args.only) or ({"sort": args.sort} if args.sort else None)
+    model: AbstractAsyncContextManager[ScriptedProvider | OpenRouterProvider]
+    if args.script is not None:
+        model = nullcontext(ScriptedProvider(load_script(args.script)))
+    else:
+        model = open_provider(args.model, key, routing=routing, timeout=120)
     # Both client connections are scoped to the episode and close on failure as well as success.
     async with (
-        open_provider(args.model, key, routing=routing, timeout=120) as provider,
+        model as provider,
         Client(args.mcp_url) as client,
     ):
         episode = None

@@ -1,0 +1,26 @@
+{
+  "tasks": [
+    "tasks/desktop-file-invoice",
+    "tasks/desktop-invoice-handoff"
+  ],
+  "agents": [
+    {
+      "kind": "desktop",
+      "action_limit": 50,
+      "timeout": 600,
+      "script": {
+        "desktop-file-invoice": "evals/good/desktop/file-invoice.json",
+        "desktop-invoice-handoff": "evals/good/desktop/invoice-handoff.json"
+      }
+    },
+    {
+      "kind": "desktop",
+      "action_limit": 50,
+      "timeout": 600,
+      "script": {
+        "desktop-file-invoice": "evals/bad/desktop/file-invoice-not-renamed.json",
+        "desktop-invoice-handoff": "evals/bad/desktop/invoice-handoff-not-posted.json"
+      }
+    }
+  ]
+}

@@ -82,3 +82,12 @@ unchanged. `readiness` reports `panel`, `desktop`, `files`, `browser` and
 `started` in place of `editor`. The host must unpack any starting files into
 `/workspace` **before** it sends the password, which is what starts the desktop.
 Set `DESKTOP_APP_URL` to open Firefox on that address at startup.
+
+## Task image
+
+`Dockerfile.task` adds what a Harbor task needs to run the XFCE desktop as its main
+container. Build it from the repository root:
+
+```sh
+docker build -f packages/harness/desktop_image/Dockerfile.task -t desktop-world:dev .
+```

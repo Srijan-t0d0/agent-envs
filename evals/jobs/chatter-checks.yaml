@@ -1,0 +1,40 @@
+# Offline checks with the MCP tools, no model calls. chatter-screen-checks.yaml has the
+# screenshot and browser-code agents. Build the image first:
+#   docker build -f packages/chatter-tasks/image/Dockerfile -t chatter-world:dev .
+#   PYTHONPATH=evals .venv/bin/harbor run -c evals/jobs/chatter-checks.yaml
+# Expected reward: the oracle and every good script 1; nop and every near miss 0.
+jobs_dir: runs/chatter/jobs
+n_attempts: 1
+n_concurrent_trials: 2
+retry:
+  max_retries: 0
+tasks:
+  - path: tasks/chatter-post
+  - path: tasks/chatter-thread-reply
+  - path: tasks/chatter-react
+  - path: tasks/chatter-join-reply
+  - path: tasks/chatter-dm-react
+  - path: tasks/chatter-busy-react
+agents:
+  - name: oracle
+  - name: nop
+  - import_path: harness_agent:HarnessAgent
+    model_name: good
+    kwargs:
+      script:
+        chatter-post: evals/good/chatter/post-mcp.json
+        chatter-thread-reply: evals/good/chatter/thread-reply-mcp.json
+        chatter-react: evals/good/chatter/react-mcp.json
+        chatter-join-reply: evals/good/chatter/join-reply-mcp.json
+        chatter-dm-react: evals/good/chatter/dm-react-mcp.json
+        chatter-busy-react: evals/good/chatter/busy-react-mcp.json
+  - import_path: harness_agent:HarnessAgent
+    model_name: near-miss
+    kwargs:
+      script:
+        chatter-post: evals/bad/chatter/post-wrong-channel-mcp.json
+        chatter-thread-reply: evals/bad/chatter/thread-reply-wrong-thread-mcp.json
+        chatter-react: evals/bad/chatter/react-wrong-message-mcp.json
+        chatter-join-reply: evals/bad/chatter/join-reply-top-level-mcp.json
+        chatter-dm-react: evals/bad/chatter/dm-react-own-reply-mcp.json
+        chatter-busy-react: evals/bad/chatter/busy-react-decoy-mcp.json

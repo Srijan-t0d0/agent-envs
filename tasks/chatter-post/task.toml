@@ -1,16 +1,28 @@
 schema_version = "1.4"
+artifacts = [{ source = "/evidence", service = "app" }]
 
 [task]
 name = "chatter/post"
-version = "0.1.0"
+version = "0.2.0"
 description = "Post one message to the general channel."
 
 [agent]
 timeout_sec = 240.0
 
 [verifier]
+environment_mode = "separate"
 timeout_sec = 120.0
+network_mode = "no-network"
+
+[[verifier.collect]]
+service = "app"
+command = "python -m chatter_tasks.world finish"
 
 [environment]
 network_mode = "public"
 build_timeout_sec = 120.0
+
+[[environment.mcp_servers]]
+name = "chatter"
+transport = "streamable-http"
+url = "http://mcp-server:8000/mcp"

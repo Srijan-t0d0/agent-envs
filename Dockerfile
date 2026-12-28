@@ -12,7 +12,8 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 # member, so their pyproject files are needed; none of them is installed here.
 COPY pyproject.toml uv.lock ./
 COPY packages/chatter/pyproject.toml ./packages/chatter/
-COPY packages/chatter-rollout/pyproject.toml ./packages/chatter-rollout/
+COPY packages/rollout-engine/pyproject.toml ./packages/rollout-engine/
+COPY packages/chatter-tasks/pyproject.toml ./packages/chatter-tasks/
 COPY packages/dashboard/pyproject.toml ./packages/dashboard/
 COPY packages/gitea-world/pyproject.toml ./packages/gitea-world/
 COPY packages/harness/pyproject.toml ./packages/harness/

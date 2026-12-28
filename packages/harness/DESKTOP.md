@@ -24,7 +24,8 @@ desktops' entry points at the end.
 | `desktop_tasks.py` | starting files and the exact expected result |
 | `desktop_agent.py` | the model loop |
 | `desktop_session.py` | own one XFCE attempt from start to removal; audit what is left |
-| `desktop_verify.py` | turn a finished attempt's saved evidence into a reward |
+| `desktop_seed.py`, `desktop_trial.py`, `desktop_verify.py` | inside a Harbor task: write the starting files, start and finish the desktop, grade it |
+| `desktop_client.py` | the same agent loop on a task's desktop, which somebody else starts and removes |
 | `desktop_check.py`, `desktop_faults.py`, `desktop_probe.py`, `desktop_cli.py` | acceptance, fault cases, coordinate probe, commands |
 
 ## Boundary
@@ -131,7 +132,7 @@ Use the existing environment without changing it or creating a second project:
 
 ```sh
 cd "$(git rev-parse --show-toplevel)"
-export PYTHONPATH="$PWD/packages/harness/src:$PWD/packages/caseops/src:$PWD/packages/chatter/src:$PWD/packages/chatter-rollout/src"
+export PYTHONPATH="$PWD/packages/harness/src:$PWD/packages/caseops/src:$PWD/packages/chatter/src"
 PY=.venv/bin/python
 
 docker build --platform linux/arm64 -t agent-desktop:local packages/harness/desktop_image
@@ -377,19 +378,9 @@ in #general; the agent finds it in the files, files it, and posts its total.
 Files are graded from the frozen desktop and Chatter from SQL snapshots, and the
 attempt passes only if both do.
 
-It runs as a Harbor job; see
-[the adapter guide](../../evals/README.md#desktop-tasks). Build its frontend first:
-
-```sh
-(cd apps/chatter-web && npx vite build --outDir ../../runs/desktop-frontend)
-```
-
-The browser reaches Chatter and nothing else. The app listens on the Mac's
-loopback; a forwarder in the sidecar passes that single port through. The guard
-table lets out only packets carrying the forwarder's mark, to that one address
-and port. Setting a mark needs `NET_ADMIN`, which the desktop does not have. The
-isolation check proves that the app is reachable, and that the same host address
-is not, either directly or on another port.
+It runs as a Harbor task; see [the adapter guide](../../evals/README.md#desktop-tasks).
+There the desktop has no firewall sidecar: Docker's internal networks connect it to the
+app and nothing else.
 
 Model results: [desktop report](../../evals/reports/desktop-qwen.md).
 

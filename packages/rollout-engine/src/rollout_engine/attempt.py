@@ -1,0 +1,199 @@
+"""One agent attempt at one task, from an empty folder to a grade.
+
+The order at the end is what makes the grade trustworthy: stop the agent, save the
+final state, grade it, and only then delete the world. Every step runs even when an
+earlier one failed, and a state that is not known is never graded as a failure.
+"""
+
+import asyncio
+import json
+import os
+import re
+import sys
+import uuid
+from dataclasses import asdict, dataclass
+from pathlib import Path
+
+from harness.evidence import save
+from harness.model_client import SERVICES
+from harness.sandbox import recover_sandbox
+from rollout_engine.containers import Containers, project_name, remove_everything
+from rollout_engine.processes import Processes, environment, uninterrupted
+from rollout_engine.receipt import Message, Receipt, State
+from rollout_engine.settings import AgentSettings
+from rollout_engine.task import load_task
+
+SAVE_SECONDS = 180
+DELETE_SECONDS = 120
+
+
+@dataclass(frozen=True, kw_only=True)
+class AttemptOptions:
+    root: Path
+    task: Path
+    agent: AgentSettings
+    attempt_id: str | None = None
+
+    def __post_init__(self) -> None:
+        if self.attempt_id is not None and not re.fullmatch(
+            r"[0-9a-f]{32}", self.attempt_id
+        ):
+            raise ValueError("Invalid attempt ID")
+
+
+class Attempt:
+    def __init__(self, options: AttemptOptions) -> None:
+        self.agent = options.agent
+        self.task = load_task(options.task)
+        self.ident = options.attempt_id or uuid.uuid4().hex
+        self.path = (options.root / self.ident).resolve()
+        self.sandbox = f"rollout-{self.ident}-code"
+        self.receipt = Receipt(
+            self.path / "attempt.json",
+            {
+                "attempt_id": self.ident,
+                "task": self.task.name,
+                "agent": self.agent.kind,
+                "project": project_name(self.ident),
+                "sandbox": self.sandbox if self.agent.kind == "browser_code" else None,
+                "processes": {},
+                "primary": None,
+                "grade": None,
+                "usage": None,
+                "cost_usd": None,
+                "writes_stopped": False,
+                "cleanup": {"status": "pending", "errors": [], "residual": []},
+            },
+        )
+        self.processes = Processes(self.receipt)
+        self.containers = Containers(self.ident, self.task, self.path)
+
+    def reserve(self) -> None:
+        """Make the folder and write down every name before creating anything."""
+        self.path.mkdir(parents=True, exist_ok=False)
+        self.path.chmod(0o700)
+        save(
+            self.path / "settings.json",
+            {
+                "attempt_id": self.ident,
+                "task": str(self.task.path),
+                "agent": asdict(self.agent),
+            },
+        )
+        self.receipt.save()
+
+    async def set_up(self) -> None:
+        await self.containers.start(self.processes)
+
+    async def run_agent(self) -> None:
+        self.receipt.move_to(State.EXECUTION)
+        env = environment()
+        if self.agent.model is not None:
+            name = SERVICES[self.agent.provider].key_name
+            env[name] = os.environ[name]
+        await self.processes.run(
+            *("agent", sys.executable, "-m", "rollout_engine.agent", str(self.path)),
+            env=env,
+            timeout=self.task.agent_timeout,
+        )
+        outcome = json.loads((self.path / "agent" / "outcome.json").read_text())
+        self.receipt["primary"] = {
+            "outcome": "completed" if outcome["finished"] else "agent_error",
+            "stop_reason": outcome["stop_reason"],
+            "error": outcome["error"],
+        }
+        self.receipt["usage"] = outcome["usage"]
+        self.receipt["cost_usd"] = outcome["cost_usd"]
+
+    def record_cancelled(self) -> None:
+        self.receipt["primary"] = {"outcome": "cancelled", "phase": self.receipt.state}
+
+    def record_failure(self, error: Exception) -> None:
+        self.receipt["primary"] = {
+            "outcome": f"{self.receipt.state}_error",
+            "type": type(error).__name__,
+            "message": str(error)[:500],
+        }
+
+    async def finish(self) -> None:
+        """Stop, save, grade, delete."""
+        agent_ran = self.receipt.state is State.EXECUTION
+        self.receipt.move_to(State.VERIFICATION)
+        self.receipt.try_save()
+        await self._stop_agent()
+        if agent_ran and self.receipt["writes_stopped"]:
+            await self._grade()
+        self.receipt.try_save()  # the grade is kept even if deleting goes wrong
+        await self._delete()
+        cleanup = self.receipt["cleanup"]
+        failed = cleanup["errors"] or cleanup["residual"]
+        cleanup["status"] = "failed" if failed else "complete"
+        self.receipt.move_to(State.TERMINAL)
+        self.receipt.try_save()
+
+    async def _stop_agent(self) -> None:
+        """Afterwards nothing outside the task's containers acts for the agent."""
+        try:
+            await self.processes.stop("agent")
+            if self.receipt["sandbox"] and (self.path / "code-sandbox.json").exists():
+                async with asyncio.timeout(DELETE_SECONDS):
+                    errors = await recover_sandbox(
+                        self.path / "code-sandbox.json",
+                        self.sandbox,
+                        str(self.agent.image),
+                    )
+                self.receipt["cleanup"]["errors"].extend(errors)
+                if errors:
+                    return
+            self.receipt["writes_stopped"] = True
+        except Exception as error:  # noqa: BLE001 - an agent that may still run is not graded
+            self.receipt.add_cleanup_error("agent", type(error).__name__)
+
+    async def _grade(self) -> None:
+        """Grade only what was saved after the agent stopped; otherwise leave it unknown."""
+        try:
+            async with asyncio.timeout(SAVE_SECONDS):
+                problems = await self.containers.save_final_state()
+            reward, reason = await self.containers.grade(self.processes)
+            self.receipt["reward"] = reward
+            self.receipt["grade"] = None if reward is None else reward == 1
+            self.receipt["verification"] = {"reason": reason, "problems": problems}
+        except Exception as error:  # noqa: BLE001 - an unknown state is not a failing grade
+            self.receipt["verification"] = {
+                "reason": f"{type(error).__name__}: {error}"[:500]
+            }
+        if self.receipt["grade"] is None:
+            try:
+                await self.containers.save_logs()
+            except Exception as error:  # noqa: BLE001 - they only help to find the reason
+                self.receipt.add_evidence_errors(type(error).__name__)
+
+    async def _delete(self) -> None:
+        try:
+            async with asyncio.timeout(DELETE_SECONDS):
+                residual = await remove_everything(self.ident)
+            self.receipt["cleanup"]["residual"] = residual
+        except Exception as error:  # noqa: BLE001 - name what may still be there
+            self.receipt.add_cleanup_error(
+                self.receipt["project"], type(error).__name__
+            )
+
+
+async def run_attempt(options: AttemptOptions) -> Message:
+    """Run one attempt and return its receipt. Cancelling still cleans up first."""
+    attempt = Attempt(options)
+    attempt.reserve()
+    cancelled = False
+    try:
+        await attempt.set_up()
+        await attempt.run_agent()
+    except asyncio.CancelledError:
+        cancelled = True
+        attempt.record_cancelled()
+    except Exception as error:  # noqa: BLE001 - recorded, and the world is still cleaned up
+        attempt.record_failure(error)
+    finally:
+        _, cancelled_again = await uninterrupted(attempt.finish())
+    if cancelled or cancelled_again:
+        raise asyncio.CancelledError
+    return {**attempt.receipt.fields, "artifacts": str(attempt.path)}

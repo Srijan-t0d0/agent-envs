@@ -1,27 +1,16 @@
 # Run from the repository root with the evals modules importable:
 #   PYTHONPATH=evals .venv/bin/harbor run -c evals/jobs/chatter-calibrated.yaml
-# ChatterEnvironment picks each trial's door (visual, browser_code or mcp) from
-# its agent and derives the attempt id from the trial name, so one job can mix
-# agents. Images are local and immutable; build the frontend into
-# .local/chatter-calibrated/frontend first (vite build). Each trial gets a fresh
-# owned world; tests/test.sh grades the attempt's SQL snapshots.
+# Build chatter-world:dev first, see chatter-checks.yaml.
 # Paid run: 3 tasks x 3 doors x 5 attempts on one model, with the bounds of the
 # earlier access-mode comparison. Needs OPENROUTER_API_KEY. No retries, so a
 # failed trial is reported, not re-run.
-jobs_dir: .local/chatter-calibrated/jobs
+jobs_dir: runs/chatter/jobs
 n_attempts: 5
 # Three trials at a time (raised after a clean concurrency-1 checks job);
 # wall times include that contention.
 n_concurrent_trials: 3
 retry:
   max_retries: 0
-environment:
-  import_path: chatter_environment:ChatterEnvironment
-  kwargs:
-    postgres_image: sha256:3a4264520e121176619f54ff867d12774bc81e95e7b84db58d63bccdb6144b81
-    code_image: sha256:ed64422770125bb6a1756b916797a353df632a8075a55d1154914730bba4ca3d
-    frontend: .local/chatter-calibrated/frontend
-    runtime_root: .local/chatter-calibrated/worlds
 tasks:
   - path: tasks/chatter-join-reply
   - path: tasks/chatter-dm-react
@@ -48,13 +37,7 @@ agents:
       provider_timeout: 60
       operation_timeout: 10
       execution_timeout: 15
-  - import_path: mcp_agent:McpAgent
+  - import_path: harness_agent:HarnessAgent
     model_name: qwen/qwen4-35b-a3b
     kwargs:
-      provider: openrouter
-      cost_approved: true
-      action_limit: 30
-      timeout: 180
-      provider_timeout: 60
-      operation_timeout: 10
-      execution_timeout: 15
+      max_turns: 30

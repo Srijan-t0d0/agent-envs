@@ -15,10 +15,9 @@ immutable image must match the invocation. Its `start_app()` hook provisions the
 owned loopback endpoint; `start()` still enforces the original container and
 kernel audits before code execution. `checkpoint()` runs only after worker
 removal. These hooks do not add a URL flag, host networking or a sandbox fallback.
-The separate [Chatter rollout package](../../chatter-rollout/README.md) uses a
-network-none stdio gateway and external SQL verifier for disposable authenticated
-Chatter worlds. Its own receipts, not the synthetic-form demonstration below,
-provide Chatter integration evidence.
+`harness.loopback_runtime` uses them to give a task's web app, and nothing else, to the
+worker: `gateway.py` and `Dockerfile.gateway` build its image. See
+[the browser agents](../../../evals/README.md#host-preparation).
 
 ## Build and run
 

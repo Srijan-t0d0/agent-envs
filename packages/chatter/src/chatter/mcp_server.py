@@ -146,7 +146,8 @@ def main() -> None:
     parser.add_argument(
         "--api", required=True, help="Chatter origin, e.g. http://127.0.0.1:PORT"
     )
-    parser.add_argument("--port", type=int, required=True, help="loopback MCP port")
+    parser.add_argument("--host", default="127.0.0.1", help="address to listen on")
+    parser.add_argument("--port", type=int, required=True, help="MCP port")
     parser.add_argument("--owner", help="attempt ownership marker for process tracking")
     args = parser.parse_args()
     token = os.environ.pop("CHATTER_MCP_TOKEN", None)
@@ -157,7 +158,7 @@ def main() -> None:
         timeout=10,
     )
     build_server(http_caller(client)).run(
-        transport="streamable-http", host="127.0.0.1", port=args.port
+        transport="streamable-http", host=args.host, port=args.port
     )
 
 

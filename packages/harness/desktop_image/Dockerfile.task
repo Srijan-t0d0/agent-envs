@@ -1,0 +1,17 @@
+# The XFCE desktop as a task's main container, with the start and finish commands and
+# the file grader. A task's own Dockerfile seeds /workspace.
+#   docker build -f packages/harness/desktop_image/Dockerfile.task -t desktop-world:dev .
+FROM agent-desktop-xfce:local
+USER root
+COPY packages/harness/src/harness/__init__.py packages/harness/src/harness/desktop_files.py \
+     packages/harness/src/harness/desktop_tasks.py packages/harness/src/harness/desktop_seed.py \
+     packages/harness/src/harness/desktop_trial.py packages/harness/src/harness/desktop_verify.py \
+     /opt/harness/harness/
+RUN mkdir /desktop-evidence && chown 1000:1000 /desktop-evidence
+# A page at http://app would lose browser features that http://127.0.0.1 has, and
+# Chatter needs one of them (crypto.randomUUID).
+RUN echo 'pref("dom.securecontext.allowlist", "app");' >> /etc/firefox-esr/desktop.js
+ENV PYTHONPATH=/opt/harness
+USER 1000:1000
+ENTRYPOINT []
+CMD ["python", "-m", "harness.desktop_trial", "start"]

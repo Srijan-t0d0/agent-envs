@@ -1,0 +1,43 @@
+{
+  "tasks": [
+    "tasks/chatter-join-reply",
+    "tasks/chatter-dm-react",
+    "tasks/chatter-busy-react"
+  ],
+  "agents": [
+    {
+      "kind": "visual",
+      "script": {
+        "chatter-join-reply": "evals/good/chatter/join-reply-visual.json",
+        "chatter-dm-react": "evals/good/chatter/dm-react-visual.json",
+        "chatter-busy-react": "evals/good/chatter/busy-react-visual.json"
+      }
+    },
+    {
+      "kind": "visual",
+      "script": {
+        "chatter-join-reply": "evals/bad/chatter/join-reply-top-level-visual.json",
+        "chatter-dm-react": "evals/bad/chatter/dm-react-own-reply-visual.json",
+        "chatter-busy-react": "evals/bad/chatter/busy-react-decoy-visual.json"
+      }
+    },
+    {
+      "kind": "browser_code",
+      "script": {
+        "chatter-join-reply": "evals/good/chatter/join-reply-browser_code.json",
+        "chatter-dm-react": "evals/good/chatter/dm-react-browser_code.json",
+        "chatter-busy-react": "evals/good/chatter/busy-react-browser_code.json"
+      },
+      "image": "sha256:ed64422770125bb6a1756b916797a353df632a8075a55d1154914730bba4ca3d"
+    },
+    {
+      "kind": "browser_code",
+      "script": {
+        "chatter-join-reply": "evals/bad/chatter/join-reply-top-level-browser_code.json",
+        "chatter-dm-react": "evals/bad/chatter/dm-react-own-reply-browser_code.json",
+        "chatter-busy-react": "evals/bad/chatter/busy-react-decoy-browser_code.json"
+      },
+      "image": "sha256:ed64422770125bb6a1756b916797a353df632a8075a55d1154914730bba4ca3d"
+    }
+  ]
+}

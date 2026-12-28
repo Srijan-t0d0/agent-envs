@@ -1,7 +1,7 @@
 """Host-side Harbor adapters for trusted, disposable single-origin browser tasks.
 
-Tasks publish /tmp/browser-task.json: {"url": "http://127.0.0.1:PORT/"}.
-The URL must reach this trial's UI from the Harbor runner host, not the container.
+The task's Compose file has an `app` service that publishes its port 8080 on this
+host's 127.0.0.1. The agents open it there; nothing runs in the task's main container.
 Harbor owns task lifecycle and verification; generated code stays inside sbx.
 provider="scripted" with script=PATH replays a fixed JSON list of turns instead
 of calling a model: each item is {"tool": NAME, "arguments": {...}} or
@@ -11,29 +11,34 @@ of calling a model: each item is {"tool": NAME, "arguments": {...}} or
 import hashlib
 import json
 import os
-import tempfile
+import re
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlsplit
 
 from harbor.agents.base import BaseAgent
+from harbor.agents.capabilities import AgentCapabilities
 from harbor.environments.base import BaseEnvironment
+from harbor.environments.docker.docker import DockerEnvironment
 from harbor.models.agent.context import AgentContext
+from harbor.models.trajectories import Agent
+from harbor_trajectory import write_trajectory
 
 from harness.attempt import check_limits
 from harness.model_client import SERVICES, open_provider, pinned
-from harness.protocol import strict_object
-from harness.provider import Message, ScriptedProvider
+from harness.provider import Message, ScriptedProvider, load_script
+
+APP = ("app", "8080")
 
 
 class BrowserAgent(BaseAgent):
     """Shared configuration and accounting; not a separate interaction mode."""
 
+    # A task may also offer MCP tools, and Harbor refuses agents that do not take them.
+    # These agents take them and leave them unused: they act through the screen only.
+    capabilities = AgentCapabilities(mcp_servers=True, atif=True)
     mode = ""
-    url_paths = frozenset({"", "/"})
-    manifest = "/tmp/browser-task.json"
     artifacts_name = "browser"
 
     def __init__(
@@ -91,6 +96,7 @@ class BrowserAgent(BaseAgent):
         if self.mode == "browser_code" and not image:
             raise ValueError("browser_code requires an immutable local gateway image")
         self.url: str | None = None
+        self.instruction: str | None = None
 
     def version(self) -> str:
         return "0.1.0"
@@ -116,39 +122,7 @@ class BrowserAgent(BaseAgent):
 
     async def setup(self, environment: BaseEnvironment) -> None:
         self.choose_script()
-        with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / "task.json"
-            try:
-                await environment.download_file(self.manifest, path)
-            except Exception as error:
-                raise RuntimeError(
-                    f"task must publish {self.manifest} before setup"
-                ) from error
-            with path.open() as source:
-                raw = source.read(4097)
-        if len(raw) > 4096:
-            raise ValueError("browser task manifest exceeds 4096 characters")
-        try:
-            manifest = strict_object(raw)
-        except (ValueError, TypeError) as error:
-            raise ValueError("browser task manifest must be a JSON object") from error
-        if set(manifest) != {"url"} or not isinstance(manifest["url"], str):
-            raise ValueError("browser task manifest must contain only a URL string")
-        url = manifest["url"]
-        parsed = urlsplit(url)
-        if (
-            parsed.scheme != "http"
-            or parsed.hostname != "127.0.0.1"
-            or parsed.port is None
-            or parsed.port == 0
-            or parsed.username is not None
-            or parsed.password is not None
-            or parsed.path not in self.url_paths
-            or parsed.query
-            or parsed.fragment
-        ):
-            raise ValueError("task URL must be http://127.0.0.1:PORT/ without secrets")
-        self.url = url
+        self.url = await published_url(environment)
 
     @asynccontextmanager
     async def open_provider(self) -> AsyncIterator[Any]:
@@ -174,7 +148,8 @@ class BrowserAgent(BaseAgent):
         self, instruction: str, environment: BaseEnvironment, context: AgentContext
     ) -> None:
         if self.url is None:
-            raise RuntimeError("setup must load the task manifest first")
+            raise RuntimeError("setup must find the app first")
+        self.instruction = instruction
         artifacts = self.logs_dir / self.artifacts_name
         async with self.open_provider() as provider:
             summary = await self.run_mode(provider, instruction, self.url, artifacts)
@@ -231,7 +206,16 @@ class BrowserAgent(BaseAgent):
         )
 
     def populate_context_post_run(self, context: AgentContext) -> None:
-        path = self.logs_dir / self.artifacts_name / "summary.json"
+        artifacts = self.logs_dir / self.artifacts_name
+        write_trajectory(
+            artifacts / "trajectory.jsonl",
+            self.logs_dir,
+            agent=Agent(
+                name=self.name(), version=self.version(), model_name=self.model_name
+            ),
+            instruction=self.instruction,
+        )
+        path = artifacts / "summary.json"
         try:
             summary = json.loads(path.read_text())
         except (FileNotFoundError, json.JSONDecodeError):
@@ -264,37 +248,21 @@ class BrowserAgent(BaseAgent):
         }
 
 
+async def published_url(environment: BaseEnvironment) -> str:
+    """Where this host reaches the trial's app; Docker picked the port."""
+    if not isinstance(environment, DockerEnvironment):
+        raise TypeError("the screen agents need a task that runs on local Docker")
+    # Harbor has no public call for this, and only it knows the trial's Compose project.
+    result = await environment._run_docker_compose_command(["port", *APP])
+    address = (result.stdout or "").strip()
+    if not re.fullmatch(r"127\.0\.0\.1:[1-9]\d*", address):
+        raise RuntimeError(f"the app must be published on 127.0.0.1, not {address!r}")
+    return f"http://{address}/"
+
+
 def trial_attempt_id(trial_name: str) -> str:
     """The attempt id a Chatter trial's environment and code sandbox share."""
     return hashlib.sha256(f"chatter-attempt:{trial_name}".encode()).hexdigest()[:32]
-
-
-def load_script(path: Path) -> list[Message]:
-    """Turn a reviewed JSON script into assistant replies for ScriptedProvider."""
-    replies: list[Message] = []
-    for number, item in enumerate(json.loads(path.read_text())):
-        if set(item) == {"content"}:
-            replies.append({"role": "assistant", "content": item["content"]})
-        elif set(item) == {"tool", "arguments"}:
-            replies.append(
-                {
-                    "role": "assistant",
-                    "content": None,
-                    "tool_calls": [
-                        {
-                            "id": f"call_{number}",
-                            "type": "function",
-                            "function": {
-                                "name": item["tool"],
-                                "arguments": json.dumps(item["arguments"]),
-                            },
-                        }
-                    ],
-                }
-            )
-        else:
-            raise ValueError(f"script item {number} must be a tool call or content")
-    return replies
 
 
 class VisualAgent(BrowserAgent):

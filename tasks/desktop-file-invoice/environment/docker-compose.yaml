@@ -1,0 +1,18 @@
+# The desktop is the main container. The agent runs outside it and has only the screen,
+# mouse and keyboard, which it uses through Harbor's exec.
+services:
+  main:
+    command: ["python", "-m", "harness.desktop_trial", "start"]
+    network_mode: none
+    init: false
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 1536m
+    memswap_limit: 1536m
+    cpus: 2
+    pids_limit: 512
+    healthcheck:
+      test: ["CMD", "test", "-f", "/home/desktop/.desktop-started"]
+      interval: 1s
+      timeout: 5s
+      retries: 90

@@ -3,3 +3,5 @@
 !Dockerfile
 !worker.py
 !fixture.py
+!Dockerfile.gateway
+!gateway.py

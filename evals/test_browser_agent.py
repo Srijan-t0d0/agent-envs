@@ -8,7 +8,7 @@ from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
 from browser_agent import BrowserCodeAgent, VisualAgent
-from harbor.environments.base import BaseEnvironment
+from harbor.environments.base import BaseEnvironment, ExecResult
 from harbor.models.agent.context import AgentContext
 from test_environment import MockEnvironment
 
@@ -16,13 +16,9 @@ IMAGE = "sha256:" + "a" * 64
 URL = "http://127.0.0.1:34567/"
 
 
-def environment(raw: str = json.dumps({"url": URL})) -> MockEnvironment:
-    async def download(source: str, target: Path) -> None:
-        assert source == "/tmp/browser-task.json"
-        target.write_text(raw)
-
+def environment(address: str = "127.0.0.1:34567\n") -> MockEnvironment:
     env = MockEnvironment()
-    env.download_mock.side_effect = download
+    env.compose_mock.return_value = ExecResult(return_code=0, stdout=address)
     return env
 
 
@@ -56,39 +52,19 @@ class BrowserAgentTest(unittest.IsolatedAsyncioTestCase):
                         **{name: value},
                     )
 
-    async def test_manifest(self) -> None:
+    async def test_the_app_must_be_published_on_loopback(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             agent = VisualAgent(Path(directory), model_name="model", cost_approved=True)
-            for raw in (
-                "x" * 4097,
-                "not JSON",
-                "[]",
-                '{"url":"http://127.0.0.1:1/", "url":"http://127.0.0.1:2/"}',
-                json.dumps({"url": URL, "image": "untrusted"}),
-                json.dumps({"url": 3}),
-                *(
-                    json.dumps({"url": url})
-                    for url in (
-                        "http://example.com:80/",
-                        "http://localhost:8000/",
-                        "http://127.0.0.1/",
-                        "http://127.0.0.1:0/",
-                        "http://user:pass@127.0.0.1:8000/",
-                        URL + "path",
-                        URL + "?secret=x",
-                        URL + "#fragment",
-                        "http://127.0.0.1:99999/",
-                    )
-                ),
-            ):
-                with self.subTest(raw=raw[:100]), self.assertRaises(ValueError):
-                    await agent.setup(environment(raw))
+            for address in ("", "0.0.0.0:8000", "127.0.0.1:0", "[::]:8000"):
+                with (
+                    self.subTest(address=address),
+                    self.assertRaisesRegex(RuntimeError, "published on 127.0.0.1"),
+                ):
+                    await agent.setup(environment(address))
             env = environment()
-            env.download_mock.side_effect = FileNotFoundError()
-            with self.assertRaisesRegex(RuntimeError, "publish"):
-                await agent.setup(env)
-            await agent.setup(environment())
+            await agent.setup(env)
             self.assertEqual(agent.url, URL)
+            env.compose_mock.assert_awaited_once_with(["port", "app", "8080"])
 
     async def test_modes_reuse_runners_without_exposing_keys_to_environment(
         self,
@@ -146,7 +122,7 @@ class BrowserAgentTest(unittest.IsolatedAsyncioTestCase):
                 scope = MockEnvironment()
                 with BaseEnvironment.scoped_exec_env(scope, agent.extra_env):
                     self.assertIsNone(BaseEnvironment._merge_env(scope, None))
-                env.download_mock.assert_awaited_once()
+                env.download_mock.assert_not_awaited()
                 env.exec_mock.assert_not_awaited()
                 env.upload_mock.assert_not_awaited()
                 runner.return_value = {**summary, "stop_reason": "timeout"}

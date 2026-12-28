@@ -160,8 +160,8 @@ await page.goto(chatter_url)</code></pre>
   <details>
     <summary>Source files</summary>
     <ul>
-      <li><a href="../../packages/chatter-rollout/src/chatter_rollout/execution.py">execution.py</a> — constructs the runtime and passes it to the browser-code harness.</li>
-      <li><a href="../../packages/chatter-rollout/src/chatter_rollout/code_runtime.py">code_runtime.py</a> — backend validation, gateway, relay, connectivity probes.</li>
+      <li><a href="../../evals/browser_agent.py">browser_agent.py</a> — constructs the runtime and passes it to the browser-code harness.</li>
+      <li><a href="../../packages/harness/src/harness/loopback_runtime.py">loopback_runtime.py</a> — backend validation, gateway, relay, connectivity probes.</li>
       <li><a href="../../packages/harness/src/harness/code_container.py">code_container.py</a> — container policy, worker transport, final capture, cleanup.</li>
       <li><a href="../../packages/harness/src/harness/sandbox.py">sandbox.py</a> — sbx creation, policy audit, image transfer, separate daemon checks.</li>
       <li><a href="../../packages/harness/browser_worker/worker.py">worker.py</a> — starts local Chromium and executes Python blocks.</li>

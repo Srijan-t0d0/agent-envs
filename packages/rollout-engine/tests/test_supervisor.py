@@ -1,0 +1,81 @@
+"""Who may run the queue, how much at once, and when it must stop."""
+
+import asyncio
+import subprocess
+import sys
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from rollout_engine.attempt import AttemptOptions
+from rollout_engine.queue import Queue
+from rollout_engine.supervisor import SupervisorLock, run_queue
+
+TASK = str(Path(__file__).resolve().parents[3] / "tasks" / "refund-over-limit")
+
+
+def config(repeats: int = 1) -> dict[str, Any]:
+    return {"tasks": [TASK], "agents": [{"kind": "nothing"}], "repeats": repeats}
+
+
+def finished(cleanup: str = "complete") -> dict[str, Any]:
+    return {
+        "primary": {"outcome": "completed"},
+        "grade": True,
+        "writes_stopped": True,
+        "cleanup": {"status": cleanup},
+    }
+
+
+def test_only_one_supervisor_per_queue(tmp_path: Path) -> None:
+    lock = SupervisorLock(tmp_path)
+    try:
+        code = (
+            "import sys; from pathlib import Path;"
+            "from rollout_engine.supervisor import SupervisorLock;"
+            "SupervisorLock(Path(sys.argv[1]))"
+        )
+        other = subprocess.run(
+            [sys.executable, "-c", code, str(tmp_path)],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert "already has a supervisor" in other.stderr
+    finally:
+        lock.close()
+
+
+def test_slots_limit_how_many_run_at_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    running = most = 0
+
+    async def attempt(options: AttemptOptions) -> dict[str, Any]:
+        nonlocal running, most
+        running += 1
+        most = max(most, running)
+        await asyncio.sleep(0.1)
+        running -= 1
+        return finished()
+
+    monkeypatch.setattr("rollout_engine.supervisor.run_attempt", attempt)
+    Queue(tmp_path).submit(config(repeats=5))
+    rows = asyncio.run(run_queue(tmp_path, slots=2))
+    assert most == 2
+    assert {row["status"] for row in rows} == {"succeeded"}
+
+
+def test_an_unclean_attempt_stops_new_work(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def attempt(options: AttemptOptions) -> dict[str, Any]:
+        return finished(cleanup="failed")
+
+    monkeypatch.setattr("rollout_engine.supervisor.run_attempt", attempt)
+    Queue(tmp_path).submit(config(repeats=2))
+    rows = asyncio.run(run_queue(tmp_path))
+    assert [row["status"] for row in rows] == ["needs_attention", "queued"]
+    with pytest.raises(RuntimeError, match="reconciliation"):
+        asyncio.run(run_queue(tmp_path))

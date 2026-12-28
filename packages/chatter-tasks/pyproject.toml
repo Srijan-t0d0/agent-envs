@@ -1,0 +1,13 @@
+[project]
+name = "chatter-tasks"
+version = "0.1.0"
+description = "Chatter tasks for Harbor: their worlds and graders."
+requires-python = ">=3.12"
+dependencies = ["chatter", "fastapi==0.162.0", "uvicorn==0.54.0", "sqlalchemy==2.1.5"]
+
+[tool.uv.sources]
+chatter = { workspace = true }
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"

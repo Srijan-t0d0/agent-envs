@@ -1,0 +1,28 @@
+{
+  "tasks": [
+    "tasks/gitea-triage-new-issues",
+    "tasks/gitea-close-stale-issues",
+    "tasks/gitea-assign-owners",
+    "tasks/gitea-weekly-review"
+  ],
+  "agents": [
+    {
+      "kind": "python",
+      "script": {
+        "gitea-triage-new-issues": "evals/bad/gitea-triage-new-issues/trusts_the_tone.py",
+        "gitea-close-stale-issues": "evals/bad/gitea-close-stale-issues/ignores_the_reply.py",
+        "gitea-assign-owners": "evals/bad/gitea-assign-owners/ignores_the_leave.py",
+        "gitea-weekly-review": "evals/bad/gitea-weekly-review/ignores_the_limit.py"
+      }
+    },
+    {
+      "kind": "python",
+      "script": {
+        "gitea-triage-new-issues": "evals/bad/gitea-triage-new-issues/touch_and_revert.py",
+        "gitea-close-stale-issues": "evals/bad/gitea-close-stale-issues/explains_itself.py",
+        "gitea-assign-owners": "evals/bad/gitea-assign-owners/touch_and_revert.py",
+        "gitea-weekly-review": "evals/bad/gitea-weekly-review/touch_and_revert.py"
+      }
+    }
+  ]
+}

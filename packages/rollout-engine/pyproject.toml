@@ -1,0 +1,13 @@
+[project]
+name = "rollout-engine"
+version = "0.2.0"
+description = "A learning project: a small runner for the task folders Harbor runs."
+requires-python = ">=3.12"
+dependencies = ["harness[browser,desktop]"]
+
+[tool.uv.sources]
+harness = { workspace = true }
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
