@@ -8,11 +8,15 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     --mount=type=bind,source=uv.lock,target=uv.lock \
     uv sync --frozen --no-install-workspace --package caseops
 
-# Then the world package only. Other members' pyproject files are copied only so
-# the lockfile matches; harness and chatter are not installed in this image.
+# Then the world package only. uv checks the lockfile against every workspace
+# member, so their pyproject files are needed; none of them is installed here.
 COPY pyproject.toml uv.lock ./
-COPY packages/harness/pyproject.toml ./packages/harness/
 COPY packages/chatter/pyproject.toml ./packages/chatter/
+COPY packages/chatter-rollout/pyproject.toml ./packages/chatter-rollout/
+COPY packages/dashboard/pyproject.toml ./packages/dashboard/
+COPY packages/gitea-world/pyproject.toml ./packages/gitea-world/
+COPY packages/harness/pyproject.toml ./packages/harness/
+COPY packages/shop-corpus/pyproject.toml ./packages/shop-corpus/
 COPY packages/caseops ./packages/caseops
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --locked --package caseops
 ENV PATH="/app/.venv/bin:$PATH"
