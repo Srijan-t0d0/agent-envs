@@ -319,3 +319,42 @@ def test_browser_code_images_and_matching_results_remain_chat_completions() -> N
         == body["messages"][1]["tool_calls"][0]["id"]
     )
     assert body["messages"][3]["content"][0]["image_url"]["url"] == image_url
+
+
+@pytest.mark.parametrize(
+    "header", ["Wed, 21 Oct 2026 07:28:00 GMT", "soon", "nan", "-1"]
+)
+def test_unusable_retry_after_falls_back_to_backoff(header: str) -> None:
+    sleeps: list[float] = []
+
+    async def sleep(delay: float) -> None:
+        sleeps.append(delay)
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(429, text="slow down", headers={"Retry-After": header})
+
+    async def main() -> None:
+        async with httpx.AsyncClient(
+            base_url="https://example.test", transport=httpx.MockTransport(handle)
+        ) as http:
+            provider = OpenRouterProvider(http, "model", backoff=0.5, sleep=sleep)
+            with pytest.raises(ProviderError, match="gave up after 3 attempts"):
+                await provider.complete([], [])
+
+    asyncio.run(main())
+    assert sleeps == [0.5, 1.0]
+
+
+@pytest.mark.parametrize("body", [{}, {"choices": []}, {"choices": None}])
+def test_reply_without_a_message_is_a_provider_error(body: dict[str, Any]) -> None:
+    async def main() -> None:
+        async with httpx.AsyncClient(
+            base_url="https://example.test",
+            transport=httpx.MockTransport(lambda _: httpx.Response(200, json=body)),
+        ) as http:
+            provider = OpenRouterProvider(http, "model")
+            with pytest.raises(ProviderError, match="reply has no message"):
+                await provider.complete([], [])
+            assert provider.calls == []
+
+    asyncio.run(main())

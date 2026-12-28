@@ -3,6 +3,7 @@
 import asyncio
 import os
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -73,7 +74,7 @@ def test_desktop_agent_loop_scripted_provider(tmp_path: Path) -> None:
         ]
     )
 
-    async def attempt() -> dict:
+    async def attempt() -> dict[str, Any]:
         desktop = Desktop(
             tmp_path,
             os.environ["HARNESS_DESKTOP_IMAGE"],

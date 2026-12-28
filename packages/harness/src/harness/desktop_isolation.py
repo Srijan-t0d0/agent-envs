@@ -3,6 +3,7 @@
 import json
 from typing import Any
 
+from harness.code_container import IsolationError
 from harness.desktop import command
 from harness.desktop_observer import observer_auth
 from harness.desktop_runtime import Desktop
@@ -43,6 +44,12 @@ if selected in probes:
 status=dict(line.split(':',1) for line in Path('/proc/self/status').read_text().splitlines() if ':' in line)
 print(json.dumps({'uid':os.getuid(),'status':{k:status[k].strip() for k in ('CapEff','NoNewPrivs','Seccomp')},'cgroup':{k:Path('/sys/fs/cgroup',k).read_text().strip() for k in ('memory.max','memory.swap.max','pids.max','cpu.max')},'network':results,'workspace_entries':sorted(p.name for p in Path('/workspace').iterdir())}))
 """
+
+
+def require(confined: bool, problem: str) -> None:
+    # Not assert: python -O removes those, and the desktop would then pass unchecked.
+    if not confined:
+        raise IsolationError(problem)
 
 
 async def isolation(desktop: Desktop) -> dict[str, Any]:
@@ -90,7 +97,7 @@ async def isolation(desktop: Desktop) -> dict[str, Any]:
                 *("app", "127.0.0.1", str(port)),
             )
         )["network"]["app"]
-        assert app["status"] == "REACHABLE"
+        require(app["status"] == "REACHABLE", "the offered app is unreachable")
         check["app"] = app
         # Only the sidecar's forwarder may use the path: not the desktop itself,
         # and not for another port on the host.
@@ -106,13 +113,16 @@ async def isolation(desktop: Desktop) -> dict[str, Any]:
         observed["dropped_packets"] = await dropped_packets() - before
         check["network"][probe] = observed
         save(desktop.path / "isolation.json", check)
-        assert observed["status"] != "REACHABLE"
+        require(observed["status"] != "REACHABLE", f"{probe} reached its destination")
         kernel_denied = observed.get("stage") == "socket" and observed.get("errno") in (
             1,
             13,
         )
         no_ipv6_route = probe == "ipv6_tcp" and observed.get("errno") in (101, 113)
-        assert observed["dropped_packets"] >= 1 or kernel_denied or no_ipv6_route
+        require(
+            observed["dropped_packets"] >= 1 or kernel_denied or no_ipv6_route,
+            f"nothing shows that {probe} was blocked",
+        )
     firewall = (
         await command("exec", desktop.name("firewall"), "nft", "list", "ruleset")
     ).decode()
@@ -130,28 +140,30 @@ async def isolation(desktop: Desktop) -> dict[str, Any]:
         desktop.receipt["observer_url"], desktop.password
     )
     save(desktop.path / "isolation.json", check)
-    assert check["uid"] == 1000
-    assert check["status"] == {
-        "CapEff": "0000000000000000",
-        "NoNewPrivs": "1",
-        "Seccomp": "2",
-    }
-    profile = desktop.profile
-    assert check["cgroup"] == {
-        "memory.max": str(profile.memory_mb * 1024 * 1024),
-        "memory.swap.max": "0",
-        "pids.max": str(profile.pids),
-        "cpu.max": f"{int(profile.cpus * 100000)} 100000",
-    }
-    assert check["outbound_dropped_packets"] >= 5
-    assert all(
-        check[k]
-        for k in (
-            "observer_auth_required",
-            "observer_wrong_password_rejected",
-            "observer_correct_password_accepted",
-        )
+    require(check["uid"] == 1000, "unexpected user")
+    require(
+        check["status"]
+        == {"CapEff": "0000000000000000", "NoNewPrivs": "1", "Seccomp": "2"},
+        "unexpected process privileges",
     )
+    profile = desktop.profile
+    require(
+        check["cgroup"]
+        == {
+            "memory.max": str(profile.memory_mb * 1024 * 1024),
+            "memory.swap.max": "0",
+            "pids.max": str(profile.pids),
+            "cpu.max": f"{int(profile.cpus * 100000)} 100000",
+        },
+        "unexpected resource limits",
+    )
+    require(check["outbound_dropped_packets"] >= 5, "too few packets were dropped")
+    for name in (
+        "observer_auth_required",
+        "observer_wrong_password_rejected",
+        "observer_correct_password_accepted",
+    ):
+        require(check[name], f"{name} is false")
     save(desktop.path / "isolation.json", check)
     versions = json.loads(
         await desktop.executor.guest("/bin/cat", "/opt/desktop/versions.json")

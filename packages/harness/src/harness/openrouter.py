@@ -1,6 +1,7 @@
 """OpenRouter chat completions with bounded retries."""
 
 import asyncio
+import math
 from collections.abc import Awaitable, Callable
 from typing import Any
 
@@ -14,6 +15,23 @@ RETRYABLE = {408, 429, 500, 502, 503, 504}
 
 class ProviderError(Exception):
     pass
+
+
+class TransientError(ProviderError):
+    """A failure that the same request may survive on a later try."""
+
+    def __init__(self, problem: str, retry_after: float | None = None) -> None:
+        super().__init__(problem)
+        self.retry_after = retry_after
+
+
+def retry_after(response: httpx.Response) -> float | None:
+    """The server's delay in seconds; None if absent, a date or not a usable number."""
+    try:
+        seconds = float(response.headers["Retry-After"])
+    except (KeyError, ValueError):
+        return None
+    return seconds if math.isfinite(seconds) and seconds >= 0 else None
 
 
 # All agent modes reuse this adapter; it requests model decisions, not browser actions.
@@ -60,42 +78,55 @@ class OpenRouterProvider:
         for attempt in range(1, self.attempts + 1):
             delay = self.backoff * 2 ** (attempt - 1)
             try:
-                response = await self.http.post("/chat/completions", json=body)
-            except httpx.TransportError as error:
-                problem = f"{type(error).__name__}: {error}"
-            else:
-                try:
-                    data = response.json()
-                except ValueError:
-                    data = None
-                # Normalize HTTP-level and JSON-embedded API errors into one retry decision.
-                code = response.status_code
-                detail = response.text[:200]
-                if isinstance(data, dict) and "error" in data:
-                    api_error = data["error"]
-                    if isinstance(api_error, dict):
-                        error_code = api_error.get("code")
-                        if type(error_code) is int:
-                            code = error_code
-                        detail = api_error.get("message", detail)
-                elif response.is_success and isinstance(data, dict):
-                    message: Message = data["choices"][0]["message"]
-                    # Keep real provider/usage metadata for the runner's evidence and totals.
-                    self.calls.append(
-                        {
-                            "provider": data.get("provider", self.default_provider),
-                            "usage": data.get("usage", {}),
-                        }
-                    )
-                    return message
-                problem = f"{code}: {detail}"
-                if code not in RETRYABLE:
-                    raise ProviderError(f"{self.name} error {problem}")
+                return await self._request(body)
+            except TransientError as error:
+                problem = str(error)
                 # Respect server pacing when supplied; otherwise use exponential backoff.
-                if "Retry-After" in response.headers:
-                    delay = float(response.headers["Retry-After"])
+                if error.retry_after is not None:
+                    delay = error.retry_after
             if attempt < self.attempts:
                 await self.sleep(delay)
         raise ProviderError(
             f"{self.name} gave up after {self.attempts} attempts; last: {problem}"
         )
+
+    async def _request(self, body: dict[str, Any]) -> Message:
+        """One model request: its message, or TransientError if a retry may help."""
+        try:
+            response = await self.http.post("/chat/completions", json=body)
+        except httpx.TransportError as error:
+            raise TransientError(f"{type(error).__name__}: {error}") from error
+        try:
+            data = response.json()
+        except ValueError:
+            data = None
+        # Normalize HTTP-level and JSON-embedded API errors into one retry decision.
+        code = response.status_code
+        detail = response.text[:200]
+        if isinstance(data, dict) and "error" in data:
+            api_error = data["error"]
+            if isinstance(api_error, dict):
+                error_code = api_error.get("code")
+                if type(error_code) is int:
+                    code = error_code
+                detail = api_error.get("message", detail)
+        elif response.is_success and isinstance(data, dict):
+            return self._accept(data)
+        problem = f"{code}: {detail}"
+        if code not in RETRYABLE:
+            raise ProviderError(f"{self.name} error {problem}")
+        raise TransientError(problem, retry_after(response))
+
+    def _accept(self, data: dict[str, Any]) -> Message:
+        try:
+            message: Message = data["choices"][0]["message"]
+        except (KeyError, IndexError, TypeError) as error:
+            raise ProviderError(f"{self.name} reply has no message") from error
+        # Keep real provider/usage metadata for the runner's evidence and totals.
+        self.calls.append(
+            {
+                "provider": data.get("provider", self.default_provider),
+                "usage": data.get("usage", {}),
+            }
+        )
+        return message

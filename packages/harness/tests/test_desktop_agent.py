@@ -100,7 +100,7 @@ def run(
     )
 
 
-SCRIPT = [
+SCRIPT: list[dict[str, Any]] = [
     {"kind": "click", "x": 200, "y": 180},
     {"kind": "type", "text": NOTE},
     {"kind": "press", "key": "Control+S"},
