@@ -20,7 +20,8 @@
     "radix-ui": "1.10.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "react-resizable-panels": "4.28.1"
+    "react-resizable-panels": "4.28.1",
+    "recharts": "3.8.0"
   },
   "devDependencies": {
     "@hey-api/openapi-ts": "0.99.0",

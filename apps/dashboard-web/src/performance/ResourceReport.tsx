@@ -1,5 +1,3 @@
-import { useState } from "react";
-
 import type { ResourceUsage, Step } from "@/client/types.gen.ts";
 import {
   Table,
@@ -28,7 +26,6 @@ export function ResourceReport({
   selectedStep,
   onSelectStep,
 }: ResourceReportProps) {
-  const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
   if (!resources)
     return (
       <NotRecorded>
@@ -42,8 +39,6 @@ export function ResourceReport({
     stepUsages: resources.steps,
     selectedStep,
     onSelectStep,
-    hoveredIndex,
-    onHover: setHoveredIndex,
   };
   return (
     <div className="space-y-4">
@@ -57,7 +52,7 @@ export function ResourceReport({
         {...sharedChartProps}
       />
       <UsageChart
-        title="Processor (CPU) cores in use"
+        title="Processor (CPU), all containers"
         points={samples.map((sample) => ({
           seconds: sample.seconds,
           value: sample.cpu_cores,
@@ -125,5 +120,5 @@ function UsageRow({
 }
 
 function formatCores(cores: number): string {
-  return cores.toFixed(2);
+  return `${cores.toFixed(2)} cores`;
 }

@@ -26,6 +26,14 @@ export function formatDuration(seconds: number | null): string {
   return `${Math.floor(wholeSeconds / 60)} min ${wholeSeconds % 60} s`;
 }
 
+/** A whole second on a time axis, such as 45s or 1m 30s. */
+export function formatMoment(seconds: number): string {
+  const minutes = Math.floor(seconds / 60);
+  const rest = seconds % 60;
+  if (minutes === 0) return `${rest}s`;
+  return rest === 0 ? `${minutes}m` : `${minutes}m ${rest}s`;
+}
+
 const SIZE_UNITS = ["B", "KB", "MB", "GB"];
 
 export function formatBytes(bytes: number): string {

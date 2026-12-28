@@ -95,7 +95,7 @@ what it took:
 - **Tools**: calls, median, slowest and total for each tool.
 - **Tokens and price**: input, how much of it was cached, output and reasoning.
 - **CPU and memory**: two graphs over the run, divided into the agent's steps, and a
-  table of what each step used.
+  table of what each step used. Point at either graph to read both at that moment.
 
 CPU and memory need Harbor's plugin option when the job runs:
 

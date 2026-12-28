@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { lazy, Suspense, type ReactNode } from "react";
 
 import type {
   Diagnosis,
@@ -7,7 +7,6 @@ import type {
   TrialDetail,
 } from "@/client/types.gen.ts";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { PerformanceReport } from "@/performance/PerformanceReport.tsx";
 import { EmptyState, Notice } from "@/shared/Notices.tsx";
 
 import { GradeReport } from "./GradeReport.tsx";
@@ -15,6 +14,12 @@ import { ScreenViewer } from "./ScreenViewer.tsx";
 import { StepDetail } from "./StepDetail.tsx";
 import { RolloutFileList } from "./RolloutFileList.tsx";
 import { WorldChangeList } from "./WorldChangeList.tsx";
+
+/** Loaded when its tab opens, because the chart library is large. */
+const PerformanceReport = lazy(async () => ({
+  default: (await import("@/performance/PerformanceReport.tsx"))
+    .PerformanceReport,
+}));
 
 type EvidenceTabsProps = {
   trial: TrialDetail;
@@ -93,12 +98,14 @@ export function EvidenceTabs({
       </EvidenceTab>
       <EvidenceTab name="performance">
         {performance && (
-          <PerformanceReport
-            performance={performance}
-            steps={steps}
-            selectedStep={step?.number}
-            onSelectStep={onSelectStep}
-          />
+          <Suspense fallback={<EmptyState>Loading…</EmptyState>}>
+            <PerformanceReport
+              performance={performance}
+              steps={steps}
+              selectedStep={step?.number}
+              onSelectStep={onSelectStep}
+            />
+          </Suspense>
         )}
       </EvidenceTab>
       <EvidenceTab name="files">
