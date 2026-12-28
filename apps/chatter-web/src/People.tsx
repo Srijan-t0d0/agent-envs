@@ -1,11 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { inviteToWorkspace, loadPeople, loadProfile, type User } from "./api";
 import { Profile, type ExistingDm, type ProfileSection } from "./Profile";
-import {
-  formatClock,
-  formatShortDateTime,
-  statusGlyph,
-} from "./identity-display";
+import { formatShortDateTime, statusGlyph } from "./identity-display";
 import { Unavailable } from "./icons";
 
 type DirectoryTab = "people" | "external" | "invitations";

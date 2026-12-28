@@ -516,7 +516,7 @@ export function Profile({
               </button>
             ) : null}
           </div>
-          {profile.email ? (
+          {profile?.email ? (
             <p className="profile-email">
               <span>
                 <strong>Email Address</strong>
@@ -551,7 +551,7 @@ export function Profile({
               Could not copy. Select and copy the email address.
             </p>
           ) : null}
-          {profile.phone ? (
+          {profile?.phone ? (
             <p>
               <strong>Phone</strong>
               <br />

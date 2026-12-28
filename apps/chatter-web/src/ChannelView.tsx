@@ -1054,7 +1054,7 @@ export function ChannelView({
                                           ? message.purpose
                                             ? `set the description to “${message.purpose}”`
                                             : "cleared the description"
-                                          : message.topic
+                                          : "topic" in message && message.topic
                                             ? `set the topic to “${message.topic}”`
                                             : "cleared the topic"}
                             .{" "}

@@ -373,7 +373,7 @@ export function InvitePeople({
                     >
                       <span className="invite-avatar" aria-hidden="true">
                         {personName(user as never)
-                          .slice(0, 1)
+                          ?.slice(0, 1)
                           .toUpperCase()}
                       </span>
                       <span>{personName(user as never)}</span>

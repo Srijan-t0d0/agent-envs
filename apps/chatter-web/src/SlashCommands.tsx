@@ -142,7 +142,7 @@ export async function runShortcut(
   id: string,
   channel: Channel,
   editorRoot: HTMLElement | null,
-): Promise<SlashOutcome> {
+): Promise<Exclude<SlashOutcome, { kind: "send" }>> {
   try {
     switch (id) {
       case "snippet":
