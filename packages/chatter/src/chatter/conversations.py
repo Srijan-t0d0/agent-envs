@@ -717,9 +717,7 @@ async def bot_profiles(
     session: AsyncSession, user_ids: set[str]
 ) -> dict[str, dict[str, Any]]:
     """Message attribution fields for authors that are app bots."""
-    rows = (
-        await session.exec(select(Bot).where(col(Bot.user_id).in_(user_ids)))
-    ).all()
+    rows = (await session.exec(select(Bot).where(col(Bot.user_id).in_(user_ids)))).all()
     if not rows:
         return {}
     team = await session.get(WorldMeta, "team_id")
@@ -829,11 +827,14 @@ async def message_objects(
         from chatter.threads import subscribed_roots
 
         subscribed = await subscribed_roots(
-            session, viewer, channel_id,
+            session,
+            viewer,
+            channel_id,
             [
                 row.ts
                 for row in rows
-                if row.thread_ts is None and (reply_counts.get(row.ts) or row.user_id == viewer.id)
+                if row.thread_ts is None
+                and (reply_counts.get(row.ts) or row.user_id == viewer.id)
             ],
         )
     messages = []
@@ -885,7 +886,8 @@ async def message_objects(
             assert viewer is not None
             message["message_link"] = (
                 await message_link_projection(session, viewer, row.message_link)
-                if row.message_link is not None else None
+                if row.message_link is not None
+                else None
             )
         if row.ts in pinned:
             message.update(pinned_to=[channel_id], pinned_by=pinned[row.ts])
@@ -1008,7 +1010,10 @@ MEMBERSHIP_EVENTS = {
 
 
 async def add_channel_event(
-    session: AsyncSession, channel: Channel, user_id: str, subtype: str,
+    session: AsyncSession,
+    channel: Channel,
+    user_id: str,
+    subtype: str,
     inviter: str | None = None,
 ) -> None:
     """Slack-style system message for join/leave/archive (no metadata values)."""
@@ -1119,12 +1124,22 @@ async def chat_post_message(
     display: bool = False,
 ) -> dict[str, Any]:
     channel, body, blocks, parent_ts = await validate_post_message(
-        session, user, args, trusted_snapshot=trusted_snapshot,
-        has_files=bool(trusted_files), allow_broadcast=True,
+        session,
+        user,
+        args,
+        trusted_snapshot=trusted_snapshot,
+        has_files=bool(trusted_files),
+        allow_broadcast=True,
     )
     # Parity batch 3 (F5): Slack accepts booleans and "true"/"1" strings.
     broadcast = args.get("reply_broadcast", False)
-    if isinstance(broadcast, str) and broadcast.lower() in ("true", "1", "false", "0", ""):
+    if isinstance(broadcast, str) and broadcast.lower() in (
+        "true",
+        "1",
+        "false",
+        "0",
+        "",
+    ):
         broadcast = broadcast.lower() in ("true", "1")
     if not isinstance(broadcast, bool):
         raise ApiError("invalid_arguments")
@@ -1157,17 +1172,23 @@ async def chat_post_message(
 
     # Posting reads everything up to the new message, as in Slack.
     await set_marker(
-        session, user.id, channel.id, message.ts,
-        thread_ts=parent_ts or 0, forward_only=True,
+        session,
+        user.id,
+        channel.id,
+        message.ts,
+        thread_ts=parent_ts or 0,
+        forward_only=True,
     )
     if commit:
         await session.commit()
     return {
         "channel": channel.id,
         "ts": ts,
-        "message": (await message_objects(
-            session, channel.id, [message], display=display, viewer=user
-        ))[0],
+        "message": (
+            await message_objects(
+                session, channel.id, [message], display=display, viewer=user
+            )
+        )[0],
     }
 
 
@@ -1191,9 +1212,10 @@ async def chat_update(
 ) -> dict[str, Any]:
     channel, message = await mutation_target(session, user, args, "update")
     removing = "attachments" in args
-    if removing and (args["attachments"] != [] or (
-        message.forward_snapshot is None and message.message_link is None
-    )):
+    if removing and (
+        args["attachments"] != []
+        or (message.forward_snapshot is None and message.message_link is None)
+    ):
         raise ApiError("invalid_arguments")
     if any(
         key in args
@@ -1276,9 +1298,18 @@ async def chat_delete(
     from chatter.models import File
 
     # Deleting the sharing message also deletes its files.
-    await delete_rows(session, list((await session.exec(
-        select(File).where(File.channel_id == channel.id, File.message_ts == message.ts)
-    )).all()))
+    await delete_rows(
+        session,
+        list(
+            (
+                await session.exec(
+                    select(File).where(
+                        File.channel_id == channel.id, File.message_ts == message.ts
+                    )
+                )
+            ).all()
+        ),
+    )
     await session.execute(  # ty: ignore[deprecated]
         delete(Reaction).where(
             col(Reaction.channel_id) == channel.id,
@@ -1441,7 +1472,9 @@ async def delete_channel(
             continue
         if table.name == "file":
             await session.exec(
-                update(table).where(table.c.channel_id == channel.id).values(channel_id=None)  # type: ignore[call-overload]
+                update(table)
+                .where(table.c.channel_id == channel.id)
+                .values(channel_id=None)  # type: ignore[call-overload]
             )
         else:
             await session.exec(delete(table).where(table.c.channel_id == channel.id))  # type: ignore[call-overload]

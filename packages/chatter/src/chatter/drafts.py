@@ -112,9 +112,7 @@ async def list_drafts(session: AsyncSession, user: User) -> list[dict[str, Any]]
                 & (col(Member.user_id) == col(Draft.user_id)),
             )
             .where(Draft.user_id == user.id, ~col(Channel.is_archived))
-            .order_by(
-                col(Draft.updated_us).desc(), Draft.channel_id, Draft.thread_ts
-            )
+            .order_by(col(Draft.updated_us).desc(), Draft.channel_id, Draft.thread_ts)
         )
     ).all()
     return [
@@ -195,7 +193,11 @@ async def send_draft(
     if thread:
         message_args["thread_ts"] = thread
     message = await chat_post_message(
-        session, user, message_args, commit=False, display=True,
+        session,
+        user,
+        message_args,
+        commit=False,
+        display=True,
         trusted_files=files,
     )
     draft.text = ""

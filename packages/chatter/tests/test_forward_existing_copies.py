@@ -54,7 +54,9 @@ def test_quote_only_copy_flattens_frozen_snapshot(
             )["ok"]
         assert api("chat.delete", {"channel": source, "ts": root})["ok"]
         assert api("conversations.leave", {"channel": source}, ben)["ok"]
-        assert not api("chat.postMessage", {"channel": source, "text": "access check"}, ben)["ok"]
+        assert not api(
+            "chat.postMessage", {"channel": source, "text": "access check"}, ben
+        )["ok"]
         assert not forward(source, root, destination, ben)["ok"]
         inaccessible_copy = forward(shared, first["ts"], source)
         assert inaccessible_copy["ok"]

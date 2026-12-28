@@ -57,7 +57,9 @@ async def auto_follow(
         await _upsert(session, user_id, channel_id, root, True)
 
 
-async def _thread_root(session: AsyncSession, user: User, args: dict[str, Any]) -> tuple[str, int]:
+async def _thread_root(
+    session: AsyncSession, user: User, args: dict[str, Any]
+) -> tuple[str, int]:
     from chatter.unreads import member_channel, parse_ts
 
     channel = await member_channel(session, user, args)
@@ -65,7 +67,10 @@ async def _thread_root(session: AsyncSession, user: User, args: dict[str, Any]) 
     message = await session.get(Message, (channel.id, ts))
     if message is None or message.subtype is not None:
         raise ApiError("thread_not_found")
-    return channel.id, message.thread_ts if message.thread_ts is not None else message.ts
+    return (
+        channel.id,
+        message.thread_ts if message.thread_ts is not None else message.ts,
+    )
 
 
 async def _implicit(
@@ -84,10 +89,15 @@ async def _implicit(
     )
     if channel_id is not None:
         query = query.where(Message.channel_id == channel_id)
-    return {(channel, int(ts)) for channel, ts in (await session.exec(query.distinct())).all()}
+    return {
+        (channel, int(ts))
+        for channel, ts in (await session.exec(query.distinct())).all()
+    }
 
 
-async def following(session: AsyncSession, user: User, channel_id: str, root: int) -> bool:
+async def following(
+    session: AsyncSession, user: User, channel_id: str, root: int
+) -> bool:
     row = await session.get(ThreadSubscription, (user.id, channel_id, root))
     if row is not None:
         return row.following
@@ -100,7 +110,11 @@ async def subscribed_roots(
     """Which of these thread roots the user follows (Slack's ``subscribed``)."""
     if not roots:
         return set()
-    result = {root for channel, root in await _implicit(session, user, channel_id) if root in roots}
+    result = {
+        root
+        for channel, root in await _implicit(session, user, channel_id)
+        if root in roots
+    }
     for row in (
         await session.exec(
             select(ThreadSubscription).where(
@@ -117,7 +131,9 @@ async def subscribed_roots(
     return result
 
 
-async def mark_unread(session: AsyncSession, user: User, args: dict[str, Any]) -> dict[str, Any]:
+async def mark_unread(
+    session: AsyncSession, user: User, args: dict[str, Any]
+) -> dict[str, Any]:
     """Thread "Mark unread": the thread read boundary moves to just before ts."""
     from chatter.unreads import format_ts, parse_ts, set_marker
 
@@ -205,7 +221,9 @@ async def followed_threads(
             continue
         own = [item.ts for item in messages if item.user_id == user.id]
         boundary = markers.get((channel_id, root_ts), max(own, default=0))
-        unread = [item for item in replies if item.ts > boundary and item.user_id != user.id]
+        unread = [
+            item for item in replies if item.ts > boundary and item.user_id != user.id
+        ]
         threads.append((replies[-1].ts, channel_id, parent, replies, unread, boundary))
     threads.sort(key=lambda item: item[0], reverse=True)
     result = []
@@ -224,7 +242,9 @@ async def followed_threads(
                 "replies": objects[1:],
                 "reply_count": len(replies),
                 "latest_reply": make_ts(latest, None),
-                "last_read": make_ts(boundary, None) if boundary else "0000000000.000000",
+                "last_read": make_ts(boundary, None)
+                if boundary
+                else "0000000000.000000",
                 "unread_count": len(unread),
             }
         )
@@ -247,13 +267,17 @@ async def send_broadcast_draft(
     if not args.get("thread_ts"):
         raise ApiError("invalid_arguments")
     result = await send_draft(session, user, args)
-    message = await session.get(Message, (result["channel"], parse_message_ts(result["ts"])))
+    message = await session.get(
+        Message, (result["channel"], parse_message_ts(result["ts"]))
+    )
     assert message is not None
     message.broadcast = True
     session.add(message)
     await session.commit()
     result["message"] = (
-        await message_objects(session, message.channel_id, [message], display=True, viewer=user)
+        await message_objects(
+            session, message.channel_id, [message], display=True, viewer=user
+        )
     )[0]
     return result
 
@@ -280,7 +304,9 @@ async def set_reply_broadcast(
     return {
         "channel": channel.id,
         "message": (
-            await message_objects(session, channel.id, [message], display=True, viewer=user)
+            await message_objects(
+                session, channel.id, [message], display=True, viewer=user
+            )
         )[0],
     }
 
@@ -319,12 +345,21 @@ def register_ui_routes(app: FastAPI) -> None:
                     if not isinstance(body, dict):
                         raise ApiError("invalid_arguments")
                     if request.url.path == "/ui/draft-send-broadcast":
-                        return {"ok": True, **await send_broadcast_draft(session, user, body)}
+                        return {
+                            "ok": True,
+                            **await send_broadcast_draft(session, user, body),
+                        }
                     if request.url.path == "/ui/reply-broadcast":
-                        return {"ok": True, **await set_reply_broadcast(session, user, body)}
+                        return {
+                            "ok": True,
+                            **await set_reply_broadcast(session, user, body),
+                        }
                     if request.url.path == "/ui/thread-unread":
                         return {"ok": True, **await mark_unread(session, user, body)}
-                    return {"ok": True, **await subscription(session, user, body, write=True)}
+                    return {
+                        "ok": True,
+                        **await subscription(session, user, body, write=True),
+                    }
                 return {
                     "ok": True,
                     **await subscription(

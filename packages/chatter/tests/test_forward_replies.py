@@ -104,7 +104,9 @@ def test_forward_reply_and_frozen_snapshot(world_url: str, dm: bool) -> None:
         if not dm:
             assert api("conversations.leave", {"channel": source}, ben)["ok"]
         actor = cho if dm else ben
-        assert not api("chat.postMessage", {"channel": source, "text": "access check"}, actor)["ok"]
+        assert not api(
+            "chat.postMessage", {"channel": source, "text": "access check"}, actor
+        )["ok"]
         inaccessible = forward("C0000GEN", posted["ts"], "C0000ENG")
         assert inaccessible["ok"]
         assert not forward("C0000ENG", inaccessible["ts"], "C0000RND", actor)["ok"]

@@ -29,7 +29,11 @@ class Session:
         if model is Channel:
             return self.channel
         if model is Member:
-            return Member(channel_id=self.channel.id, user_id=self.user.id) if self.member else None
+            return (
+                Member(channel_id=self.channel.id, user_id=self.user.id)
+                if self.member
+                else None
+            )
         if model is Message:
             return self.message
         if model is User:
@@ -38,7 +42,11 @@ class Session:
 
     async def exec(self, query):
         column = str(query.selected_columns[0])
-        return Result(self.message.deleted if column.endswith("deleted") else (42 if self.reply else None))
+        return Result(
+            self.message.deleted
+            if column.endswith("deleted")
+            else (42 if self.reply else None)
+        )
 
 
 def test_canonical_root_and_flattened_provenance() -> None:
@@ -47,11 +55,18 @@ def test_canonical_root_and_flattened_provenance() -> None:
         channel = Channel(id="C1", name="general", created=0, creator=user.id)
         message = Message(channel_id="C1", ts=123000000, user_id=user.id, text="body")
         session = Session(channel, user, message)
-        ref, immediate = await build_source(session, user, "C1", "123.000000", immediate=True)
+        ref, immediate = await build_source(
+            session, user, "C1", "123.000000", immediate=True
+        )
         link = await build_message_link(session, user, "C1", "123.000000")
         assert ref["source_thread_ts"] is None and "?" not in ref["permalink"]
-        assert immediate["thread_ts"] == "123.000000" and "?thread_ts=" in immediate["permalink"]
-        assert link["preview"]["thread_ts"] is None and link["label"] == "Ana in #general"
+        assert (
+            immediate["thread_ts"] == "123.000000"
+            and "?thread_ts=" in immediate["permalink"]
+        )
+        assert (
+            link["preview"]["thread_ts"] is None and link["label"] == "Ana in #general"
+        )
         message.text = "current"
         resolved, quote = await resolve_delivery_link(session, user, link)
         assert resolved["preview"] is None and quote["text"] == "current"
@@ -62,7 +77,9 @@ def test_canonical_root_and_flattened_provenance() -> None:
         assert link["source_channel"] == "C1" and link["preview"] == immediate
         assert link["preview"] is not immediate
         message.text = "outer"
-        _, outer = await build_source(session, user, "C1", "123.000000", immediate=False)
+        _, outer = await build_source(
+            session, user, "C1", "123.000000", immediate=False
+        )
         assert outer["text"] == "outer" and outer["thread_ts"] is None
         message.thread_ts = 120000000
         child = await build_message_link(session, user, "C1", "123.000000")
@@ -70,13 +87,21 @@ def test_canonical_root_and_flattened_provenance() -> None:
         assert "?thread_ts=120.000000&cid=C1" in child["permalink"]
         message.deleted = True
         resolved, quote = await resolve_delivery_link(session, user, link)
-        assert quote is None and resolved["label"] == "Private message" and resolved["preview"] is None
+        assert (
+            quote is None
+            and resolved["label"] == "Private message"
+            and resolved["preview"] is None
+        )
         projected = await snapshot_projection(session, user, immediate)
         assert projected["origin_deleted"] is True and projected["text"] == "body"
         cached = await snapshot_projection(session, user, immediate, cached=True)
         assert cached["origin_deleted"] is False and cached["text"] == "body"
         link["preview_enabled"] = False
         resolved, quote = await resolve_delivery_link(session, user, link)
-        assert resolved["preview"] is None and quote is None and resolved["label"] == link["label"]
+        assert (
+            resolved["preview"] is None
+            and quote is None
+            and resolved["label"] == link["label"]
+        )
 
     asyncio.run(run())

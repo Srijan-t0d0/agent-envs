@@ -201,9 +201,7 @@ async def bots_info(
 ) -> dict[str, Any]:
     bot_id = args.get("bot")
     if bot_id in (None, ""):
-        bot = (
-            await session.exec(select(Bot).where(Bot.user_id == user.id))
-        ).first()
+        bot = (await session.exec(select(Bot).where(Bot.user_id == user.id))).first()
     elif isinstance(bot_id, str):
         validate_text(bot_id, "invalid_arguments")
         bot = await session.get(Bot, bot_id)
@@ -282,7 +280,10 @@ async def chat_get_permalink(
     row = await session.get(Message, (channel_id, ts))
     if row is None or row.deleted:
         raise ApiError("message_not_found")
-    return {"channel": channel_id, "permalink": await permalink(session, channel_id, ts)}
+    return {
+        "channel": channel_id,
+        "permalink": await permalink(session, channel_id, ts),
+    }
 
 
 async def chat_post_ephemeral(

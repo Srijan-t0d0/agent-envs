@@ -184,26 +184,46 @@ def create_ui_app(url: str) -> FastAPI:
 
                         args = dict(request.query_params)
                         result = await list_sent(
-                            session, user.id, cursor=page_cursor(args),
+                            session,
+                            user.id,
+                            cursor=page_cursor(args),
                             limit=integer(args.get("limit", 100), "invalid_limit"),
                         )
                         clock = await session.get(WorldMeta, "clock_us")
                         assert clock is not None
-                        return await project_private_payload(session, user, {
-                            "ok": True, **result,
-                            "world_time": int(clock.value) // 1_000_000,
-                            "timezone": {"name": user.tz, "label": user.tz_label, "offset": user.tz_offset},
-                        })
-                    return await project_private_payload(session, user, {
-                        "ok": True,
-                        **await scheduled_ui.list_scheduled(session, user),
-                    })
+                        return await project_private_payload(
+                            session,
+                            user,
+                            {
+                                "ok": True,
+                                **result,
+                                "world_time": int(clock.value) // 1_000_000,
+                                "timezone": {
+                                    "name": user.tz,
+                                    "label": user.tz_label,
+                                    "offset": user.tz_offset,
+                                },
+                            },
+                        )
+                    return await project_private_payload(
+                        session,
+                        user,
+                        {
+                            "ok": True,
+                            **await scheduled_ui.list_scheduled(session, user),
+                        },
+                    )
                 try:
                     body = await request.json()
                 except ValueError:
                     raise ApiError("invalid_arguments") from None
                 if not isinstance(body, dict) or any(
-                    key in body for key in ("message_link", "forward_snapshot", "remove_link_preview")
+                    key in body
+                    for key in (
+                        "message_link",
+                        "forward_snapshot",
+                        "remove_link_preview",
+                    )
                 ):
                     raise ApiError("invalid_arguments")
                 if request.url.path == "/ui/draft-schedule":
@@ -213,7 +233,9 @@ def create_ui_app(url: str) -> FastAPI:
                 else:
                     action = request.url.path.removeprefix("/ui/scheduled-")
                     result = await scheduled_ui.action(session, user, action, body)
-                return await project_private_payload(session, user, {"ok": True, **result})
+                return await project_private_payload(
+                    session, user, {"ok": True, **result}
+                )
             except ApiError as exc:
                 result = await project_private_payload(
                     session, user, {"ok": False, "error": exc.code, **exc.fields}
@@ -236,17 +258,25 @@ def create_ui_app(url: str) -> FastAPI:
                 raise HTTPException(status_code=401, detail="Unauthorized")
             try:
                 if request.url.path == "/ui/compose-drafts":
-                    return await project_private_payload(session, user, {
-                        "ok": True,
-                        "drafts": await compose_drafts.list_drafts(session, user),
-                    })
+                    return await project_private_payload(
+                        session,
+                        user,
+                        {
+                            "ok": True,
+                            "drafts": await compose_drafts.list_drafts(session, user),
+                        },
+                    )
                 if request.method == "GET":
-                    return await project_private_payload(session, user, {
-                        "ok": True,
-                        "draft": await compose_drafts.get_draft(
-                            session, user, request.query_params.get("id")
-                        ),
-                    })
+                    return await project_private_payload(
+                        session,
+                        user,
+                        {
+                            "ok": True,
+                            "draft": await compose_drafts.get_draft(
+                                session, user, request.query_params.get("id")
+                            ),
+                        },
+                    )
                 try:
                     body = await request.json()
                 except ValueError:
@@ -254,10 +284,16 @@ def create_ui_app(url: str) -> FastAPI:
                 if not isinstance(body, dict):
                     raise ApiError("invalid_arguments")
                 if request.url.path != "/ui/compose-send":
-                    return await project_private_payload(session, user, {
-                        "ok": True,
-                        "draft": await compose_drafts.save_draft(session, user, body),
-                    })
+                    return await project_private_payload(
+                        session,
+                        user,
+                        {
+                            "ok": True,
+                            "draft": await compose_drafts.save_draft(
+                                session, user, body
+                            ),
+                        },
+                    )
                 if "remove_link_preview" in body:
                     raise ApiError("invalid_arguments")
                 data = compose_drafts.validate(body, user)
@@ -308,11 +344,20 @@ def create_ui_app(url: str) -> FastAPI:
                     message_args["thread_ts"] = draft.thread_ts
                 link, snapshot = (None, None)
                 if draft.message_link is not None:
-                    await lock_channels(session, {channel_id, draft.message_link["source_channel"]})
-                    link, snapshot = await resolve_delivery_link(session, user, draft.message_link)
+                    await lock_channels(
+                        session, {channel_id, draft.message_link["source_channel"]}
+                    )
+                    link, snapshot = await resolve_delivery_link(
+                        session, user, draft.message_link
+                    )
                 result = await chat_post_message(
-                    session, user, message_args, commit=False, trusted_snapshot=snapshot,
-                    trusted_message_link=link, display=True,
+                    session,
+                    user,
+                    message_args,
+                    commit=False,
+                    trusted_snapshot=snapshot,
+                    trusted_message_link=link,
+                    display=True,
                 )
                 if group_name is not None:
                     await update_group_name(session, user, *group_name)
@@ -323,11 +368,15 @@ def create_ui_app(url: str) -> FastAPI:
                 draft.revision += 1
                 session.add(draft)
                 await session.commit()
-                return await project_private_payload(session, user, {
-                    "ok": True,
-                    **result,
-                    "draft": compose_drafts.projection(draft.id, draft),
-                })
+                return await project_private_payload(
+                    session,
+                    user,
+                    {
+                        "ok": True,
+                        **result,
+                        "draft": compose_drafts.projection(draft.id, draft),
+                    },
+                )
             except ApiError as exc:
                 result = await project_private_payload(
                     session, user, {"ok": False, "error": exc.code, **exc.fields}
@@ -466,7 +515,10 @@ def create_ui_app(url: str) -> FastAPI:
                     await lock_clock(session)
                     if await compose_drafts.locked(session, user, ident) is not None:
                         raise ApiError("invalid_arguments")
-                    if await session.get(ScheduledMessage, ident, with_for_update=True) is not None:
+                    if (
+                        await session.get(ScheduledMessage, ident, with_for_update=True)
+                        is not None
+                    ):
                         raise ApiError("invalid_arguments")
                 source_id, dest_id = body.get("source_channel"), body.get("channel")
                 if any(
@@ -506,18 +558,31 @@ def create_ui_app(url: str) -> FastAPI:
                         raise ApiError("invalid_arguments")
                     validate_text(comment, "invalid_arguments")
                     blocks = validate_blocks(body.get("blocks"))
-                    link = await build_message_link(session, user, source.id, body.get("source_ts"))
+                    link = await build_message_link(
+                        session, user, source.id, body.get("source_ts")
+                    )
                     text, blocks = append_link(comment, blocks, link)
                     row = await enqueue(
-                        session, user,
-                        {"channel": dest.id, "text": text, "blocks": blocks, "post_at": when},
-                        origin="ui", private_id=ident, author_text=text,
-                        trusted_message_link=link, require_new_id=True,
+                        session,
+                        user,
+                        {
+                            "channel": dest.id,
+                            "text": text,
+                            "blocks": blocks,
+                            "post_at": when,
+                        },
+                        origin="ui",
+                        private_id=ident,
+                        author_text=text,
+                        trusted_message_link=link,
+                        require_new_id=True,
                     )
                     await remember_custom_time(session, user, body, when)
                     await session.commit()
                     return await project_private_payload(
-                        session, user, {"ok": True, "scheduled": pending_projection(row)}
+                        session,
+                        user,
+                        {"ok": True, "scheduled": pending_projection(row)},
                     )
                 _, snapshot = await build_source(
                     session, user, source.id, body.get("source_ts"), immediate=True
@@ -582,7 +647,9 @@ def create_ui_app(url: str) -> FastAPI:
                     return {
                         "ok": True,
                         **await unreads.activity(
-                            session, user, request.query_params.get("filter", "all"),
+                            session,
+                            user,
+                            request.query_params.get("filter", "all"),
                             # B4 (AT3): Filters › "Cleared items".
                             include_cleared=request.query_params.get("cleared") == "1",
                         ),
@@ -594,7 +661,10 @@ def create_ui_app(url: str) -> FastAPI:
                         raise ApiError("invalid_arguments") from None
                     if not isinstance(body, dict):
                         raise ApiError("invalid_arguments")
-                    return {"ok": True, **await unreads.mark_thread(session, user, body)}
+                    return {
+                        "ok": True,
+                        **await unreads.mark_thread(session, user, body),
+                    }
                 # Polled by every open client: cheap per-conversation state.
                 return {
                     "ok": True,

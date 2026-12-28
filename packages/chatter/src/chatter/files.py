@@ -227,13 +227,15 @@ async def message_files(
     return grouped
 
 
-async def pending_files(
-    session: AsyncSession, user: User, file_ids: Any
-) -> list[File]:
+async def pending_files(session: AsyncSession, user: User, file_ids: Any) -> list[File]:
     """Lock the uploader's unshared files for one message, in given order."""
     if isinstance(file_ids, str):
         try:
-            file_ids = json.loads(file_ids) if file_ids.startswith("[") else file_ids.split(",")
+            file_ids = (
+                json.loads(file_ids)
+                if file_ids.startswith("[")
+                else file_ids.split(",")
+            )
         except ValueError:
             raise ApiError("invalid_arguments") from None
     if (
@@ -325,7 +327,11 @@ async def files_upload(
     channels = args.get("channels") or args.get("channel")
     if channels:
         await post_with_files(
-            session, user, [row], channels, args.get("initial_comment"),
+            session,
+            user,
+            [row],
+            channels,
+            args.get("initial_comment"),
             args.get("thread_ts"),
         )
     await session.commit()
@@ -375,7 +381,11 @@ async def files_complete_upload_external(
     channel = args.get("channel_id") or args.get("channels")
     if channel:
         await post_with_files(
-            session, user, rows, channel, args.get("initial_comment"),
+            session,
+            user,
+            rows,
+            channel,
+            args.get("initial_comment"),
             args.get("thread_ts"),
         )
     await session.commit()
@@ -439,9 +449,7 @@ async def files_list(
                 if op == "ge"
                 else col(File.created_us) < bound + 1_000_000
             )
-    rows = list(
-        (await session.exec(query.order_by(col(File.created_us).desc()))).all()
-    )
+    rows = list((await session.exec(query.order_by(col(File.created_us).desc()))).all())
     count = positive(args, "count", 100, 1000)
     page = positive(args, "page", 1, 2**31)
     total = len(rows)

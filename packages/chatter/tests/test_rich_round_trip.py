@@ -95,28 +95,45 @@ def test_all_rich_forms_round_trip(client: TestClient, where: str) -> None:
     blocks = copy.deepcopy(ALL_FORMS)
     author = "b i s c u site mailto:ben@example.test @ben #general 🎉"
     saved = ui(
-        client, "/ui/draft", channel=channel, thread_ts=thread, text=author,
-        blocks=blocks, revision=0,
+        client,
+        "/ui/draft",
+        channel=channel,
+        thread_ts=thread,
+        text=author,
+        blocks=blocks,
+        revision=0,
     )["draft"]
     assert saved["blocks"] == blocks and saved["text"] == author
     sent = ui(
-        client, "/ui/draft-send", channel=channel, text=author,
-        revision=saved["revision"], blocks=blocks, **({"thread_ts": thread} if thread else {}),
+        client,
+        "/ui/draft-send",
+        channel=channel,
+        text=author,
+        revision=saved["revision"],
+        blocks=blocks,
+        **({"thread_ts": thread} if thread else {}),
     )
     assert sent["draft"]["blocks"] is None and sent["draft"]["text"] == ""
     ts = sent["message"]["ts"]
     assert sent["message"]["blocks"] == blocks
     # Public text is the generated fallback, with safe link and token markup.
     assert "<https://example.test/a?b=1|site>" in sent["message"]["text"]
-    assert "<@U0000BEN>" in sent["message"]["text"] and ":tada:" in sent["message"]["text"]
+    assert (
+        "<@U0000BEN>" in sent["message"]["text"] and ":tada:" in sent["message"]["text"]
+    )
     assert reload(client, channel, ts, thread)["blocks"] == blocks
 
     edited = copy.deepcopy(blocks)
     edited[1]["elements"][0]["elements"][0] = {
-        "type": "text", "text": "B2", "style": {"bold": True, "italic": True},
+        "type": "text",
+        "text": "B2",
+        "style": {"bold": True, "italic": True},
     }
     edited[1]["elements"].append(
-        {"type": "rich_text_quote", "elements": [{"type": "link", "url": "http://example.test/"}]}
+        {
+            "type": "rich_text_quote",
+            "elements": [{"type": "link", "url": "http://example.test/"}],
+        }
     )
     update = api(client, "chat.update", channel=channel, ts=ts, blocks=edited)
     assert update["message"]["blocks"] == edited and "edited" in update["message"]
@@ -130,7 +147,13 @@ def test_all_rich_forms_round_trip(client: TestClient, where: str) -> None:
 
 
 @pytest.mark.parametrize(
-    "url", ["javascript:alert(1)", "data:text/html,x", "https://exa mple.test", "ftp://x.test"]
+    "url",
+    [
+        "javascript:alert(1)",
+        "data:text/html,x",
+        "https://exa mple.test",
+        "ftp://x.test",
+    ],
 )
 def test_unsafe_link_rejected_on_send_and_edit(client: TestClient, url: str) -> None:
     bad = [{"type": "rich_text", "elements": [section({"type": "link", "url": url})]}]
@@ -154,29 +177,49 @@ def test_styled_code_block_fallback_has_no_nested_markers(client: TestClient) ->
                     "type": "rich_text_preformatted",
                     "elements": [
                         {"type": "text", "text": "a "},
-                        {"type": "text", "text": "b", "style": {"code": True, "bold": True}},
+                        {
+                            "type": "text",
+                            "text": "b",
+                            "style": {"code": True, "bold": True},
+                        },
                     ],
                 }
             ],
         }
     ]
     sent = api(client, "chat.postMessage", channel="C0000GEN", blocks=blocks)
-    assert sent["message"]["text"] == "```a b```" and sent["message"]["blocks"] == blocks
+    assert (
+        sent["message"]["text"] == "```a b```" and sent["message"]["blocks"] == blocks
+    )
 
 
 def test_broadcast_mentions_round_trip(client: TestClient) -> None:
-    blocks = [{"type": "rich_text", "elements": [section(
-        {"type": "broadcast", "range": "channel"},
-        {"type": "text", "text": " heads up "},
-        {"type": "broadcast", "range": "here"},
-        {"type": "broadcast", "range": "everyone"},
-    )]}]
+    blocks = [
+        {
+            "type": "rich_text",
+            "elements": [
+                section(
+                    {"type": "broadcast", "range": "channel"},
+                    {"type": "text", "text": " heads up "},
+                    {"type": "broadcast", "range": "here"},
+                    {"type": "broadcast", "range": "everyone"},
+                )
+            ],
+        }
+    ]
     sent = api(client, "chat.postMessage", channel="C0000GEN", blocks=blocks)
     assert sent["message"]["blocks"] == blocks
     assert sent["message"]["text"] == "<!channel> heads up <!here><!everyone>"
     assert reload(client, "C0000GEN", sent["ts"], "")["blocks"] == blocks
-    bad = [{"type": "rich_text", "elements": [section({"type": "broadcast", "range": "all"})]}]
+    bad = [
+        {
+            "type": "rich_text",
+            "elements": [section({"type": "broadcast", "range": "all"})],
+        }
+    ]
     response = client.post(
-        "/api/chat.postMessage", headers=AUTH, json={"channel": "C0000GEN", "blocks": bad}
+        "/api/chat.postMessage",
+        headers=AUTH,
+        json={"channel": "C0000GEN", "blocks": bad},
     ).json()
     assert not response["ok"] and response["error"] == "invalid_blocks"

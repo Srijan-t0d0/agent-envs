@@ -68,13 +68,19 @@ def test_archived_channel_is_a_readable_result(client: TestClient) -> None:
 
 def test_read_tools_name_authors(client: TestClient) -> None:
     channels = tool(client, "list_channels")["channels"]
-    assert {"id": "C0000RND", "name": "random", "is_private": False,
-            "is_archived": False, "is_member": False} in channels
+    assert {
+        "id": "C0000RND",
+        "name": "random",
+        "is_private": False,
+        "is_archived": False,
+        "is_member": False,
+    } in channels
     history = tool(client, "read_channel", channel="C0000ENG")["messages"]
     assert {m["user_name"] for m in history} >= {"Ben Okafor", "Ops Bot"}
     thread = tool(client, "read_thread", channel="C0000GEN", ts="1793444400.000200")
     assert [m["text"] for m in thread["messages"]][1:] == [
-        "Works for me.", "I'll update the calendar invite."
+        "Works for me.",
+        "I'll update the calendar invite.",
     ]
     found = tool(client, "search_messages", query="checkout")
     assert found["ok"] is True
@@ -87,23 +93,37 @@ def test_join_channel_then_reply(world_url: str, client: TestClient) -> None:
 
     joined = tool(client, "join_channel", channel="C0000RND")
     assert joined["ok"] is True and joined["channel"]["is_member"] is True
-    reply = tool(client, "post_message", channel="C0000RND", text="Count me in too.",
-                 thread_ts="1793439000.000100")
+    reply = tool(
+        client,
+        "post_message",
+        channel="C0000RND",
+        text="Count me in too.",
+        thread_ts="1793439000.000100",
+    )
     assert reply["ok"] is True
     other = fresh_world(prune_templates=False)
     try:
         with TestClient(create_app(other)) as http:
-            http.post("/api/conversations.join", headers=ANA, json={"channel": "C0000RND"})
-            http.post("/api/chat.postMessage", headers=ANA, json={
-                "channel": "C0000RND", "text": "Count me in too.",
-                "thread_ts": "1793439000.000100"})
+            http.post(
+                "/api/conversations.join", headers=ANA, json={"channel": "C0000RND"}
+            )
+            http.post(
+                "/api/chat.postMessage",
+                headers=ANA,
+                json={
+                    "channel": "C0000RND",
+                    "text": "Count me in too.",
+                    "thread_ts": "1793439000.000100",
+                },
+            )
         assert rows(world_url) == rows(other)
     finally:
         drop_world(other)
 
 
-def test_join_archived_channel_is_a_readable_result(world_url: str,
-                                                    client: TestClient) -> None:
+def test_join_archived_channel_is_a_readable_result(
+    world_url: str, client: TestClient
+) -> None:
     before = rows(world_url)
     reply = tool(client, "join_channel", channel="C0000OLD")
     assert reply == {"ok": False, "error": "is_archived"}
@@ -113,15 +133,24 @@ def test_join_archived_channel_is_a_readable_result(world_url: str,
 def test_list_channels_names_direct_messages(client: TestClient) -> None:
     channels = {c["id"]: c for c in tool(client, "list_channels")["channels"]}
     assert channels["D0ANACHO"] == {
-        "id": "D0ANACHO", "name": "Cho Min-jun", "is_private": True,
-        "is_archived": False, "is_member": True, "is_direct_message": True}
+        "id": "D0ANACHO",
+        "name": "Cho Min-jun",
+        "is_private": True,
+        "is_archived": False,
+        "is_member": True,
+        "is_direct_message": True,
+    }
     assert channels["G0ACHDIA"]["name"] == "Cho Min-jun, Dia Kapoor"
     assert channels["D000ANA0"]["name"] == "Ana Silva"
     # Other people's DMs stay invisible, and channels are listed as before.
     assert "D000BEN0" not in channels
-    assert channels["C0000ENG"] == {"id": "C0000ENG", "name": "engineering",
-                                    "is_private": False, "is_archived": False,
-                                    "is_member": True}
+    assert channels["C0000ENG"] == {
+        "id": "C0000ENG",
+        "name": "engineering",
+        "is_private": False,
+        "is_archived": False,
+        "is_member": True,
+    }
 
 
 def test_tool_matches_http_effect(world_url: str, client: TestClient) -> None:
@@ -129,17 +158,41 @@ def test_tool_matches_http_effect(world_url: str, client: TestClient) -> None:
     from chatter.api import create_app
     from chatter.world import drop_world, fresh_world
 
-    tool(client, "post_message", channel="C0000GEN", text="same",
-         thread_ts="1793444400.000200")
-    tool(client, "add_reaction", channel="C0000ENG",
-         timestamp="1793445000.000200", name="eyes")
+    tool(
+        client,
+        "post_message",
+        channel="C0000GEN",
+        text="same",
+        thread_ts="1793444400.000200",
+    )
+    tool(
+        client,
+        "add_reaction",
+        channel="C0000ENG",
+        timestamp="1793445000.000200",
+        name="eyes",
+    )
     other = fresh_world(prune_templates=False)
     try:
         with TestClient(create_app(other)) as http:
-            http.post("/api/chat.postMessage", headers=ANA, json={
-                "channel": "C0000GEN", "text": "same", "thread_ts": "1793444400.000200"})
-            http.post("/api/reactions.add", headers=ANA, json={
-                "channel": "C0000ENG", "timestamp": "1793445000.000200", "name": "eyes"})
+            http.post(
+                "/api/chat.postMessage",
+                headers=ANA,
+                json={
+                    "channel": "C0000GEN",
+                    "text": "same",
+                    "thread_ts": "1793444400.000200",
+                },
+            )
+            http.post(
+                "/api/reactions.add",
+                headers=ANA,
+                json={
+                    "channel": "C0000ENG",
+                    "timestamp": "1793445000.000200",
+                    "name": "eyes",
+                },
+            )
         assert rows(world_url) == rows(other)
     finally:
         drop_world(other)
@@ -153,6 +206,13 @@ def test_no_database_imports() -> None:
         if isinstance(node, (ast.Import, ast.ImportFrom))
         for alias in node.names
     }
-    banned = ("sqlalchemy", "sqlmodel", "chatter.models", "chatter.world",
-              "chatter.conversations", "chatter.api", "psycopg")
+    banned = (
+        "sqlalchemy",
+        "sqlmodel",
+        "chatter.models",
+        "chatter.world",
+        "chatter.conversations",
+        "chatter.api",
+        "psycopg",
+    )
     assert not [name for name in imported if name.startswith(banned)]

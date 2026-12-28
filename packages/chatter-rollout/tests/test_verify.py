@@ -23,16 +23,27 @@ def attempt(tmp_path: Path):
     try:
         (tmp_path / "baseline.json").write_text(json.dumps(snapshot(url), default=str))
         with TestClient(create_ui_app(url)) as client:
-            assert client.post("/api/reactions.add", headers={"Authorization": "Bearer xoxp-ana"},
-                               json={"channel": "D0ANACHO", "timestamp": "1793446500.000100",
-                                     "name": "white_check_mark"}).json()["ok"]
-        (tmp_path / "final-state.json").write_text(json.dumps(snapshot(url), default=str))
+            assert client.post(
+                "/api/reactions.add",
+                headers={"Authorization": "Bearer xoxp-ana"},
+                json={
+                    "channel": "D0ANACHO",
+                    "timestamp": "1793446500.000100",
+                    "name": "white_check_mark",
+                },
+            ).json()["ok"]
+        (tmp_path / "final-state.json").write_text(
+            json.dumps(snapshot(url), default=str)
+        )
     finally:
         drop_world(url)
 
     def receipt(**fields):
-        (tmp_path / "attempt.json").write_text(json.dumps(
-            {"scenario": "dm-react-v1", "cleanup": {"status": "complete"}} | fields))
+        (tmp_path / "attempt.json").write_text(
+            json.dumps(
+                {"scenario": "dm-react-v1", "cleanup": {"status": "complete"}} | fields
+            )
+        )
         return tmp_path
 
     return receipt
@@ -45,8 +56,17 @@ def test_failed_cleanup_is_zero(attempt) -> None:
 def test_cli_writes_reward_or_exits_1(attempt, tmp_path: Path) -> None:
     path = attempt()
     reward = tmp_path / "reward.txt"
-    command = [sys.executable, "-m", "chatter_rollout.verify", "--scenario", "dm-react-v1",
-               "--attempt", str(path), "--reward", str(reward)]
+    command = [
+        sys.executable,
+        "-m",
+        "chatter_rollout.verify",
+        "--scenario",
+        "dm-react-v1",
+        "--attempt",
+        str(path),
+        "--reward",
+        str(reward),
+    ]
     assert subprocess.run(command, check=False).returncode == 0
     assert reward.read_text() == "1"
     reward.unlink()
@@ -59,9 +79,15 @@ def test_a_file_task_needs_right_files_too(tmp_path: Path) -> None:
     assert verify_desktop(tmp_path, "invoice")[0] is None  # no desktop was saved
     desktop = tmp_path / "agent" / "one"
     desktop.mkdir(parents=True)
-    (desktop / "attempt.json").write_text(json.dumps(
-        {"writers_stopped": True, "final_state_captured": True,
-         "cleanup": {"removal_verified": True}}))
+    (desktop / "attempt.json").write_text(
+        json.dumps(
+            {
+                "writers_stopped": True,
+                "final_state_captured": True,
+                "cleanup": {"removal_verified": True},
+            }
+        )
+    )
     for files, reward in ((INVOICE.expected, 1), (INVOICE.start, 0)):
         (desktop / "final-file.tar").write_bytes(tree_archive(files))
         assert verify_desktop(tmp_path, "invoice")[0] == reward

@@ -242,7 +242,9 @@ async def list_scheduled(session: AsyncSession, user: User) -> dict[str, Any]:
         draft = working.get(row.id)
         if row.channel_id not in available and draft is not None:
             item.update(
-                text=draft.text, author_text=draft.text, blocks=draft.blocks,
+                text=draft.text,
+                author_text=draft.text,
+                blocks=draft.blocks,
                 message_link=compose_drafts.projection(draft.id, draft)["message_link"],
             )
         item["destination_available"] = row.channel_id in available
@@ -461,14 +463,25 @@ async def send(
             row.blocks,
             make_ts(row.thread_ts, None) if row.thread_ts is not None else "",
         )
-    source_link = draft.message_link if "draft_revision" in args and draft is not None else row.message_link
+    source_link = (
+        draft.message_link
+        if "draft_revision" in args and draft is not None
+        else row.message_link
+    )
     link, snapshot = (None, None)
     if source_link is not None:
-        await lock_channels(session, {message["channel"], source_link["source_channel"]})
+        await lock_channels(
+            session, {message["channel"], source_link["source_channel"]}
+        )
         link, snapshot = await resolve_delivery_link(session, user, source_link)
     result = await chat_post_message(
-        session, user, message, commit=False, trusted_snapshot=snapshot,
-        trusted_message_link=link, display=True,
+        session,
+        user,
+        message,
+        commit=False,
+        trusted_snapshot=snapshot,
+        trusted_message_link=link,
+        display=True,
     )
     await apply_group(session, user, group)
     extra = {}

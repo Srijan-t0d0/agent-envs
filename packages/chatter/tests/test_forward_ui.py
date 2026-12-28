@@ -156,7 +156,9 @@ def test_forward_freezes_live_root_thread_context(world_url: str) -> None:
         assert old_quote["thread_ts"] is None and old_quote["permalink"] == bare
         assert forward(root, thread_ts=root)["error"] == "invalid_arguments"
         assert forward(root, source_context="thread")["error"] == "invalid_arguments"
-        assert not api("chat.postMessage", {"channel": source, "text": "access check"}, cho)["ok"]
+        assert not api(
+            "chat.postMessage", {"channel": source, "text": "access check"}, cho
+        )["ok"]
         assert api("chat.delete", {"channel": source, "ts": reply}, ben)["ok"]
         after_delete = forward(root)
         assert after_delete["message"]["forward_snapshot"]["thread_ts"] is None

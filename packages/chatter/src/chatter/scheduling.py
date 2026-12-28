@@ -369,7 +369,9 @@ async def advance_clock(
             await compose_drafts.locked(session, owner, row.id)
     channel_ids = {row.channel_id for row in rows}
     channel_ids.update(
-        row.message_link["source_channel"] for row in rows if row.message_link is not None
+        row.message_link["source_channel"]
+        for row in rows
+        if row.message_link is not None
     )
     await lock_channels(session, channel_ids)
     for row in rows:
@@ -390,10 +392,16 @@ async def advance_clock(
                     args["thread_ts"] = make_ts(row.thread_ts, None)
                 link, snapshot = (None, None)
                 if row.message_link is not None:
-                    link, snapshot = await resolve_delivery_link(session, user, row.message_link)
+                    link, snapshot = await resolve_delivery_link(
+                        session, user, row.message_link
+                    )
                 result = await chat_post_message(
-                    session, user, args, commit=False,
-                    trusted_snapshot=snapshot, trusted_message_link=link,
+                    session,
+                    user,
+                    args,
+                    commit=False,
+                    trusted_snapshot=snapshot,
+                    trusted_message_link=link,
                 )
                 if draft is not None and draft.scheduled_id == row.id:
                     compose_drafts.finish_after_delivery(draft, row)

@@ -23,8 +23,15 @@ from chatter.wire import ApiError
 
 # Status emoji beyond the workspace reaction set, matching the UI presets.
 STATUS_EMOJI = (
-    "speech_balloon", "calendar", "palm_tree", "house_with_garden", "car",
-    "face_with_thermometer", "spiral_calendar_pad", "headphones", "coffee",
+    "speech_balloon",
+    "calendar",
+    "palm_tree",
+    "house_with_garden",
+    "car",
+    "face_with_thermometer",
+    "spiral_calendar_pad",
+    "headphones",
+    "coffee",
 )
 # Editable profile fields and their maximum lengths.
 PROFILE_FIELDS = {
@@ -97,6 +104,8 @@ def keywords_of(user: User) -> list[str]:
     if not isinstance(raw, str):
         return []
     return list(dict.fromkeys(k.strip().lower() for k in raw.split(",") if k.strip()))
+
+
 # Language & region: the time zones a member may choose, with Slack-style labels
 # (standard name, daylight name). The offset follows the world clock's date.
 TIMEZONES = {
@@ -109,7 +118,10 @@ TIMEZONES = {
     "Europe/Berlin": ("Central European Time", "Central European Summer Time"),
     "Asia/Kolkata": ("India Standard Time", "India Standard Time"),
     "Asia/Tokyo": ("Japan Standard Time", "Japan Standard Time"),
-    "Australia/Sydney": ("Australian Eastern Standard Time", "Australian Eastern Daylight Time"),
+    "Australia/Sydney": (
+        "Australian Eastern Standard Time",
+        "Australian Eastern Daylight Time",
+    ),
 }
 EMAIL = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
 
@@ -126,8 +138,14 @@ async def expire_identity(session: AsyncSession, clock_us: int) -> None:
     rows = (
         await session.exec(
             select(User).where(
-                ((col(User.status_expiration) > 0) & (col(User.status_expiration) <= now))
-                | ((col(User.dnd_snooze_until) > 0) & (col(User.dnd_snooze_until) <= now))
+                (
+                    (col(User.status_expiration) > 0)
+                    & (col(User.status_expiration) <= now)
+                )
+                | (
+                    (col(User.dnd_snooze_until) > 0)
+                    & (col(User.dnd_snooze_until) <= now)
+                )
             )
         )
     ).all()
@@ -257,8 +275,10 @@ async def users_profile_set(
     if user.status_text and not user.status_emoji:
         user.status_emoji = ":speech_balloon:"
     # An expiry already in the past, or an empty status, leaves nothing to show.
-    if not user.status_text and not user.status_emoji or (
-        0 < user.status_expiration <= await now_s(session)
+    if (
+        not user.status_text
+        and not user.status_emoji
+        or (0 < user.status_expiration <= await now_s(session))
     ):
         user.status_text, user.status_emoji, user.status_expiration = "", "", 0
     if not user.status_text:
@@ -376,12 +396,16 @@ def preferences_of(user: User) -> dict[str, Any]:
         result[key] = stored[key] if isinstance(stored.get(key), bool) else default
     home = stored.get("home_show")
     result["home_show"] = (
-        [item for item in HOME_ITEMS if item in home] if isinstance(home, list) else DEFAULT_HOME
+        [item for item in HOME_ITEMS if item in home]
+        if isinstance(home, list)
+        else DEFAULT_HOME
     )
     keywords = stored.get("keywords")
     result["keywords"] = keywords if isinstance(keywords, str) else ""
     vips = stored.get("vip_users")
-    result["vip_users"] = [v for v in vips if isinstance(v, str)] if isinstance(vips, list) else []
+    result["vip_users"] = (
+        [v for v in vips if isinstance(v, str)] if isinstance(vips, list) else []
+    )
     result["timezone"] = user.tz
     return result
 
@@ -391,7 +415,9 @@ def zone_fields(name: str, now: int) -> tuple[str, int]:
     moment = datetime.fromtimestamp(now, ZoneInfo(name))
     offset = moment.utcoffset()
     standard, daylight = TIMEZONES[name]
-    return (daylight if moment.dst() else standard), int(offset.total_seconds()) if offset else 0
+    return (daylight if moment.dst() else standard), int(
+        offset.total_seconds()
+    ) if offset else 0
 
 
 def authorized(request: Request) -> str:
@@ -428,33 +454,63 @@ def register_ui_routes(app: FastAPI) -> None:
             if "timezone" in body:
                 zone = body.pop("timezone")
                 if zone not in TIMEZONES:
-                    return {"ok": False, "error": "invalid_preference", "field": "timezone"}
+                    return {
+                        "ok": False,
+                        "error": "invalid_preference",
+                        "field": "timezone",
+                    }
                 user.tz = zone
                 user.tz_label, user.tz_offset = zone_fields(zone, await now_s(session))
             if "vip_users" in body:
                 vips = body["vip_users"]
-                if not isinstance(vips, list) or not all(isinstance(v, str) for v in vips):
-                    return {"ok": False, "error": "invalid_preference", "field": "vip_users"}
+                if not isinstance(vips, list) or not all(
+                    isinstance(v, str) for v in vips
+                ):
+                    return {
+                        "ok": False,
+                        "error": "invalid_preference",
+                        "field": "vip_users",
+                    }
                 for vip in vips:
                     target = await session.get(User, vip)
                     if target is None or vip == user.id or target.is_bot:
-                        return {"ok": False, "error": "invalid_preference", "field": "vip_users"}
+                        return {
+                            "ok": False,
+                            "error": "invalid_preference",
+                            "field": "vip_users",
+                        }
                 body["vip_users"] = list(dict.fromkeys(vips))
             for key, value in body.items():
                 if key == "vip_users":
                     continue
                 if key in FLAGS:
                     if not isinstance(value, bool):
-                        return {"ok": False, "error": "invalid_preference", "field": key}
+                        return {
+                            "ok": False,
+                            "error": "invalid_preference",
+                            "field": key,
+                        }
                     continue
                 if key == "home_show":
-                    if not isinstance(value, list) or any(v not in HOME_ITEMS for v in value):
-                        return {"ok": False, "error": "invalid_preference", "field": key}
+                    if not isinstance(value, list) or any(
+                        v not in HOME_ITEMS for v in value
+                    ):
+                        return {
+                            "ok": False,
+                            "error": "invalid_preference",
+                            "field": key,
+                        }
                     continue
                 if key == "keywords":
                     if not isinstance(value, str) or len(value) > 1000 or "\0" in value:
-                        return {"ok": False, "error": "invalid_preference", "field": key}
-                    body[key] = ", ".join(k.strip() for k in value.split(",") if k.strip())
+                        return {
+                            "ok": False,
+                            "error": "invalid_preference",
+                            "field": key,
+                        }
+                    body[key] = ", ".join(
+                        k.strip() for k in value.split(",") if k.strip()
+                    )
                     continue
                 if key not in PREFERENCES or value not in PREFERENCES[key]:
                     return {"ok": False, "error": "invalid_preference", "field": key}
@@ -487,13 +543,17 @@ def register_ui_routes(app: FastAPI) -> None:
                 if email not in cleaned:
                     cleaned.append(email)
             existing = (
-                await session.exec(select(User).where(func.lower(User.email).in_(cleaned)))
+                await session.exec(
+                    select(User).where(func.lower(User.email).in_(cleaned))
+                )
             ).all()
             if existing:
                 other = existing[0]
                 return {
                     "ok": False,
-                    "error": "already_invited" if other.is_invited_user else "already_in_team",
+                    "error": "already_invited"
+                    if other.is_invited_user
+                    else "already_in_team",
                     "email": other.email,
                 }
             now, team = await now_s(session), await team_id(session)
@@ -501,7 +561,9 @@ def register_ui_routes(app: FastAPI) -> None:
             for email in cleaned:
                 user_id = "U" + hashlib.sha256(email.encode()).hexdigest()[:8].upper()
                 while await session.get(User, user_id) is not None:
-                    user_id = "U" + hashlib.sha256(user_id.encode()).hexdigest()[:8].upper()
+                    user_id = (
+                        "U" + hashlib.sha256(user_id.encode()).hexdigest()[:8].upper()
+                    )
                 local = email.split("@", 1)[0]
                 member = User(
                     id=user_id,

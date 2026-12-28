@@ -24,7 +24,9 @@ def call(client: TestClient, who: str, method: str, **data: Any) -> dict[str, An
     ).json()
 
 
-def prefs(client: TestClient, who: str, body: dict[str, Any] | None = None, **params: Any) -> dict[str, Any]:
+def prefs(
+    client: TestClient, who: str, body: dict[str, Any] | None = None, **params: Any
+) -> dict[str, Any]:
     headers = {"Authorization": f"Bearer xoxp-{who}"}
     if body is None:
         return client.get("/ui/channel-prefs", headers=headers, params=params).json()
@@ -32,15 +34,21 @@ def prefs(client: TestClient, who: str, body: dict[str, Any] | None = None, **pa
 
 
 def bootstrap(client: TestClient, who: str) -> dict[str, Any]:
-    return client.get("/ui/bootstrap", headers={"Authorization": f"Bearer xoxp-{who}"}).json()
+    return client.get(
+        "/ui/bootstrap", headers={"Authorization": f"Bearer xoxp-{who}"}
+    ).json()
 
 
 def test_star_conversation(ui: TestClient) -> None:
     assert call(ui, "ana", "stars.add", channel="C0000GEN")["ok"]
-    assert call(ui, "ana", "stars.add", channel="C0000GEN")["error"] == "already_starred"
+    assert (
+        call(ui, "ana", "stars.add", channel="C0000GEN")["error"] == "already_starred"
+    )
     assert call(ui, "ana", "stars.add", channel="D0ANACHO")["ok"]
     # Private channels the user cannot see are not starrable.
-    assert call(ui, "ben", "stars.add", channel="C0000LDS")["error"] == "channel_not_found"
+    assert (
+        call(ui, "ben", "stars.add", channel="C0000LDS")["error"] == "channel_not_found"
+    )
     # Message stars still work and coexist.
     assert call(ui, "ana", "stars.add", channel="C0000GEN", timestamp=GEN_ROOT)["ok"]
     items = call(ui, "ana", "stars.list")["items"]
@@ -57,13 +65,22 @@ def test_star_conversation(ui: TestClient) -> None:
 
 def test_notification_prefs(ui: TestClient) -> None:
     assert prefs(ui, "ana", channel="C0000GEN")["prefs"] == {
-        "channel": "C0000GEN", "starred": False, "notifications": "default", "muted": False,
-        "muted_until": None, "desktop": True, "mobile": True, "badge_all": False,
+        "channel": "C0000GEN",
+        "starred": False,
+        "notifications": "default",
+        "muted": False,
+        "muted_until": None,
+        "desktop": True,
+        "mobile": True,
+        "badge_all": False,
         "follow_threads": False,
     }
     saved = prefs(ui, "ana", {"channel": "C0000GEN", "notifications": "all"})
     assert saved["prefs"]["notifications"] == "all"
-    assert prefs(ui, "ana", {"channel": "C0000RND", "muted": True})["prefs"]["muted"] is True
+    assert (
+        prefs(ui, "ana", {"channel": "C0000RND", "muted": True})["prefs"]["muted"]
+        is True
+    )
     boot = bootstrap(ui, "ana")
     assert boot["muted_channels"] == ["C0000RND"]
     assert boot["channel_notifications"] == {"C0000GEN": "all"}
@@ -71,9 +88,21 @@ def test_notification_prefs(ui: TestClient) -> None:
     assert listed["muted_channels"] == ["C0000RND"] and listed["starred_channels"] == []
     # Per user.
     assert bootstrap(ui, "ben")["muted_channels"] == []
-    assert prefs(ui, "ana", {"channel": "C0000RND", "muted": False})["prefs"]["muted"] is False
+    assert (
+        prefs(ui, "ana", {"channel": "C0000RND", "muted": False})["prefs"]["muted"]
+        is False
+    )
     assert bootstrap(ui, "ana")["muted_channels"] == []
-    assert prefs(ui, "ana", {"channel": "C0000GEN", "notifications": "loud"})["error"] == "invalid_arguments"
-    assert prefs(ui, "ana", {"channel": "C0000GEN", "muted": "yes"})["error"] == "invalid_arguments"
-    assert prefs(ui, "ben", {"channel": "C0000LDS", "muted": True})["error"] == "channel_not_found"
+    assert (
+        prefs(ui, "ana", {"channel": "C0000GEN", "notifications": "loud"})["error"]
+        == "invalid_arguments"
+    )
+    assert (
+        prefs(ui, "ana", {"channel": "C0000GEN", "muted": "yes"})["error"]
+        == "invalid_arguments"
+    )
+    assert (
+        prefs(ui, "ben", {"channel": "C0000LDS", "muted": True})["error"]
+        == "channel_not_found"
+    )
     assert ui.get("/ui/channel-prefs").status_code == 401

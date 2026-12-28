@@ -23,22 +23,44 @@ def call(client: TestClient, token: str, method: str, **args: Any) -> dict[str, 
 
 def history(client: TestClient, token: str) -> dict[str, dict[str, Any]]:
     body = client.get(
-        "/ui/history", params={"channel": "C0000GEN"}, headers={"Authorization": f"Bearer {token}"}
+        "/ui/history",
+        params={"channel": "C0000GEN"},
+        headers={"Authorization": f"Bearer {token}"},
     ).json()
     return {message["ts"]: message for message in body["messages"]}
 
 
 def test_thread_parent_reports_latest_reply(ui: TestClient) -> None:
-    root = call(ui, "xoxp-ben", "chat.postMessage", channel="C0000GEN", text="Lunch?")["ts"]
-    call(ui, "xoxp-ana", "chat.postMessage", channel="C0000GEN", thread_ts=root, text="Yes")
-    last = call(ui, "xoxp-cho", "chat.postMessage", channel="C0000GEN", thread_ts=root, text="Me too")["ts"]
+    root = call(ui, "xoxp-ben", "chat.postMessage", channel="C0000GEN", text="Lunch?")[
+        "ts"
+    ]
+    call(
+        ui,
+        "xoxp-ana",
+        "chat.postMessage",
+        channel="C0000GEN",
+        thread_ts=root,
+        text="Yes",
+    )
+    last = call(
+        ui,
+        "xoxp-cho",
+        "chat.postMessage",
+        channel="C0000GEN",
+        thread_ts=root,
+        text="Me too",
+    )["ts"]
     parent = history(ui, "xoxp-ana")[root]
     assert parent["reply_count"] == 2 and parent["latest_reply"] == last
 
 
 def test_own_message_without_replies_has_follow_state(ui: TestClient) -> None:
-    own = call(ui, "xoxp-ana", "chat.postMessage", channel="C0000GEN", text="Status update")["ts"]
-    other = call(ui, "xoxp-ben", "chat.postMessage", channel="C0000GEN", text="Hello")["ts"]
+    own = call(
+        ui, "xoxp-ana", "chat.postMessage", channel="C0000GEN", text="Status update"
+    )["ts"]
+    other = call(ui, "xoxp-ben", "chat.postMessage", channel="C0000GEN", text="Hello")[
+        "ts"
+    ]
     rows = history(ui, "xoxp-ana")
     assert rows[own]["subscribed"] is True
     assert "subscribed" not in rows[other]

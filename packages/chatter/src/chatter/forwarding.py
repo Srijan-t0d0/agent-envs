@@ -48,7 +48,9 @@ async def build_source(
     )
     url = await session.get(WorldMeta, "url")
     base = url.value if url else "https://chatter.test/"
-    permalink = f"{base.rstrip('/')}/archives/{channel.id}/p{canonical_ts.replace('.', '')}"
+    permalink = (
+        f"{base.rstrip('/')}/archives/{channel.id}/p{canonical_ts.replace('.', '')}"
+    )
     if parent is not None:
         permalink += "?" + urlencode({"thread_ts": parent, "cid": channel.id})
     author_name = author.display_name or author.real_name or author.name
@@ -61,7 +63,9 @@ async def build_source(
                 .order_by(User.id)
             )
         ).all()
-        other = next((person for person in participants if person.id != author.id), author)
+        other = next(
+            (person for person in participants if person.id != author.id), author
+        )
         other_name = other.display_name or other.real_name or other.name
         label = f"{author_name} with {other_name}"
     else:
@@ -155,15 +159,27 @@ async def message_link_projection(
 ) -> dict[str, Any]:
     result = cached_link_projection(link)
     assert result is not None
-    source = await session.get(Channel, result["source_channel"], populate_existing=True)
-    member = await session.get(Member, (source.id, user.id), populate_existing=True) if source is not None else None
-    if source is None or ((source.is_private or source.kind == "im") and member is None):
+    source = await session.get(
+        Channel, result["source_channel"], populate_existing=True
+    )
+    member = (
+        await session.get(Member, (source.id, user.id), populate_existing=True)
+        if source is not None
+        else None
+    )
+    if source is None or (
+        (source.is_private or source.kind == "im") and member is None
+    ):
         result["label"] = "Private message"
     elif member is not None and result["label"] != "Private message":
-        deleted = (await session.exec(select(Message.deleted).where(
-            Message.channel_id == source.id,
-            Message.ts == source_timestamp(result["source_ts"]),
-        ))).first()
+        deleted = (
+            await session.exec(
+                select(Message.deleted).where(
+                    Message.channel_id == source.id,
+                    Message.ts == source_timestamp(result["source_ts"]),
+                )
+            )
+        ).first()
         if deleted is True:
             result["label"] = "Slack"
     if result["preview"] is not None:
@@ -223,20 +239,35 @@ def append_link(
 
     result = copy.deepcopy(blocks) if blocks is not None else []
     if not blocks and text:
-        result.append({
-            "type": "rich_text",
-            "elements": [{"type": "rich_text_section", "elements": [
-                {"type": "text", "text": text}
-            ]}],
-        })
+        result.append(
+            {
+                "type": "rich_text",
+                "elements": [
+                    {
+                        "type": "rich_text_section",
+                        "elements": [{"type": "text", "text": text}],
+                    }
+                ],
+            }
+        )
     if not body_contains_canonical_link(text, result, link["permalink"]):
-        result.append({
-            "type": "rich_text",
-            "elements": [{"type": "rich_text_section", "elements": [
-                {"type": "link", "url": link["permalink"]}
-            ]}],
-        })
-    escaped = link["permalink"].replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+        result.append(
+            {
+                "type": "rich_text",
+                "elements": [
+                    {
+                        "type": "rich_text_section",
+                        "elements": [{"type": "link", "url": link["permalink"]}],
+                    }
+                ],
+            }
+        )
+    escaped = (
+        link["permalink"]
+        .replace("&", "&amp;")
+        .replace("<", "&lt;")
+        .replace(">", "&gt;")
+    )
     return fallback(result).replace(f"<{escaped}|{escaped}>", link["permalink"]), result
 
 
@@ -247,7 +278,9 @@ def sync_existing_link_body(
     *,
     remove_link_preview: bool = False,
 ) -> dict[str, Any] | None:
-    if link is None or not body_contains_canonical_link(text, blocks, link["permalink"]):
+    if link is None or not body_contains_canonical_link(
+        text, blocks, link["permalink"]
+    ):
         return None
     result = copy.deepcopy(link)
     if remove_link_preview:
@@ -268,7 +301,11 @@ async def resolve_delivery_link(
             session, user, link["source_channel"], link["source_ts"], immediate=False
         )
     except ApiError as exc:
-        if exc.code not in {"channel_not_found", "message_not_found", "invalid_channel_type"}:
+        if exc.code not in {
+            "channel_not_found",
+            "message_not_found",
+            "invalid_channel_type",
+        }:
             raise
         result["label"] = "Private message"
         return result, None

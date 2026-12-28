@@ -47,7 +47,9 @@ def row(world_url: str, channel: str, ts: str) -> Message:
         engine.dispose()
 
 
-def test_rich_edit_round_trip_and_plain_clear(client: TestClient, world_url: str) -> None:
+def test_rich_edit_round_trip_and_plain_clear(
+    client: TestClient, world_url: str
+) -> None:
     channel = "C0000GEN"
     ts = call(client, "chat.postMessage", channel=channel, text="before")["ts"]
     # Same shape the browser sends for a rich edit.
@@ -108,5 +110,6 @@ def test_archived_and_deleted_targets_reject_without_writes(
     gone = row(world_url, channel, ts)
     assert gone.deleted and gone.text == "" and gone.blocks is None
     assert ts not in [
-        m["ts"] for m in call(client, "conversations.history", channel=channel)["messages"]
+        m["ts"]
+        for m in call(client, "conversations.history", channel=channel)["messages"]
     ]

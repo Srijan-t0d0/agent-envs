@@ -317,7 +317,11 @@ def test_reactions_accept_full_standard_emoji_set(client: TestClient) -> None:
             client, "reactions.remove", channel=CHANNEL, timestamp=WELCOME, name=name
         ) == {"ok": True}
     assert call(
-        client, "reactions.add", channel=CHANNEL, timestamp=WELCOME, name="pizza::skin-tone-2"
+        client,
+        "reactions.add",
+        channel=CHANNEL,
+        timestamp=WELCOME,
+        name="pizza::skin-tone-2",
     ) == {"ok": False, "error": "invalid_name"}
 
 

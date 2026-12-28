@@ -45,7 +45,9 @@ def test_drafts_order_by_most_recent_content_save(world_url: str) -> None:
             ) as client,
         ):
 
-            async def save(channel: str, text: str, revision: int, thread: str = "") -> dict[str, Any]:
+            async def save(
+                channel: str, text: str, revision: int, thread: str = ""
+            ) -> dict[str, Any]:
                 body = {"channel": channel, "text": text, "revision": revision}
                 if thread:
                     body["thread_ts"] = thread
@@ -85,7 +87,9 @@ def test_drafts_order_by_most_recent_content_save(world_url: str) -> None:
             edited = await save("C0000GEN", "general edited", 1)
             assert edited["updated_us"] > stamps[-1]
             listed = (await client.get("/ui/drafts")).json()["drafts"]
-            assert [(row["channel"], row["thread_ts"], row["text"]) for row in listed][0] == (
+            assert [(row["channel"], row["thread_ts"], row["text"]) for row in listed][
+                0
+            ] == (
                 "C0000GEN",
                 "",
                 "general edited",

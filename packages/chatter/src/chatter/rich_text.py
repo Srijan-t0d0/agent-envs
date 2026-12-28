@@ -147,7 +147,11 @@ def validate_blocks(blocks: Any) -> list[dict[str, Any]] | None:
                 for part in codepoints.split("-")
             ):
                 fail()
-        if kind == "broadcast" and value.get("range") not in ("here", "channel", "everyone"):
+        if kind == "broadcast" and value.get("range") not in (
+            "here",
+            "channel",
+            "everyone",
+        ):
             fail()
         required = {"user": "user_id", "channel": "channel_id", "emoji": "name"}
         if kind in required and required[kind] not in value:

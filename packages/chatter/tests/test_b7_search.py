@@ -52,5 +52,8 @@ def test_with_person(client: TestClient) -> None:
     post(client, "cho", "C0000GEN", "papaya reply", thread_ts=root)
     post(client, "ana", "C0000GEN", "papaya alone")
     assert texts(client, "ana", "papaya with:@ben") == ["papaya dm"]
-    assert sorted(texts(client, "ana", "papaya with:@cho")) == ["papaya reply", "papaya root"]
+    assert sorted(texts(client, "ana", "papaya with:@cho")) == [
+        "papaya reply",
+        "papaya root",
+    ]
     assert texts(client, "ana", "papaya with:@nobody") == []

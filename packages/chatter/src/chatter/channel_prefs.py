@@ -33,7 +33,12 @@ async def _pref(session: AsyncSession, user: User, channel_id: str) -> ChannelPr
 
 
 FLAGS = ("desktop", "mobile", "badge_all", "follow_threads")
-FLAG_DEFAULTS = {"desktop": True, "mobile": True, "badge_all": False, "follow_threads": False}
+FLAG_DEFAULTS = {
+    "desktop": True,
+    "mobile": True,
+    "badge_all": False,
+    "follow_threads": False,
+}
 
 
 def _is_default(row: ChannelPref) -> bool:
@@ -61,7 +66,11 @@ async def _store(session: AsyncSession, row: ChannelPref) -> None:
 
 
 def pref_object(row: ChannelPref, now_us: int = 0) -> dict[str, Any]:
-    until = row.muted_until_us if row.muted_until_us and row.muted_until_us > now_us else None
+    until = (
+        row.muted_until_us
+        if row.muted_until_us and row.muted_until_us > now_us
+        else None
+    )
     return {
         "channel": row.channel_id,
         "starred": row.starred_us is not None,
@@ -81,7 +90,9 @@ async def star_channel(session: AsyncSession, user: User, channel_id: str) -> No
     latest = (
         await session.exec(
             select(ChannelPref.starred_us)
-            .where(ChannelPref.user_id == user.id, col(ChannelPref.starred_us).is_not(None))
+            .where(
+                ChannelPref.user_id == user.id, col(ChannelPref.starred_us).is_not(None)
+            )
             .order_by(col(ChannelPref.starred_us).desc())
             .limit(1)
         )
@@ -103,7 +114,10 @@ async def starred_rows(session: AsyncSession, user: User) -> list[ChannelPref]:
         (
             await session.exec(
                 select(ChannelPref)
-                .where(ChannelPref.user_id == user.id, col(ChannelPref.starred_us).is_not(None))
+                .where(
+                    ChannelPref.user_id == user.id,
+                    col(ChannelPref.starred_us).is_not(None),
+                )
                 .order_by(col(ChannelPref.starred_us).desc())
             )
         ).all()
@@ -112,7 +126,9 @@ async def starred_rows(session: AsyncSession, user: User) -> list[ChannelPref]:
 
 async def sidebar_prefs(session: AsyncSession, user: User) -> dict[str, Any]:
     """Field names consumed by the sidebar (bootstrap and /ui/sidebar)."""
-    rows = (await session.exec(select(ChannelPref).where(ChannelPref.user_id == user.id))).all()
+    rows = (
+        await session.exec(select(ChannelPref).where(ChannelPref.user_id == user.id))
+    ).all()
     now_us = await _now_us(session)
     starred = sorted(
         (row for row in rows if row.starred_us is not None),
@@ -122,17 +138,23 @@ async def sidebar_prefs(session: AsyncSession, user: User) -> dict[str, Any]:
         "starred_channels": [row.channel_id for row in starred],
         "muted_channels": sorted(row.channel_id for row in rows if _muted(row, now_us)),
         "channel_notifications": {
-            row.channel_id: row.notifications for row in rows if row.notifications != "default"
+            row.channel_id: row.notifications
+            for row in rows
+            if row.notifications != "default"
         },
     }
 
 
-async def get_prefs(session: AsyncSession, user: User, args: dict[str, Any]) -> dict[str, Any]:
+async def get_prefs(
+    session: AsyncSession, user: User, args: dict[str, Any]
+) -> dict[str, Any]:
     channel = await visible_channel(session, user, args)
     return pref_object(await _pref(session, user, channel.id), await _now_us(session))
 
 
-async def set_prefs(session: AsyncSession, user: User, args: dict[str, Any]) -> dict[str, Any]:
+async def set_prefs(
+    session: AsyncSession, user: User, args: dict[str, Any]
+) -> dict[str, Any]:
     channel = await visible_channel(session, user, args)
     row = await _pref(session, user, channel.id)
     if "notifications" in args:

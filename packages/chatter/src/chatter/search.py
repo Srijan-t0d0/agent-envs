@@ -25,7 +25,16 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from chatter.arguments import validate_text
 from chatter.files import file_object, positive
-from chatter.models import Channel, File, Member, Message, Pin, SavedItem, User, WorldMeta
+from chatter.models import (
+    Channel,
+    File,
+    Member,
+    Message,
+    Pin,
+    SavedItem,
+    User,
+    WorldMeta,
+)
 from chatter.wire import ApiError, make_ts
 
 TOKEN = re.compile(r'"[^"]*"|\S+')
@@ -85,7 +94,12 @@ def parse_query(raw: str) -> Query:
         key, sep, value = token.partition(":")
         key = key.lower()
         if sep and value:
-            flag = {"saved": "is_saved", "todo": "is_todo", "pinned": "is_pinned", "member": "only_member"}
+            flag = {
+                "saved": "is_saved",
+                "todo": "is_todo",
+                "pinned": "is_pinned",
+                "member": "only_member",
+            }
             if key == "is" and value.lower() in flag:
                 setattr(query, flag[value.lower()], True)
                 continue
@@ -179,14 +193,20 @@ async def resolve_channels(
             members = {
                 m.user_id
                 for m in (
-                    await session.exec(select(Member).where(Member.channel_id == channel.id))
+                    await session.exec(
+                        select(Member).where(Member.channel_id == channel.id)
+                    )
                 ).all()
             }
             if members == {me.id, other} or (other == me.id and members == {me.id}):
                 result.add(channel.id)
         return result
     name = value.removeprefix("#").lower()
-    return {c.id for c in joined if c.id == value or (c.kind != "im" and c.name.lower() == name)}
+    return {
+        c.id
+        for c in joined
+        if c.id == value or (c.kind != "im" and c.name.lower() == name)
+    }
 
 
 async def joined_channels(session: AsyncSession, user: User) -> list[Channel]:
@@ -355,7 +375,9 @@ async def find_messages(
 ) -> dict[str, Any]:
     count = positive(args, "count", 20, 100)
     page = positive(args, "page", 1, 100)
-    joined, allowed, authors = await scope(session, user, query, public=not query.only_member)
+    joined, allowed, authors = await scope(
+        session, user, query, public=not query.only_member
+    )
     ids = {c.id for c in joined}
     if allowed is not None:
         ids &= allowed
@@ -398,7 +420,8 @@ async def find_messages(
         filters.append(
             or_(
                 col(Message.text).contains(f"<@{user.id}>", autoescape=True),
-                (col(Message.channel_id).in_(direct or [""])) & (Message.user_id != user.id),
+                (col(Message.channel_id).in_(direct or [""]))
+                & (Message.user_id != user.id),
             )
         )
     filters += await date_filters(session, user, query, col(Message.ts))
@@ -490,12 +513,18 @@ async def find_files(
             )
         )
     filters += await date_filters(session, user, query, col(File.created_us))
-    total = (await session.exec(select(func.count()).select_from(File).where(*filters))).one()
+    total = (
+        await session.exec(select(func.count()).select_from(File).where(*filters))
+    ).one()
     descending = str(args.get("sort_dir", "desc")).lower() != "asc"
     order = col(File.created_us).desc() if descending else col(File.created_us).asc()
     rows = (
         await session.exec(
-            select(File).where(*filters).order_by(order).offset((page - 1) * count).limit(count)
+            select(File)
+            .where(*filters)
+            .order_by(order)
+            .offset((page - 1) * count)
+            .limit(count)
         )
     ).all()
     return {
@@ -509,14 +538,20 @@ async def search_messages(
     session: AsyncSession, user: User, args: dict[str, Any]
 ) -> dict[str, Any]:
     raw = query_arg(args)
-    return {"query": raw, "messages": await find_messages(session, user, parse_query(raw), args)}
+    return {
+        "query": raw,
+        "messages": await find_messages(session, user, parse_query(raw), args),
+    }
 
 
 async def search_files(
     session: AsyncSession, user: User, args: dict[str, Any]
 ) -> dict[str, Any]:
     raw = query_arg(args)
-    return {"query": raw, "files": await find_files(session, user, parse_query(raw), args)}
+    return {
+        "query": raw,
+        "files": await find_files(session, user, parse_query(raw), args),
+    }
 
 
 async def search_all(

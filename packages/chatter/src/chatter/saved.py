@@ -115,10 +115,14 @@ def paging_args(args: dict[str, Any]) -> tuple[int, int]:
 
 def channel_only(args: dict[str, Any]) -> bool:
     """Slack stars a whole conversation when only ``channel`` is given."""
-    return bool(args.get("channel")) and not args.get("timestamp") and not args.get("file")
+    return (
+        bool(args.get("channel")) and not args.get("timestamp") and not args.get("file")
+    )
 
 
-async def stars_add(session: AsyncSession, user: User, args: dict[str, Any]) -> dict[str, Any]:
+async def stars_add(
+    session: AsyncSession, user: User, args: dict[str, Any]
+) -> dict[str, Any]:
     if channel_only(args):
         channel_id, _ = conversation_arg(args)
         await channel_prefs.star_channel(session, user, channel_id)
@@ -129,7 +133,9 @@ async def stars_add(session: AsyncSession, user: User, args: dict[str, Any]) -> 
     if await session.get(SavedItem, (user.id, channel.id, ts)) is not None:
         raise ApiError("already_starred")
     created = max(await now_us(session), await latest_saved_us(session, user) + 1)
-    session.add(SavedItem(user_id=user.id, channel_id=channel.id, ts=ts, created_us=created))
+    session.add(
+        SavedItem(user_id=user.id, channel_id=channel.id, ts=ts, created_us=created)
+    )
     await session.commit()
     return {}
 
@@ -152,7 +158,9 @@ def conversation_arg(args: dict[str, Any]) -> tuple[str, None]:
     return channel, None
 
 
-async def stars_remove(session: AsyncSession, user: User, args: dict[str, Any]) -> dict[str, Any]:
+async def stars_remove(
+    session: AsyncSession, user: User, args: dict[str, Any]
+) -> dict[str, Any]:
     if channel_only(args):
         channel_id, _ = conversation_arg(args)
         await channel_prefs.unstar_channel(session, user, channel_id)
@@ -181,17 +189,26 @@ async def saved_rows(
     )
 
 
-async def stars_list(session: AsyncSession, user: User, args: dict[str, Any]) -> dict[str, Any]:
+async def stars_list(
+    session: AsyncSession, user: User, args: dict[str, Any]
+) -> dict[str, Any]:
     from chatter.apps import cursor_page
 
     count, page = paging_args(args)
     # Messages and starred conversations, newest star first.
     rows: list[SavedItem | ChannelPref] = [
         *await saved_rows(session, user, None),
-        *[row for row in await channel_prefs.starred_rows(session, user)
-          if await accessible(session, user, row.channel_id)],
+        *[
+            row
+            for row in await channel_prefs.starred_rows(session, user)
+            if await accessible(session, user, row.channel_id)
+        ],
     ]
-    rows.sort(key=lambda row: -(row.created_us if isinstance(row, SavedItem) else row.starred_us or 0))
+    rows.sort(
+        key=lambda row: (
+            -(row.created_us if isinstance(row, SavedItem) else row.starred_us or 0)
+        )
+    )
     next_cursor = ""
     if "cursor" in args or "limit" in args:
         selected, next_cursor = cursor_page(rows, args)
@@ -203,8 +220,13 @@ async def stars_list(session: AsyncSession, user: User, args: dict[str, Any]) ->
             channel = await session.get(Channel, row.channel_id)
             assert channel is not None
             kind = {"im": "im", "mpim": "group"}.get(channel.kind, "channel")
-            items.append({"type": kind, "channel": row.channel_id,
-                          "date_create": (row.starred_us or 0) // 1_000_000})
+            items.append(
+                {
+                    "type": kind,
+                    "channel": row.channel_id,
+                    "date_create": (row.starred_us or 0) // 1_000_000,
+                }
+            )
             continue
         item = await message_item(session, user, row.channel_id, row.ts)
         item["date_create"] = row.created_us // 1_000_000
@@ -222,12 +244,16 @@ async def stars_list(session: AsyncSession, user: User, args: dict[str, Any]) ->
     }
 
 
-async def reminder_due(session: AsyncSession, user: User) -> tuple[dict[Any, int], dict[str, int]]:
+async def reminder_due(
+    session: AsyncSession, user: User
+) -> tuple[dict[Any, int], dict[str, int]]:
     """Earliest open reminder time per (channel, ts) and per reminder id."""
     rows = (
         await session.exec(
             select(Reminder).where(
-                Reminder.user_id == user.id, ~col(Reminder.deleted), Reminder.complete_ts == 0
+                Reminder.user_id == user.id,
+                ~col(Reminder.deleted),
+                Reminder.complete_ts == 0,
             )
         )
     ).all()
@@ -239,7 +265,9 @@ async def reminder_due(session: AsyncSession, user: User) -> tuple[dict[Any, int
     return by_message, {row.id: row.time for row in rows}
 
 
-async def note_rows(session: AsyncSession, user: User, state: str | None) -> list[TodoNote]:
+async def note_rows(
+    session: AsyncSession, user: User, state: str | None
+) -> list[TodoNote]:
     query = select(TodoNote).where(TodoNote.user_id == user.id)
     if state == "in_progress":
         query = query.where(col(TodoNote.completed_us).is_(None))
@@ -251,7 +279,11 @@ async def note_rows(session: AsyncSession, user: User, state: str | None) -> lis
 async def ui_saved(
     session: AsyncSession, user: User, state: str, kind: str = "all"
 ) -> dict[str, Any]:
-    if state not in ("in_progress", "completed", "all") or kind not in ("all", "todo", "saved"):
+    if state not in ("in_progress", "completed", "all") or kind not in (
+        "all",
+        "todo",
+        "saved",
+    ):
         raise ApiError("invalid_arguments")
     now_s = await now_us(session) // 1_000_000
     by_message, by_id = await reminder_due(session, user)
@@ -273,17 +305,24 @@ async def ui_saved(
     for note in notes:
         # B4 (AT1): free-text to-dos ride along in the To-dos list.
         due = by_id.get(note.reminder_id or "", 0)
-        items.append((note.created_us, {
-                "type": "todo",
-                "id": note.id,
-                "text": note.text,
-                "state": "completed" if note.completed_us is not None else "in_progress",
-                "todo": True,
-                "date_saved": note.created_us // 1_000_000,
-                "date_completed": (note.completed_us or 0) // 1_000_000,
-                "due": due,
-                "overdue": bool(due) and due <= now_s and note.completed_us is None,
-            }))
+        items.append(
+            (
+                note.created_us,
+                {
+                    "type": "todo",
+                    "id": note.id,
+                    "text": note.text,
+                    "state": "completed"
+                    if note.completed_us is not None
+                    else "in_progress",
+                    "todo": True,
+                    "date_saved": note.created_us // 1_000_000,
+                    "date_completed": (note.completed_us or 0) // 1_000_000,
+                    "due": due,
+                    "overdue": bool(due) and due <= now_s and note.completed_us is None,
+                },
+            )
+        )
     items.sort(key=lambda pair: -pair[0])
     counts = {
         name: len(await saved_rows(session, user, name, kind))
@@ -293,7 +332,9 @@ async def ui_saved(
     return {"items": [item for _, item in items], "counts": counts}
 
 
-async def ui_todo_add(session: AsyncSession, user: User, body: dict[str, Any]) -> dict[str, Any]:
+async def ui_todo_add(
+    session: AsyncSession, user: User, body: dict[str, Any]
+) -> dict[str, Any]:
     """B4 (AT1): To-dos › Add To-do with optional "Add reminder" time."""
     text = body.get("text")
     if not isinstance(text, str) or not text.strip():
@@ -301,7 +342,9 @@ async def ui_todo_add(session: AsyncSession, user: User, body: dict[str, Any]) -
     validate_text(text, "invalid_arguments")
     reminder_id = None
     if body.get("time") not in (None, ""):
-        reminder = await reminders_add(session, user, {"text": text, "time": body["time"]})
+        reminder = await reminders_add(
+            session, user, {"text": text, "time": body["time"]}
+        )
         reminder_id = reminder["reminder"]["id"]
     note = TodoNote(
         id="Td" + uuid.uuid4().hex[:10].upper(),
@@ -324,17 +367,23 @@ async def drop_note(session: AsyncSession, note: TodoNote) -> None:
     await session.delete(note)
 
 
-async def ui_todo_update(session: AsyncSession, user: User, body: dict[str, Any]) -> dict[str, Any]:
+async def ui_todo_update(
+    session: AsyncSession, user: User, body: dict[str, Any]
+) -> dict[str, Any]:
     """Complete / reopen (``completed``) or clear (``clear: true``) a free-text to-do."""
     ident = body.get("id")
-    note = await session.get(TodoNote, ident) if isinstance(ident, str) and ident else None
+    note = (
+        await session.get(TodoNote, ident) if isinstance(ident, str) and ident else None
+    )
     if note is None or note.user_id != user.id:
         raise ApiError("not_found")
     completed = body.get("completed")
     if body.get("clear") is True:
         await drop_note(session, note)
     elif isinstance(completed, bool):
-        note.completed_us = (note.completed_us or await now_us(session)) if completed else None
+        note.completed_us = (
+            (note.completed_us or await now_us(session)) if completed else None
+        )
         session.add(note)
     else:
         raise ApiError("invalid_arguments")
@@ -350,7 +399,9 @@ CLEANUP_SCOPES = {
 }
 
 
-async def ui_todo_cleanup(session: AsyncSession, user: User, body: dict[str, Any]) -> dict[str, Any]:
+async def ui_todo_cleanup(
+    session: AsyncSession, user: User, body: dict[str, Any]
+) -> dict[str, Any]:
     """B4 (AT4): To-dos › Clean up actions, applied to every matching to-do."""
     action, scope = body.get("action"), str(body.get("scope", "all"))
     if action not in CLEANUP_SCOPES or scope not in CLEANUP_SCOPES[action]:
@@ -384,8 +435,10 @@ async def ui_todo_cleanup(session: AsyncSession, user: User, body: dict[str, Any
             continue
         else:
             message = await session.get(Message, (row.channel_id, row.ts))
-            if message is not None and not message.deleted and await accessible(
-                session, user, row.channel_id
+            if (
+                message is not None
+                and not message.deleted
+                and await accessible(session, user, row.channel_id)
             ):
                 continue
             await session.delete(row)
@@ -410,13 +463,17 @@ async def ui_todo_cleanup(session: AsyncSession, user: User, body: dict[str, Any
     return {"changed": changed}
 
 
-async def ui_saved_state(session: AsyncSession, user: User, body: dict[str, Any]) -> dict[str, Any]:
+async def ui_saved_state(
+    session: AsyncSession, user: User, body: dict[str, Any]
+) -> dict[str, Any]:
     channel_id, ts = item_args(body)
     completed, todo = body.get("completed"), body.get("todo")
     # Batch 6: "todo" moves the item between the To-dos and Saved views.
     if completed is None and todo is None:
         raise ApiError("invalid_arguments")
-    if any(value is not None and not isinstance(value, bool) for value in (completed, todo)):
+    if any(
+        value is not None and not isinstance(value, bool) for value in (completed, todo)
+    ):
         raise ApiError("invalid_arguments")
     row = await session.get(SavedItem, (user.id, channel_id, ts))
     if row is None:
@@ -439,23 +496,36 @@ async def pin_target(
     session: AsyncSession, user: User, args: dict[str, Any]
 ) -> tuple[Channel, int]:
     channel_id, ts = item_args(args)
-    channel = await require_channel(session, user, {"channel": channel_id}, "not_in_channel", lock=True)
+    channel = await require_channel(
+        session, user, {"channel": channel_id}, "not_in_channel", lock=True
+    )
     if channel.is_archived:
         raise ApiError("is_archived")
     return channel, ts
 
 
-async def pins_add(session: AsyncSession, user: User, args: dict[str, Any]) -> dict[str, Any]:
+async def pins_add(
+    session: AsyncSession, user: User, args: dict[str, Any]
+) -> dict[str, Any]:
     channel, ts = await pin_target(session, user, args)
     await live_message(session, channel.id, ts)
     if await session.get(Pin, (channel.id, ts)) is not None:
         raise ApiError("already_pinned")
-    session.add(Pin(channel_id=channel.id, ts=ts, user_id=user.id, created_us=await now_us(session)))
+    session.add(
+        Pin(
+            channel_id=channel.id,
+            ts=ts,
+            user_id=user.id,
+            created_us=await now_us(session),
+        )
+    )
     await session.commit()
     return {}
 
 
-async def pins_remove(session: AsyncSession, user: User, args: dict[str, Any]) -> dict[str, Any]:
+async def pins_remove(
+    session: AsyncSession, user: User, args: dict[str, Any]
+) -> dict[str, Any]:
     channel, ts = await pin_target(session, user, args)
     row = await session.get(Pin, (channel.id, ts))
     if row is None:
@@ -465,12 +535,18 @@ async def pins_remove(session: AsyncSession, user: User, args: dict[str, Any]) -
     return {}
 
 
-async def pins_list(session: AsyncSession, user: User, args: dict[str, Any]) -> dict[str, Any]:
+async def pins_list(
+    session: AsyncSession, user: User, args: dict[str, Any]
+) -> dict[str, Any]:
     channel = await visible_channel(session, user, args)
     rows = (
         await session.exec(
             select(Pin, Message)
-            .join(Message, (col(Message.channel_id) == col(Pin.channel_id)) & (col(Message.ts) == col(Pin.ts)))
+            .join(
+                Message,
+                (col(Message.channel_id) == col(Pin.channel_id))
+                & (col(Message.ts) == col(Pin.ts)),
+            )
             .where(Pin.channel_id == channel.id, ~col(Message.deleted))
             .order_by(col(Pin.created_us).desc())
         )
@@ -514,8 +590,25 @@ async def display_marks(
 
 # Reminders -----------------------------------------------------------------
 
-WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
-UNITS = {"sec": 1, "second": 1, "min": 60, "minute": 60, "hr": 3600, "hour": 3600, "day": 86400, "week": 604800}
+WEEKDAYS = (
+    "monday",
+    "tuesday",
+    "wednesday",
+    "thursday",
+    "friday",
+    "saturday",
+    "sunday",
+)
+UNITS = {
+    "sec": 1,
+    "second": 1,
+    "min": 60,
+    "minute": 60,
+    "hr": 3600,
+    "hour": 3600,
+    "day": 86400,
+    "week": 604800,
+}
 
 
 def parse_time(value: Any, now_s: int, tz_offset: int) -> int:
@@ -530,13 +623,17 @@ def parse_time(value: Any, now_s: int, tz_offset: int) -> int:
     text = value.strip().lower()
     if re.fullmatch(r"[0-9]+(\.[0-9]+)?", text):
         return parse_time(float(text), now_s, tz_offset)
-    match = re.fullmatch(r"in (a|an|[0-9]+) (sec|second|min|minute|hr|hour|day|week)s?", text)
+    match = re.fullmatch(
+        r"in (a|an|[0-9]+) (sec|second|min|minute|hr|hour|day|week)s?", text
+    )
     if match:
         amount = 1 if match.group(1) in ("a", "an") else int(match.group(1))
         return now_s + amount * UNITS[match.group(2)]
     local = datetime.fromtimestamp(now_s + tz_offset, UTC)
     if text == "tomorrow":
-        day = (local + timedelta(days=1)).replace(hour=9, minute=0, second=0, microsecond=0)
+        day = (local + timedelta(days=1)).replace(
+            hour=9, minute=0, second=0, microsecond=0
+        )
         return int(day.timestamp()) - tz_offset
     match = re.fullmatch(
         r"(tomorrow |(?:next )?(%s) )?at ([0-9]{1,2})(?::([0-9]{2}))? ?(am|pm)?( tomorrow)?"
@@ -583,7 +680,9 @@ async def reminder_object(session: AsyncSession, row: Reminder) -> dict[str, Any
     return result
 
 
-async def owned_reminder(session: AsyncSession, user: User, args: dict[str, Any]) -> Reminder:
+async def owned_reminder(
+    session: AsyncSession, user: User, args: dict[str, Any]
+) -> Reminder:
     ident = args.get("reminder")
     if not isinstance(ident, str) or not ident:
         raise ApiError("not_found")
@@ -594,7 +693,9 @@ async def owned_reminder(session: AsyncSession, user: User, args: dict[str, Any]
     return row
 
 
-async def reminders_add(session: AsyncSession, user: User, args: dict[str, Any]) -> dict[str, Any]:
+async def reminders_add(
+    session: AsyncSession, user: User, args: dict[str, Any]
+) -> dict[str, Any]:
     text, when = args.get("text"), args.get("time")
     if not isinstance(text, str) or not text.strip():
         raise ApiError("no_text")
@@ -613,7 +714,9 @@ async def reminders_add(session: AsyncSession, user: User, args: dict[str, Any])
         raise ApiError("time_in_past")
     channel_id, message_ts = None, None
     if args.get("channel") or args.get("ts"):
-        channel_id, message_ts = item_args({"channel": args.get("channel"), "timestamp": args.get("ts")})
+        channel_id, message_ts = item_args(
+            {"channel": args.get("channel"), "timestamp": args.get("ts")}
+        )
         await visible_channel(session, user, {"channel": channel_id})
         await live_message(session, channel_id, message_ts)
     row = Reminder(
@@ -631,7 +734,9 @@ async def reminders_add(session: AsyncSession, user: User, args: dict[str, Any])
     return {"reminder": await reminder_object(session, row)}
 
 
-async def reminders_list(session: AsyncSession, user: User, args: dict[str, Any]) -> dict[str, Any]:
+async def reminders_list(
+    session: AsyncSession, user: User, args: dict[str, Any]
+) -> dict[str, Any]:
     rows = (
         await session.exec(
             select(Reminder)
@@ -648,19 +753,34 @@ async def ui_reminders(session: AsyncSession, user: User) -> dict[str, Any]:
     for reminder in reminders:
         if "channel" in reminder:
             message = (
-                await message_item(session, user, reminder["channel"], timestamp_value(reminder["ts"], "message_not_found"))
+                await message_item(
+                    session,
+                    user,
+                    reminder["channel"],
+                    timestamp_value(reminder["ts"], "message_not_found"),
+                )
             )["message"]
             reminder["message"] = {
-                key: message[key] for key in ("user", "text", "thread_ts", "unavailable") if key in message
+                key: message[key]
+                for key in ("user", "text", "thread_ts", "unavailable")
+                if key in message
             }
     return {"reminders": reminders}
 
 
-async def reminders_info(session: AsyncSession, user: User, args: dict[str, Any]) -> dict[str, Any]:
-    return {"reminder": await reminder_object(session, await owned_reminder(session, user, args))}
+async def reminders_info(
+    session: AsyncSession, user: User, args: dict[str, Any]
+) -> dict[str, Any]:
+    return {
+        "reminder": await reminder_object(
+            session, await owned_reminder(session, user, args)
+        )
+    }
 
 
-async def reminders_complete(session: AsyncSession, user: User, args: dict[str, Any]) -> dict[str, Any]:
+async def reminders_complete(
+    session: AsyncSession, user: User, args: dict[str, Any]
+) -> dict[str, Any]:
     row = await owned_reminder(session, user, args)
     if row.complete_ts == 0:
         row.complete_ts = await now_us(session) // 1_000_000
@@ -669,7 +789,9 @@ async def reminders_complete(session: AsyncSession, user: User, args: dict[str, 
     return {}
 
 
-async def reminders_delete(session: AsyncSession, user: User, args: dict[str, Any]) -> dict[str, Any]:
+async def reminders_delete(
+    session: AsyncSession, user: User, args: dict[str, Any]
+) -> dict[str, Any]:
     row = await owned_reminder(session, user, args)
     row.deleted = True
     session.add(row)
@@ -677,7 +799,9 @@ async def reminders_delete(session: AsyncSession, user: User, args: dict[str, An
     return {}
 
 
-async def ui_reminder_reschedule(session: AsyncSession, user: User, body: dict[str, Any]) -> dict[str, Any]:
+async def ui_reminder_reschedule(
+    session: AsyncSession, user: User, body: dict[str, Any]
+) -> dict[str, Any]:
     from chatter.scheduling import lock_clock
 
     clock = await lock_clock(session)
@@ -695,7 +819,13 @@ async def ui_reminder_reschedule(session: AsyncSession, user: User, body: dict[s
 async def slackbot(session: AsyncSession) -> User:
     bot = await session.get(User, SLACKBOT)
     if bot is None:
-        bot = User(id=SLACKBOT, name="slackbot", real_name="Slackbot", display_name="Slackbot", is_bot=True)
+        bot = User(
+            id=SLACKBOT,
+            name="slackbot",
+            real_name="Slackbot",
+            display_name="Slackbot",
+            is_bot=True,
+        )
         session.add(bot)
         await session.flush()
     return bot
@@ -730,9 +860,14 @@ async def deliver_reminders(session: AsyncSession, clock_us: int) -> None:
             body += "\n" + await permalink(session, row.channel_id, row.message_ts)
         try:
             async with session.begin_nested():
-                dm = await conversations_open(session, bot, {"users": owner.id}, commit=False)
+                dm = await conversations_open(
+                    session, bot, {"users": owner.id}, commit=False
+                )
                 await chat_post_message(
-                    session, bot, {"channel": dm["channel"]["id"], "text": body}, commit=False
+                    session,
+                    bot,
+                    {"channel": dm["channel"]["id"], "text": body},
+                    commit=False,
                 )
         except ApiError:
             pass
@@ -793,7 +928,10 @@ def register_ui_routes(app: FastAPI) -> None:
                     "/ui/todo-cleanup": ui_todo_cleanup,
                 }
                 if request.url.path in b4_routes:
-                    return {"ok": True, **await b4_routes[request.url.path](session, user, body)}
+                    return {
+                        "ok": True,
+                        **await b4_routes[request.url.path](session, user, body),
+                    }
                 return {"ok": True, **await ui_reminder_reschedule(session, user, body)}
             except ApiError as exc:
                 await session.rollback()

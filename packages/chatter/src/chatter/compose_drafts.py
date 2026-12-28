@@ -206,7 +206,9 @@ async def save_draft(
     ):
         setattr(draft, key, data[key])
     draft.message_link = sync_existing_link_body(
-        draft.message_link, draft.text, draft.blocks,
+        draft.message_link,
+        draft.text,
+        draft.blocks,
         remove_link_preview=args.get("remove_link_preview") is True,
     )
     draft.revision += 1

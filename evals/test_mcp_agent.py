@@ -44,7 +44,9 @@ class McpAgentTest(unittest.IsolatedAsyncioTestCase):
 
         async def call(method: str, args: dict[str, Any]) -> dict[str, Any]:
             return self.http.post(
-                f"/api/{method}", json=args, headers={"Authorization": "Bearer xoxp-ana"}
+                f"/api/{method}",
+                json=args,
+                headers={"Authorization": "Bearer xoxp-ana"},
             ).json()
 
         self.server = build_server(call)
@@ -67,19 +69,31 @@ class McpAgentTest(unittest.IsolatedAsyncioTestCase):
             agent = self.agent(Path(directory), [])
             await agent.setup(environment())
             self.assertEqual(agent.url, URL)
-            for bad in ("http://127.0.0.1:1/", "http://10.0.0.1:1/mcp",
-                        "http://u:p@127.0.0.1:1/mcp"):
+            for bad in (
+                "http://127.0.0.1:1/",
+                "http://10.0.0.1:1/mcp",
+                "http://u:p@127.0.0.1:1/mcp",
+            ):
                 with self.assertRaises(ValueError):
                     await agent.setup(environment(json.dumps({"url": bad})))
 
     async def test_scripted_post_records_summary_and_errors_as_results(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             logs = Path(directory)
-            agent = self.agent(logs, [
-                {"tool": "post_message", "arguments": {"channel": "C0000RND", "text": "x"}},
-                {"tool": "post_message", "arguments": {"channel": "C0000GEN", "text": "hi"}},
-                {"content": "Posted."},
-            ])
+            agent = self.agent(
+                logs,
+                [
+                    {
+                        "tool": "post_message",
+                        "arguments": {"channel": "C0000RND", "text": "x"},
+                    },
+                    {
+                        "tool": "post_message",
+                        "arguments": {"channel": "C0000GEN", "text": "hi"},
+                    },
+                    {"content": "Posted."},
+                ],
+            )
             await agent.setup(environment())
             with patch("mcp_agent.mcp.Client", lambda url: Client(self.server)):
                 await agent.run("post hi", environment(), AgentContext())
@@ -87,9 +101,13 @@ class McpAgentTest(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(summary["stop_reason"], "done")
             self.assertEqual(summary["decisions"], 3)
             self.assertEqual(summary["agent_mode"], "mcp")
-            turns = [json.loads(line) for line in (logs / "mcp" / "trajectory.jsonl").open()]
-            self.assertEqual(json.loads(turns[0]["results"][0]),
-                             {"ok": False, "error": "not_in_channel"})
+            turns = [
+                json.loads(line) for line in (logs / "mcp" / "trajectory.jsonl").open()
+            ]
+            self.assertEqual(
+                json.loads(turns[0]["results"][0]),
+                {"ok": False, "error": "not_in_channel"},
+            )
             self.assertTrue(json.loads(turns[1]["results"][0])["ok"])
             self.assertNotIn("xoxp", (logs / "mcp" / "trajectory.jsonl").read_text())
             context = AgentContext()
@@ -106,8 +124,9 @@ class McpAgentTest(unittest.IsolatedAsyncioTestCase):
             with patch("mcp_agent.mcp.Client", lambda url: Client(self.server)):
                 await agent.run("look", environment(), AgentContext())
             summary = json.loads((logs / "mcp" / "summary.json").read_text())
-            self.assertEqual((summary["stop_reason"], summary["decisions"]),
-                             ("decision_limit", 2))
+            self.assertEqual(
+                (summary["stop_reason"], summary["decisions"]), ("decision_limit", 2)
+            )
         with tempfile.TemporaryDirectory() as directory:
             logs = Path(directory)
             agent = self.agent(logs, [read] * 3, timeout=0.2)

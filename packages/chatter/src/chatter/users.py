@@ -87,7 +87,11 @@ async def users_info(
         raise ApiError("user_not_found")
     team = await session.get(WorldMeta, "team_id")
     assert team is not None
-    return {"user": private_email(session, user_object(target, team.value, include_locale(args)))}
+    return {
+        "user": private_email(
+            session, user_object(target, team.value, include_locale(args))
+        )
+    }
 
 
 async def users_list(

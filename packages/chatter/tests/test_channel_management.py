@@ -189,9 +189,9 @@ def test_public_preview_and_membership_events(client: TestClient) -> None:
         call(client, "history", "xoxb-opsbot", channel=channel)["error"]
         == "not_in_channel"
     )
-    secret = call(client, "create", name="preview-secret", is_private=True)[
-        "channel"
-    ]["id"]
+    secret = call(client, "create", name="preview-secret", is_private=True)["channel"][
+        "id"
+    ]
     assert (
         call(client, "history", "xoxp-ben", channel=secret)["error"]
         == "channel_not_found"

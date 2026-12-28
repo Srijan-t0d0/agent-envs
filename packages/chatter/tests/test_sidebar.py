@@ -37,20 +37,36 @@ def test_seeded_dms_and_self_dm(ui: TestClient) -> None:
     assert one["channel"]["id"] == "D0ANACHO"
     history = call(ui, "xoxp-ana", "conversations.history", channel="D0ANACHO")
     assert [m["user"] for m in history["messages"]] == ["U0000ANA", "U0000CHO"]
-    assert call(ui, "xoxp-ben", "conversations.info", channel="D0ANACHO")["error"] == "channel_not_found"
+    assert (
+        call(ui, "xoxp-ben", "conversations.info", channel="D0ANACHO")["error"]
+        == "channel_not_found"
+    )
 
 
 def test_close_and_reopen_dm(ui: TestClient) -> None:
     assert sidebar(ui, "xoxp-ana") == {"ok": True, "closed": []}
-    assert sidebar(ui, "xoxp-ana", channel="D0ANACHO", closed=True)["closed"] == ["D0ANACHO"]
+    assert sidebar(ui, "xoxp-ana", channel="D0ANACHO", closed=True)["closed"] == [
+        "D0ANACHO"
+    ]
     # Per user: Cho still sees it.
     assert sidebar(ui, "xoxp-cho")["closed"] == []
     # A newer message brings it back.
     call(ui, "xoxp-cho", "chat.postMessage", channel="D0ANACHO", text="ping")
     assert sidebar(ui, "xoxp-ana")["closed"] == []
-    assert sidebar(ui, "xoxp-ana", channel="G0ACHDIA", closed=True)["closed"] == ["G0ACHDIA"]
+    assert sidebar(ui, "xoxp-ana", channel="G0ACHDIA", closed=True)["closed"] == [
+        "G0ACHDIA"
+    ]
     assert sidebar(ui, "xoxp-ana", channel="G0ACHDIA", closed=False)["closed"] == []
-    assert sidebar(ui, "xoxp-ana", channel="C0000GEN", closed=True)["error"] == "method_not_supported_for_channel_type"
-    assert sidebar(ui, "xoxp-ben", channel="D0ANACHO", closed=True)["error"] == "channel_not_found"
-    assert sidebar(ui, "xoxp-ana", channel="D0ANACHO", closed="yes")["error"] == "invalid_arguments"
+    assert (
+        sidebar(ui, "xoxp-ana", channel="C0000GEN", closed=True)["error"]
+        == "method_not_supported_for_channel_type"
+    )
+    assert (
+        sidebar(ui, "xoxp-ben", channel="D0ANACHO", closed=True)["error"]
+        == "channel_not_found"
+    )
+    assert (
+        sidebar(ui, "xoxp-ana", channel="D0ANACHO", closed="yes")["error"]
+        == "invalid_arguments"
+    )
     assert ui.get("/ui/sidebar").status_code == 401

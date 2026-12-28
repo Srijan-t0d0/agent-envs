@@ -28,13 +28,24 @@ def toggle(client: TestClient, token: str, **body: Any) -> dict[str, Any]:
 
 
 def history_ts(client: TestClient) -> list[str]:
-    rows = call(client, "xoxp-ben", "conversations.history", channel="C0000GEN")["messages"]
+    rows = call(client, "xoxp-ben", "conversations.history", channel="C0000GEN")[
+        "messages"
+    ]
     return [row["ts"] for row in rows]
 
 
 def test_send_reply_to_channel_and_remove_it(ui: TestClient) -> None:
-    root = call(ui, "xoxp-ben", "chat.postMessage", channel="C0000GEN", text="Plan?")["ts"]
-    reply = call(ui, "xoxp-ana", "chat.postMessage", channel="C0000GEN", thread_ts=root, text="Later")["ts"]
+    root = call(ui, "xoxp-ben", "chat.postMessage", channel="C0000GEN", text="Plan?")[
+        "ts"
+    ]
+    reply = call(
+        ui,
+        "xoxp-ana",
+        "chat.postMessage",
+        channel="C0000GEN",
+        thread_ts=root,
+        text="Later",
+    )["ts"]
     assert reply not in history_ts(ui)
 
     sent = toggle(ui, "xoxp-ana", channel="C0000GEN", ts=reply, broadcast=True)
@@ -47,16 +58,41 @@ def test_send_reply_to_channel_and_remove_it(ui: TestClient) -> None:
     assert removed["ok"] and "subtype" not in removed["message"]
     assert reply not in history_ts(ui)
     # The reply stays in its thread either way.
-    replies = call(ui, "xoxp-ben", "conversations.replies", channel="C0000GEN", ts=root)["messages"]
+    replies = call(
+        ui, "xoxp-ben", "conversations.replies", channel="C0000GEN", ts=root
+    )["messages"]
     assert reply in [row["ts"] for row in replies]
 
 
 def test_reply_broadcast_toggle_validation(ui: TestClient) -> None:
-    root = call(ui, "xoxp-ben", "chat.postMessage", channel="C0000GEN", text="Root")["ts"]
-    reply = call(ui, "xoxp-ana", "chat.postMessage", channel="C0000GEN", thread_ts=root, text="Mine")["ts"]
+    root = call(ui, "xoxp-ben", "chat.postMessage", channel="C0000GEN", text="Root")[
+        "ts"
+    ]
+    reply = call(
+        ui,
+        "xoxp-ana",
+        "chat.postMessage",
+        channel="C0000GEN",
+        thread_ts=root,
+        text="Mine",
+    )["ts"]
     # Only the author, only replies, a boolean flag.
-    assert toggle(ui, "xoxp-ben", channel="C0000GEN", ts=reply, broadcast=True)["error"] == "cant_update_message"
-    assert toggle(ui, "xoxp-ben", channel="C0000GEN", ts=root, broadcast=True)["error"] == "not_a_thread_reply"
-    assert toggle(ui, "xoxp-ana", channel="C0000GEN", ts=reply, broadcast="yes")["error"] == "invalid_arguments"
-    assert toggle(ui, "xoxp-ana", channel="C0000GEN", ts="1.000001", broadcast=True)["error"] == "message_not_found"
+    assert (
+        toggle(ui, "xoxp-ben", channel="C0000GEN", ts=reply, broadcast=True)["error"]
+        == "cant_update_message"
+    )
+    assert (
+        toggle(ui, "xoxp-ben", channel="C0000GEN", ts=root, broadcast=True)["error"]
+        == "not_a_thread_reply"
+    )
+    assert (
+        toggle(ui, "xoxp-ana", channel="C0000GEN", ts=reply, broadcast="yes")["error"]
+        == "invalid_arguments"
+    )
+    assert (
+        toggle(ui, "xoxp-ana", channel="C0000GEN", ts="1.000001", broadcast=True)[
+            "error"
+        ]
+        == "message_not_found"
+    )
     assert ui.post("/ui/reply-broadcast", json={}).status_code == 401

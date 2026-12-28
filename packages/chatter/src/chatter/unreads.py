@@ -60,7 +60,9 @@ def mention_of(user: User | str) -> Any:
         return tag
     from chatter.identity import keywords_of
 
-    keywords = [col(Message.text).icontains(k, autoescape=True) for k in keywords_of(user)]
+    keywords = [
+        col(Message.text).icontains(k, autoescape=True) for k in keywords_of(user)
+    ]
     return or_(tag, *keywords) if keywords else tag
 
 
@@ -137,7 +139,17 @@ async def read_states(
     )
     reactions = dict((await session.exec(reaction_query)).all())
     states = {}
-    for cid, kind, last_read, unread_count, mentions, latest, edited, deleted, total in rows:
+    for (
+        cid,
+        kind,
+        last_read,
+        unread_count,
+        mentions,
+        latest,
+        edited,
+        deleted,
+        total,
+    ) in rows:
         states[cid] = {
             "last_read": format_ts(last_read),
             "unread_count": unread_count,
@@ -220,7 +232,9 @@ async def reaction_watermark(session: AsyncSession, user: User) -> int:
     return row.value
 
 
-async def reaction_items(session: AsyncSession, user: User, limit: int) -> list[dict[str, Any]]:
+async def reaction_items(
+    session: AsyncSession, user: User, limit: int
+) -> list[dict[str, Any]]:
     """Others' reactions to the user's messages in member conversations."""
     member_channels = select(Member.channel_id).where(Member.user_id == user.id)
     rows = (
@@ -258,13 +272,17 @@ async def reaction_items(session: AsyncSession, user: User, limit: int) -> list[
     items = []
     for reaction, message in rows:
         key = f"r:{reaction.id}"
-        read = overrides[key] == 1 if key in overrides else (reaction.id or 0) <= watermark
+        read = (
+            overrides[key] == 1 if key in overrides else (reaction.id or 0) <= watermark
+        )
         items.append(
             {
                 "kind": "reaction",
                 "channel": message.channel_id,
                 "ts": make_ts(message.ts, None),
-                "thread_ts": make_ts(message.thread_ts, None) if message.thread_ts else None,
+                "thread_ts": make_ts(message.thread_ts, None)
+                if message.thread_ts
+                else None,
                 "user": reaction.user_id,
                 "text": message.text,
                 "reaction": reaction.name,
@@ -337,9 +355,7 @@ async def activity(
         ).all()
     }
     own_in_threads = dict(
-        (
-            (channel, thread), latest
-        )
+        ((channel, thread), latest)
         for channel, thread, latest in (
             await session.exec(
                 select(
@@ -349,7 +365,8 @@ async def activity(
                 )
                 .where(Message.user_id == user.id)
                 .group_by(
-                    col(Message.channel_id), func.coalesce(Message.thread_ts, Message.ts)
+                    col(Message.channel_id),
+                    func.coalesce(Message.thread_ts, Message.ts),
                 )
             )
         ).all()
@@ -357,13 +374,19 @@ async def activity(
     items = []
     for row in rows:
         if row.thread_ts is None:
-            boundary = int(states.get(row.channel_id, {}).get("last_read", "0.0").replace(".", ""))
+            boundary = int(
+                states.get(row.channel_id, {}).get("last_read", "0.0").replace(".", "")
+            )
         else:
             key = (row.channel_id, row.thread_ts)
             boundary = markers.get(key, own_in_threads.get(key, 0))
         items.append(
             {
-                "kind": "dm" if kind == "dms" else "mention" if mentions_text(user, row.text) else "thread_reply",
+                "kind": "dm"
+                if kind == "dms"
+                else "mention"
+                if mentions_text(user, row.text)
+                else "thread_reply",
                 "channel": row.channel_id,
                 "ts": make_ts(row.ts, None),
                 "thread_ts": make_ts(row.thread_ts, None) if row.thread_ts else None,
@@ -375,12 +398,16 @@ async def activity(
     if kind in ("all", "reactions"):
         items += await reaction_items(session, user, limit)
         if kind == "all":  # The Reactions tab keeps newest-reaction-first order.
-            items.sort(key=lambda item: (item["ts"], item["kind"] != "reaction"), reverse=True)
+            items.sort(
+                key=lambda item: (item["ts"], item["kind"] != "reaction"), reverse=True
+            )
             items = items[:limit]
     items = await apply_cleared(session, user, items, include_cleared)
     return {
         "items": items,
-        "unread_count": sum(1 for item in items if item["unread"] and not item.get("cleared")),
+        "unread_count": sum(
+            1 for item in items if item["unread"] and not item.get("cleared")
+        ),
     }
 
 
@@ -404,7 +431,10 @@ async def apply_cleared(
             await session.exec(
                 select(ActivityMark).where(
                     ActivityMark.user_id == user.id,
-                    or_(col(ActivityMark.item).startswith("c:"), ActivityMark.item == "clear_before"),
+                    or_(
+                        col(ActivityMark.item).startswith("c:"),
+                        ActivityMark.item == "clear_before",
+                    ),
                 )
             )
         ).all()
@@ -425,11 +455,15 @@ async def clear_activity(
     """Clear (or with ``cleared: false`` restore) entries, or clear all before ``before``."""
     if "before" in body:
         ts = parse_ts(body["before"])
-        statement = insert(ActivityMark).values(user_id=user.id, item="clear_before", value=ts)
+        statement = insert(ActivityMark).values(
+            user_id=user.id, item="clear_before", value=ts
+        )
         await session.exec(  # pyright: ignore[reportCallIssue,reportArgumentType]
             statement.on_conflict_do_update(
                 index_elements=["user_id", "item"],
-                set_={"value": func.greatest(ActivityMark.value, statement.excluded.value)},  # pyright: ignore[reportAttributeAccessIssue]
+                set_={
+                    "value": func.greatest(ActivityMark.value, statement.excluded.value)
+                },  # pyright: ignore[reportAttributeAccessIssue]
             )
         )
         await session.commit()
@@ -471,7 +505,9 @@ async def mark_activity(
         if not isinstance(kind, str):
             raise ApiError("invalid_arguments")
         entries = [
-            item for item in (await activity(session, user, kind, 1000))["items"] if item["unread"]
+            item
+            for item in (await activity(session, user, kind, 1000))["items"]
+            if item["unread"]
         ]
         read = True
     else:
@@ -502,8 +538,12 @@ async def mark_activity(
         if thread_ts == ts:
             thread_ts = 0
         await set_marker(
-            session, user.id, channel.id, ts if read else ts - 1,
-            thread_ts=thread_ts, forward_only=read,
+            session,
+            user.id,
+            channel.id,
+            ts if read else ts - 1,
+            thread_ts=thread_ts,
+            forward_only=read,
         )
     await session.commit()
     return {"marked": len(entries)}

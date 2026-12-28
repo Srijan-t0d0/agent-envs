@@ -18,15 +18,24 @@ IMAGE = "sha256:" + "a" * 64
 IDENT = "1" * 32
 TASK = Path(__file__).resolve().parents[1] / "tasks/chatter-post"
 POST = {
-    "channel_id": "C0000GEN", "ts": 1, "user_id": "U0000ANA",
-    "text": "Owned synthetic rollout message.", "thread_ts": None, "subtype": None,
-    "deleted": False, "broadcast": False, "blocks": None, "edited_ts": None,
-    "old_value": None, "new_value": None,
+    "channel_id": "C0000GEN",
+    "ts": 1,
+    "user_id": "U0000ANA",
+    "text": "Owned synthetic rollout message.",
+    "thread_ts": None,
+    "subtype": None,
+    "deleted": False,
+    "broadcast": False,
+    "blocks": None,
+    "edited_ts": None,
+    "old_value": None,
+    "new_value": None,
 }
 
 
-def fake_attempt(runtime: Path, attempt_id: str, *, posted: bool,
-                 cleanup: str = "complete") -> dict:
+def fake_attempt(
+    runtime: Path, attempt_id: str, *, posted: bool, cleanup: str = "complete"
+) -> dict:
     """Saved snapshots of a post-v1 attempt, as run_attempt leaves them."""
     path = runtime / attempt_id
     path.mkdir(parents=True, exist_ok=True)
@@ -206,7 +215,10 @@ class ChatterEnvironmentTest(unittest.IsolatedAsyncioTestCase):
                     agent=AgentConfig(
                         import_path="mcp_agent:McpAgent",
                         model_name="scripted",
-                        kwargs={"provider": "scripted", "script": str(TASK / "task.toml")},
+                        kwargs={
+                            "provider": "scripted",
+                            "script": str(TASK / "task.toml"),
+                        },
                     ),
                     environment=EnvironmentConfig(
                         import_path="chatter_environment:ChatterEnvironment",
@@ -222,9 +234,13 @@ class ChatterEnvironmentTest(unittest.IsolatedAsyncioTestCase):
                     created = await Trial.create(trial)
                 self.assertEqual(created.agent_environment.scenario, scenario)
         with self.assertRaises(ValueError):
-            ChatterEnvironment.__init__(object.__new__(ChatterEnvironment),
-                                        postgres_image=IMAGE, frontend="/", runtime_root="/",
-                                        mode="desktop")
+            ChatterEnvironment.__init__(
+                object.__new__(ChatterEnvironment),
+                postgres_image=IMAGE,
+                frontend="/",
+                runtime_root="/",
+                mode="desktop",
+            )
 
     async def test_verifier_runs_only_the_task_test_sh(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -240,17 +256,22 @@ class ChatterEnvironmentTest(unittest.IsolatedAsyncioTestCase):
             with self.assertRaisesRegex(ValueError, "does not match"):
                 await env.upload_dir(other, "/tests")
             await env.upload_dir(TASK / "tests", "/tests")
-            for cleanup, posted, reward in (("complete", True, "1"),
-                                            ("failed", True, "0"),
-                                            ("complete", False, "0")):
-                result = fake_attempt(root / "worlds", IDENT, posted=posted,
-                                      cleanup=cleanup)
+            for cleanup, posted, reward in (
+                ("complete", True, "1"),
+                ("failed", True, "0"),
+                ("complete", False, "0"),
+            ):
+                result = fake_attempt(
+                    root / "worlds", IDENT, posted=posted, cleanup=cleanup
+                )
 
                 async def done(result=result):
                     return result
 
                 env.attempt = asyncio.create_task(done())
-                await env.exec("rm -f -- /logs/verifier/reward.txt /logs/verifier/reward.json")
+                await env.exec(
+                    "rm -f -- /logs/verifier/reward.txt /logs/verifier/reward.json"
+                )
                 self.assertEqual((await env.exec(run)).return_code, 0)
                 out = root / "verifier"
                 await env.download_dir("/logs/verifier", out)
@@ -306,7 +327,9 @@ class StockAgentTest(unittest.IsolatedAsyncioTestCase):
             env.url = "http://127.0.0.1:12345/"
             with self.assertRaises(ValueError):  # nothing uploaded yet
                 await env.exec("(/solution/solve.sh) > /logs/agent/oracle.txt 2>&1")
-            env.solution = b'echo "api=$CHATTER_API token=${CHATTER_TEST_TOKEN:-}"; exit 3\n'
+            env.solution = (
+                b'echo "api=$CHATTER_API token=${CHATTER_TEST_TOKEN:-}"; exit 3\n'
+            )
             await env.exec("chmod +x /solution/solve.sh")
             result = await env.exec(
                 "(/solution/solve.sh) > /logs/agent/oracle.txt 2>&1"
