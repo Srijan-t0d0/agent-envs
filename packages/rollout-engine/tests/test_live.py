@@ -68,7 +68,7 @@ def names(ident: str) -> str:
     )
 
 
-def submit(root: Path, script: str) -> str:
+def submit(root: Path, script: str, retries: int = 0) -> str:
     """Queue one attempt whose agent runs this Python in its container."""
     (root / "agent").mkdir(parents=True)
     (root / "agent" / "agent.py").write_text(script)
@@ -77,6 +77,7 @@ def submit(root: Path, script: str) -> str:
         {
             "tasks": [str(TASKS / "chatter-post")],
             "agents": [{"kind": "python", "script": str(root / "agent" / "agent.py")}],
+            "retries": retries,
         }
     )
     return str(queue.rows(job)[0]["id"])
@@ -174,6 +175,25 @@ def test_a_crashed_world_is_an_error_not_a_failure(
     assert row["result"]["grade"] is None
     assert (folder / "containers.log").stat().st_size > 0
     assert names(ident) == ""
+
+
+def test_a_lost_agent_container_is_retried_and_not_blamed_on_the_agent(
+    tmp_path: Path, supervisor: Any
+) -> None:
+    ident = submit(tmp_path, "import time; time.sleep(8)", retries=1)
+    process = supervisor()
+    folder = tmp_path / "queue" / "artifacts" / ident
+    wait_for((folder / "agent/output.txt").exists)
+    if CLUSTER is None:
+        subprocess.run(["docker", "kill", f"{project_name(ident)}-main-1"], check=True)
+    else:
+        kubectl("-n", project_name(ident), "delete", "pod", "main", "--wait=false")
+    process.wait(180)
+    lost, again = Queue(tmp_path / "queue").rows()
+    assert (lost["status"], lost["result"]["grade"]) == ("verification_error", None)
+    # In the new world the same agent ends by itself, having done nothing.
+    assert (again["predecessor"], again["status"]) == (ident, "task_failed")
+    assert names(ident) == names(again["id"]) == ""
 
 
 def test_a_half_started_world_is_removed_after_a_kill(

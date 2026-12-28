@@ -22,6 +22,10 @@ def project_name(ident: str) -> str:
     return f"rollout-{ident}"
 
 
+class AgentContainerLost(Exception):
+    """The agent's container ended by itself, so the agent was cut short."""
+
+
 class TaskWorld(ABC):
     def __init__(self, ident: str, task: Task, folder: Path) -> None:
         self.ident = ident
@@ -86,8 +90,8 @@ class TaskWorld(ABC):
         As in Harbor, the agent's container is saved and stopped before any other
         service is asked for its state, so nothing can still act for the agent.
 
-        Raise if the container had ended before that. The agent was cut short, so what
-        it left behind says nothing about what it can do. It is saved all the same.
+        Raise AgentContainerLost if it had ended before that. The agent was cut short, so
+        what it left behind says nothing about what it can do. It is saved all the same.
         """
         was_running = await self.is_agent_container_running()
         problems: list[str] = []
@@ -99,7 +103,7 @@ class TaskWorld(ABC):
         for service in sorted(services - {MAIN}):
             await self._save_service(service, problems)
         if not was_running:
-            raise RuntimeError(
+            raise AgentContainerLost(
                 "the agent's container ended before the engine stopped it"
             )
         return problems

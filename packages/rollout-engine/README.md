@@ -231,7 +231,7 @@ end. It needs the `s3` extra, and finds AWS credentials the way the AWS tools do
 - **The receipt is read first and sent last.** If the bucket's `attempt.json` says
   `terminal`, every other file has arrived. If it says anything else, there is no result.
 - **A failed upload never changes the grade.** The next one makes up for it. If the last
-  one fails, `evidence_errors` says so, and the files are still in the folder.
+  one fails, `upload_error` says so, and the files are still in the folder.
 - **Uploads are not checked for secrets**, as `export` does. Links, hidden files outside
   `artifacts/` and the harness's own wheel are left out.
 

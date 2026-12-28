@@ -28,7 +28,7 @@ from rollout_engine.processes import Processes, environment, uninterrupted
 from rollout_engine.receipt import Message, Receipt, State
 from rollout_engine.settings import AgentSettings, ClusterSettings
 from rollout_engine.task import load_task
-from rollout_engine.world import project_name
+from rollout_engine.world import AgentContainerLost, project_name
 
 SAVE_SECONDS = 180
 DELETE_SECONDS = 120
@@ -111,7 +111,8 @@ class Attempt:
         )
 
     def _record_upload_failure(self, error: Exception) -> None:
-        self.receipt.add_evidence_errors(f"upload: {type(error).__name__}")
+        """The files are still here, so the grade stays valid."""
+        self.receipt["upload_error"] = type(error).__name__
         self.receipt.try_save()
 
     async def set_up(self) -> None:
@@ -202,6 +203,8 @@ class Attempt:
             self.receipt["grade"] = None if reward is None else reward == 1
             self.receipt["verification"] = {"reason": reason, "problems": problems}
         except Exception as error:  # noqa: BLE001 - an unknown state is not a failing grade
+            if isinstance(error, AgentContainerLost):
+                self._blame_the_world()
             self.receipt["verification"] = {
                 "reason": f"{type(error).__name__}: {error}"[:500]
             }
@@ -210,6 +213,16 @@ class Attempt:
                 await self.world.save_logs()
             except Exception as error:  # noqa: BLE001 - they only help to find the reason
                 self.receipt.add_evidence_errors(type(error).__name__)
+
+    def _blame_the_world(self) -> None:
+        """The agent's program failed only because its container was gone."""
+        primary = self.receipt["primary"]
+        if primary["outcome"] != "cancelled":
+            self.receipt["primary"] = {
+                **primary,
+                "outcome": "verification_error",
+                "agent_outcome": primary["outcome"],
+            }
 
     async def _delete(self) -> None:
         try:
