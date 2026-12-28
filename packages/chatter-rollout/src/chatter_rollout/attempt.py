@@ -531,6 +531,12 @@ async def run_attempt(
             final_captured = False
             receipt["state"] = "verification"
             known_stopped = False
+            # We have stopped nothing yet, so a server that is gone has crashed.
+            receipt["crashed_servers"] = [
+                role
+                for role in ("app", "mcp")
+                if role in processes and processes[role].process.returncode is not None
+            ]
             durable()
             # Attempt sandbox removal even if stopping the executor fails.
             stop_error: Exception | None = None

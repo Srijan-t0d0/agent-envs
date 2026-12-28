@@ -258,8 +258,8 @@ class ChatterEnvironmentTest(unittest.IsolatedAsyncioTestCase):
             await env.upload_dir(TASK / "tests", "/tests")
             for cleanup, posted, reward in (
                 ("complete", True, "1"),
-                ("failed", True, "0"),
                 ("complete", False, "0"),
+                ("failed", True, None),
             ):
                 result = fake_attempt(
                     root / "worlds", IDENT, posted=posted, cleanup=cleanup
@@ -272,10 +272,14 @@ class ChatterEnvironmentTest(unittest.IsolatedAsyncioTestCase):
                 await env.exec(
                     "rm -f -- /logs/verifier/reward.txt /logs/verifier/reward.json"
                 )
-                self.assertEqual((await env.exec(run)).return_code, 0)
-                out = root / "verifier"
+                exit_code = 1 if reward is None else 0
+                self.assertEqual((await env.exec(run)).return_code, exit_code)
+                out = root / f"verifier-{cleanup}-{posted}"
                 await env.download_dir("/logs/verifier", out)
-                self.assertEqual((out / "reward.txt").read_text(), reward)
+                if reward is None:
+                    self.assertFalse((out / "reward.txt").exists())
+                else:
+                    self.assertEqual((out / "reward.txt").read_text(), reward)
 
     async def test_bad_journal_rejected(self):
         with tempfile.TemporaryDirectory() as directory:

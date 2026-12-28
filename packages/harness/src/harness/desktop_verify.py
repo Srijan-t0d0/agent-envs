@@ -22,15 +22,16 @@ def verify_files(attempt: Path, expected: Tree) -> tuple[int | None, str]:
     receipt = json.loads((attempt / "attempt.json").read_text())
     if not (receipt["writers_stopped"] and receipt["final_state_captured"]):
         return None, "no final files: writes were not confirmed stopped"
+    if (receipt["cleanup"] or {}).get("removal_verified") is not True:
+        return None, "the desktop container was not confirmed removed"
     try:
         grade = grade_tree((attempt / "final-file.tar").read_bytes(), expected)
     except ValueError as error:
         return 0, f"invalid final files: {error}"
-    removed = (receipt["cleanup"] or {}).get("removal_verified") is True
     differences = {key: grade[key] for key in ("missing", "unexpected", "changed")}
     return (
-        int(grade["pass"] and removed),
-        f"files={grade['pass']} removed={removed} {json.dumps(differences)}",
+        int(grade["pass"]),
+        f"files={grade['pass']} {json.dumps(differences)}",
     )
 
 
@@ -43,9 +44,10 @@ def main() -> None:
     )
     args = parser.parse_args()
     reward, reason = verify_files(args.attempt, FILE_TASKS[args.task].expected)
-    print(f"{args.task}: {reason}")
     if reward is None:
+        print(f"not graded: {reason}")
         sys.exit(1)
+    print(f"{args.task}: {reason}")
     args.reward.write_text(str(reward))
     print(f"reward={reward}")
 

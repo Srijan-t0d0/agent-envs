@@ -183,7 +183,7 @@ def test_own_read_state_is_ignored(world: str, name: str) -> None:
         ("conversations.mark", {"channel": c, "ts": "1793446800.000400"})
         for c in ("C0000ENG", "C0000GEN")
     ]
-    look = [("ui:activity", {})]
+    look: list[tuple[str, dict[str, Any]]] = [("ui:activity", {})]
     assert outcome(world, name, CASES[name]["right"] + mark + look) is True
 
 

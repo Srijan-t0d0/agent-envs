@@ -25,4 +25,8 @@ ENV PATH="/app/.venv/bin:$PATH"
 RUN mkdir /world && python -m caseops.seed /world/world.db
 
 EXPOSE 8000
-CMD ["python", "-m", "caseops.mcp_server", "/world/world.db"]
+# If the server stops during a trial it leaves a note beside the world, so the
+# grader can tell a crash from an agent that did nothing. The shell would ignore
+# a polite stop, and the world is disposable, so Docker may kill it at once.
+STOPSIGNAL SIGKILL
+CMD ["sh", "-c", "python -m caseops.mcp_server /world/world.db; echo \"exit code $?\" > /world/server-stopped"]

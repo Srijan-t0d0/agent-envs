@@ -13,6 +13,7 @@ import pytest
 
 from chatter_rollout.attempt import run_attempt, spawn
 from chatter_rollout.scenario import grade
+from chatter_rollout.verify import verify
 from harness import evidence
 
 IMAGE = "sha256:" + "a" * 64
@@ -559,3 +560,35 @@ def test_cleanup_failure_preserves_grade_and_is_remediated(
             + "\n"
         )
         assert json.loads(path.read_text()) == saved
+
+
+@integration
+@pytest.mark.parametrize("server", ["app", "mcp"])
+def test_a_crashed_server_leaves_the_attempt_ungraded(
+    tmp_path: Path, server: str
+) -> None:
+    assert POSTGRES_IMAGE is not None and FRONTEND is not None
+
+    async def crash_the_server(url: str, artifacts: Path) -> None:
+        receipt = json.loads((artifacts.parent / "attempt.json").read_text())
+        os.kill(receipt["processes"][server]["pid"], signal.SIGKILL)
+        await asyncio.sleep(0.5)
+        artifacts.mkdir(parents=True, exist_ok=True)
+        (artifacts / "summary.json").write_text(
+            json.dumps({"stop_reason": "done", "cleanup_errors": []})
+        )
+
+    result = asyncio.run(
+        run_attempt(
+            tmp_path / "attempts",
+            postgres_image=POSTGRES_IMAGE,
+            frontend=Path(FRONTEND),
+            mode="mcp",
+            external_agent=crash_the_server,
+        )
+    )
+    assert result["crashed_servers"] == [server]
+    assert result["cleanup"]["status"] == "complete"
+    reward, reason = verify(result["scenario"], Path(result["artifacts"]))
+    assert reward is None
+    assert server in reason

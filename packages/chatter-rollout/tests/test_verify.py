@@ -3,7 +3,9 @@
 import json
 import subprocess
 import sys
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
@@ -15,9 +17,11 @@ from chatter_rollout.verify import verify, verify_desktop
 from harness.desktop_files import tree_archive
 from harness.desktop_tasks import INVOICE
 
+Attempt = Callable[..., Path]
+
 
 @pytest.fixture
-def attempt(tmp_path: Path):
+def attempt(tmp_path: Path) -> Attempt:
     """A dm-react attempt directory with a real baseline and final state."""
     url = fresh_world(prune_templates=False)
     try:
@@ -38,7 +42,7 @@ def attempt(tmp_path: Path):
     finally:
         drop_world(url)
 
-    def receipt(**fields):
+    def receipt(**fields: Any) -> Path:
         (tmp_path / "attempt.json").write_text(
             json.dumps(
                 {"scenario": "dm-react-v1", "cleanup": {"status": "complete"}} | fields
@@ -49,11 +53,13 @@ def attempt(tmp_path: Path):
     return receipt
 
 
-def test_failed_cleanup_is_zero(attempt) -> None:
-    assert verify("dm-react-v1", attempt(cleanup={"status": "failed"}))[0] == 0
+def test_a_broken_world_has_no_reward(attempt: Attempt) -> None:
+    assert verify("dm-react-v1", attempt())[0] == 1
+    assert verify("dm-react-v1", attempt(cleanup={"status": "failed"}))[0] is None
+    assert verify("dm-react-v1", attempt(crashed_servers=["app"]))[0] is None
 
 
-def test_cli_writes_reward_or_exits_1(attempt, tmp_path: Path) -> None:
+def test_cli_writes_reward_or_exits_1(attempt: Attempt, tmp_path: Path) -> None:
     path = attempt()
     reward = tmp_path / "reward.txt"
     command = [
@@ -71,7 +77,9 @@ def test_cli_writes_reward_or_exits_1(attempt, tmp_path: Path) -> None:
     assert reward.read_text() == "1"
     reward.unlink()
     (path / "final-state.json").unlink()
-    assert subprocess.run(command, check=False).returncode == 1
+    refused = subprocess.run(command, check=False, capture_output=True, text=True)
+    assert refused.returncode == 1
+    assert refused.stdout.startswith("not graded: ")
     assert not reward.exists()
 
 

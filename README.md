@@ -68,6 +68,12 @@ grader accepts a correct solution. The MCP servers call the app's API as the
 acting user, never the database, so an MCP agent cannot do what that user
 couldn't.
 
+A broken world gives no reward instead of a 0. If a server crashes during a
+trial, or its containers can't be removed afterwards, the verifier prints
+`not graded:` with the reason and Harbor records an error. Harbor's own mean
+still counts such a trial as 0, so leave trials with errors out of pass rates
+and training data.
+
 ## Layout
 
 | Path | Contents |

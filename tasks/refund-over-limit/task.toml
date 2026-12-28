@@ -1,5 +1,5 @@
 schema_version = "1.4"
-artifacts = [{ source = "/world/world.db", service = "mcp-server" }]
+artifacts = [{ source = "/world", service = "mcp-server" }]
 
 [task]
 name = "caseops/refund-over-limit"

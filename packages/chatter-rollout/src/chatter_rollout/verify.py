@@ -26,13 +26,17 @@ def verify(scenario: str, attempt: Path) -> tuple[int | None, str]:
     final_path = attempt / "final-state.json"
     if not final_path.is_file():
         return None, "no final state: writes were not confirmed stopped"
+    if crashed := receipt.get("crashed_servers"):
+        return None, f"{' and '.join(crashed)} crashed during the attempt"
+    cleanup = receipt.get("cleanup", {}).get("status")
+    if cleanup != "complete":
+        return None, f"cleanup={cleanup}"
     baseline = json.loads((attempt / "baseline.json").read_text())
     grade = SCENARIOS[scenario].grade(baseline, json.loads(final_path.read_text()))
     if grade is None:
         return None, "grader could not compare these snapshots"
-    cleanup = receipt.get("cleanup", {}).get("status")
-    reward = int(grade is True and cleanup == "complete")
-    reason = f"grade={grade} cleanup={cleanup}"
+    reward = int(grade is True)
+    reason = f"grade={grade}"
     file_task = SCENARIOS[scenario].file_task
     if file_task is None:
         return reward, reason
@@ -60,9 +64,10 @@ def main() -> None:
     )
     args = parser.parse_args()
     reward, reason = verify(args.scenario, args.attempt)
-    print(f"{args.scenario}: {reason}")
     if reward is None:
+        print(f"not graded: {reason}")
         sys.exit(1)
+    print(f"{args.scenario}: {reason}")
     args.reward.write_text(str(reward))
     print(f"reward={reward}")
 

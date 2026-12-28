@@ -33,10 +33,10 @@ def test_only_the_exact_files_earn_the_reward(tmp_path: Path) -> None:
     assert reward(attempt(tmp_path, INVOICE.start)) == 0
 
 
-def test_leftover_containers_cost_the_reward(tmp_path: Path) -> None:
+def test_leftover_containers_give_no_reward(tmp_path: Path) -> None:
     left = {"removal_verified": False}
-    assert reward(attempt(tmp_path, INVOICE.expected, cleanup=left)) == 0
-    assert reward(attempt(tmp_path, INVOICE.expected, cleanup=None)) == 0
+    assert reward(attempt(tmp_path, INVOICE.expected, cleanup=left)) is None
+    assert reward(attempt(tmp_path, INVOICE.expected, cleanup=None)) is None
 
 
 def test_unknown_state_has_no_reward(tmp_path: Path) -> None:
