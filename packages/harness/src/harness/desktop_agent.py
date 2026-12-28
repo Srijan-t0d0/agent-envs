@@ -2,15 +2,12 @@
 
 import asyncio
 import json
-import math
-import time
-from collections.abc import Awaitable
 from dataclasses import dataclass
-from datetime import UTC, datetime
 from typing import Any, Literal, Protocol
 
 from pydantic import ValidationError
 
+from harness.attempt import Attempt, check_limits, describe_provider
 from harness.desktop import (
     ACTION,
     KEYS,
@@ -28,12 +25,7 @@ from harness.desktop import (
 from harness.desktop_files import Tree
 from harness.evidence import observation_message, sanitize, save
 from harness.png import HEIGHT, WIDTH
-from harness.protocol import (
-    ProtocolError,
-    decision,
-    decision_snapshot,
-    strict_object,
-)
+from harness.protocol import ProtocolError, strict_object
 from harness.provider import Message, Provider
 
 Frame = Literal["pixels", "relative_1000"]
@@ -178,54 +170,218 @@ MODEL_STOPS = {"done", "action_limit", "protocol_error"}
 
 
 class Rejected(ValueError):
-    """A model action refused before dispatch; the message is returned to the model."""
+    """A model action refused before dispatch; the message is returned to the model.
+
+    raw is the point the model named, if it named one, kept for review.
+    """
+
+    raw: dict[str, int] | None = None
+
+
+def named_point(value: Message, x: str = "x", y: str = "y") -> dict[str, int] | None:
+    if type(value.get(x)) is int and type(value.get(y)) is int:
+        return {x: value[x], y: value[y]}
+    return None
+
+
+def in_pixels(frame: Frame, raw: dict[str, int]) -> dict[str, int]:
+    pixels: dict[str, int] = {}
+    for x, y in (("x", "y"), ("to_x", "to_y")):
+        if x in raw:
+            pixels[x], pixels[y] = to_pixels(frame, raw[x], raw[y])
+    return pixels
 
 
 def parse_model_action(
     call: Message, frame: Frame, surface: Surface = BASIC
 ) -> tuple[dict[str, Any], dict[str, int] | None]:
     """Strict JSON, frame conversion, then the executor's own pixel validation."""
-    if call["function"]["name"] != "computer_action":
-        raise Rejected("rejected: unsupported tool")
+    value: Message | None
     try:
         value = strict_object(call["function"]["arguments"])
     except (ValueError, TypeError):
-        raise Rejected("rejected: arguments must be one strict JSON object") from None
-    raw = None
+        value = None
+    try:
+        if call["function"]["name"] != "computer_action":
+            raise Rejected("rejected: unsupported tool")
+        if value is None:
+            raise Rejected("rejected: arguments must be one strict JSON object")
+        return check_action(value, frame, surface)
+    except Rejected as error:
+        error.raw = None if value is None else named_point(value)
+        raise
+
+
+def check_action(
+    value: Message, frame: Frame, surface: Surface
+) -> tuple[dict[str, Any], dict[str, int] | None]:
+    """The action in pixels, and the coordinates as the model gave them."""
     kind = value.get("kind")
-    if not surface.offers("kind", kind):
+    if not surface.offers("kind", kind) or (
+        kind == "press" and not surface.offers("key", value.get("key"))
+    ):
         raise Rejected("rejected: invalid action fields or values")
-    if kind == "press" and not surface.offers("key", value.get("key")):
-        raise Rejected("rejected: invalid action fields or values")
-    if kind in {"click", "double_click", "right_click", "drag", "scroll"}:
-        x, y = value.get("x"), value.get("y")
-        if type(x) is not int or type(y) is not int:
-            raise Rejected("rejected: x and y must be integers")
-        raw = {"x": x, "y": y}
-        px, py = to_pixels(frame, x, y)
-        value = {**value, "x": px, "y": py}
-        if kind == "drag":
-            x, y = value.get("to_x"), value.get("to_y")
-            if type(x) is not int or type(y) is not int:
-                raise Rejected("rejected: to_x and to_y must be integers")
-            raw |= {"to_x": x, "to_y": y}
-            px, py = to_pixels(frame, x, y)
-            value |= {"to_x": px, "to_y": py}
-    if value.get("kind") == "done":
+    if kind == "done":
         if value != {"kind": "done"}:
             raise Rejected("rejected: done takes no other fields")
-        return value, raw
-    try:
-        ACTION.validate_python(value)
-    except ValidationError:
+        return value, None
+    raw = None
+    where = ""
+    if kind in {"click", "double_click", "right_click", "drag", "scroll"}:
+        raw = named_point(value)
+        if raw is None:
+            raise Rejected("rejected: x and y must be integers")
+        if kind == "drag":
+            end = named_point(value, "to_x", "to_y")
+            if end is None:
+                raise Rejected("rejected: to_x and to_y must be integers")
+            raw |= end
+        value = {**value, **in_pixels(frame, raw)}
         where = (
             f" (converted to pixels {value['x']},{value['y']}; screen is "
             f"0-{WIDTH - 1} x 0-{HEIGHT - 1})"
-            if raw is not None
-            else ""
         )
+    try:
+        ACTION.validate_python(value)
+    except ValidationError:
         raise Rejected(f"rejected: invalid action fields or values{where}") from None
     return value, raw
+
+
+def choose_action(
+    calls: list[Message], step: Message, frame: Frame, surface: Surface
+) -> dict[str, Any]:
+    """The one valid action; its coordinates are recorded even if it is refused."""
+    if len(calls) != 1:
+        raise Rejected("rejected: exactly one computer_action is required")
+    raw = None
+    try:
+        action, raw = parse_model_action(calls[0], frame, surface)
+    except Rejected as error:
+        raw = error.raw
+        raise
+    finally:
+        step["raw_coordinates"] = raw
+        step["pixel_coordinates"] = None if raw is None else in_pixels(frame, raw)
+    step["parsed_action"] = action
+    return action
+
+
+async def perform(
+    run: Attempt, executor: Executor, step: Message, action: dict[str, Any]
+) -> str:
+    """Do the action once and return the screenshot that followed it."""
+    before = executor.observations
+    # A timed-out input stops the executor; it is never repeated.
+    step["execution"] = {"status": "unknown"}
+    await run.bounded(executor.act(action), 20)
+    if executor.observations == before:
+        raise RuntimeError("executor returned without an observation")
+    step["execution"] = {"status": "operation_returned", "application_success": None}
+    return f"obs-{executor.observations:04d}"
+
+
+async def refuse(
+    run: Attempt, executor: Executor, step: Message, calls: list[Message], reason: str
+) -> str:
+    """Tell the model why nothing was done, and return a fresh screenshot."""
+    run.summary["rejected_actions"] += 1
+    step["execution"] = {"status": "rejected", "error": reason}
+    observation = await run.bounded(executor.capture(role="step"), 15)
+    run.answer(step, calls, reason)
+    return observation
+
+
+class Recorder:
+    """Adds the agent's rows to the desktop's own trajectory while it exists."""
+
+    def __init__(self, desktop: Desktop, run: Attempt, frame: Frame) -> None:
+        self.desktop = desktop
+        self.run = run
+        self.frame = frame
+
+    def record(self, row: Message) -> None:
+        if self.desktop.path.exists():
+            row = {"agent_mode": "desktop", "model_frame": self.frame, **row}
+            self.desktop.executor.record(sanitize(row))
+
+    def record_decision(self, step: Message) -> None:
+        call = self.run.calls.for_decision(step["decision"])
+        self.record({**step, "provider_call": call})
+
+    def finish(self) -> None:
+        summary = self.run.summary
+        if not self.desktop.path.exists():
+            return
+        try:
+            self.record({"event": "agent_terminal", "summary": summary})
+            save(self.desktop.path / "summary.json", sanitize(summary))
+        except OSError:
+            summary["evidence_error"] = "OSError"
+
+
+def stop_reason(error: Exception, phase: str, overdue: bool) -> str:
+    if isinstance(error, TimeoutError):
+        return "deadline" if overdue else f"{phase}_error"
+    return "protocol_error" if isinstance(error, ProtocolError) else f"{phase}_error"
+
+
+async def finalize(
+    run: Attempt,
+    recorder: Recorder,
+    desktop: Desktop,
+    executor: Executor | None,
+    expected: bytes | Tree,
+) -> None:
+    summary = run.summary
+    step = run.interrupted_decision()
+    if step is not None:
+        try:
+            recorder.record_decision(step)
+        except OSError:
+            summary["evidence_error"] = "OSError"
+    # Freeze and grade only an attempt that was handed a verified executor.
+    if executor is not None:
+        try:
+            summary["grade"] = await desktop.freeze_and_grade(expected)
+        except Exception as error:  # noqa: BLE001 - the desktop must still be closed
+            summary["grade_error"] = type(error).__name__
+    summary["writers_stopped"] = desktop.receipt.get("writers_stopped")
+    if desktop.path.exists():
+        try:
+            await desktop.close()
+        except Exception as error:  # noqa: BLE001 - reported, not raised
+            summary["cleanup_error"] = type(error).__name__
+    summary["cleanup"] = desktop.receipt.get("cleanup")
+    summary["cleanup_status"] = desktop.receipt.get("state")
+    run.add_totals()
+
+
+def new_summary(
+    provider: Provider, desktop: Desktop, frame: Frame, limits: Message
+) -> Message:
+    return {
+        "agent_mode": "desktop",
+        "attempt_id": desktop.receipt.get("attempt_id"),
+        **describe_provider(provider),
+        "coordinate_frame": frame,
+        "display": {"width": WIDTH, "height": HEIGHT},
+        "limits": limits,
+        "decisions": 0,
+        "rejected_actions": 0,
+        "stop_reason": None,
+        "infrastructure_failure": None,
+        "error": None,
+        "grade": None,
+        "grade_error": None,
+        "writers_stopped": None,
+        "cleanup_status": None,
+        "cleanup": None,
+        "cleanup_error": None,
+        "usage": None,
+        "cost_usd": None,
+        "initial_observation_id": None,
+    }
 
 
 async def run_desktop_agent(
@@ -248,81 +404,24 @@ async def run_desktop_agent(
     """
     if frame not in FRAMES:
         raise ValueError(f"frame must be one of {FRAMES}")
-    if type(action_limit) is not int or action_limit < 1:
-        raise ValueError("action_limit must be a positive integer")
-    if any(not math.isfinite(t) or t <= 0 for t in (timeout, provider_timeout)):
-        raise ValueError("timeouts must be finite and positive")
-    path = desktop.path
-    start = time.monotonic()
-    deadline = start + timeout
-    summary: Message = {
-        "agent_mode": "desktop",
-        "attempt_id": desktop.receipt.get("attempt_id"),
-        "model": getattr(provider, "model", None),
-        "provider_class": type(provider).__name__,
-        "routing": getattr(provider, "routing", None),
-        "coordinate_frame": frame,
-        "display": {"width": WIDTH, "height": HEIGHT},
-        "limits": {
-            "decisions": action_limit,
-            "seconds": timeout,
-            "provider_seconds": provider_timeout,
-        },
-        "decisions": 0,
-        "rejected_actions": 0,
-        "stop_reason": None,
-        "infrastructure_failure": None,
-        "error": None,
-        "grade": None,
-        "grade_error": None,
-        "writers_stopped": None,
-        "cleanup_status": None,
-        "cleanup": None,
-        "cleanup_error": None,
-        "usage": None,
-        "cost_usd": None,
-        "initial_observation_id": None,
+    check_limits(action_limit, timeout, provider_timeout)
+    limits: Message = {
+        "decisions": action_limit,
+        "seconds": timeout,
+        "provider_seconds": provider_timeout,
     }
-    calls_start = len(getattr(provider, "calls", []))
+    summary = new_summary(provider, desktop, frame, limits)
+    run = Attempt(provider, summary, timeout=timeout, phase="setup")
+    recorder = Recorder(desktop, run, frame)
     executor: Executor | None = None
-    active: Message | None = None
-    phase = "setup"
-    cancelled = False
-
-    def supplied_calls() -> list[Message]:
-        return [
-            {"provider": call.get("provider"), "usage": call.get("usage") or None}
-            for call in getattr(provider, "calls", [])[calls_start:]
-        ]
-
-    def record(row: Message) -> None:
-        if not path.exists():
-            return
-        if row.get("event") == "agent_decision":
-            telemetry = supplied_calls()
-            row = {
-                **row,
-                "provider_call": telemetry[-1]
-                if telemetry and len(telemetry) == row["decision"]
-                else None,
-            }
-        desktop.executor.record(
-            sanitize({"agent_mode": "desktop", "model_frame": frame, **row})
-        )
-
-    async def bounded[T](awaitable: Awaitable[T], cap: float) -> T:
-        async with asyncio.timeout(max(0, min(cap, deadline - time.monotonic()))):
-            return await awaitable
-
     try:
         # The only executor handle: refusal means no provider call is ever made.
         try:
             executor = desktop.verified_executor()
         except Exception as error:
-            summary["stop_reason"] = "not_verified"
-            summary["error"] = {"phase": "setup", "type": type(error).__name__}
+            run.fail("not_verified", error)
             raise
-        record(
+        recorder.record(
             {
                 "event": "agent_attempt",
                 "instruction": instruction,
@@ -331,192 +430,67 @@ async def run_desktop_agent(
                 "metadata": summary,
             }
         )
-        phase = "executor"
-        observation = await bounded(executor.capture(role="step"), 15)
+        run.phase = "executor"
+        observation = await run.bounded(executor.capture(role="step"), 15)
         summary["initial_observation_id"] = observation
-        messages: list[Message] = [
+        run.messages = [
             {"role": "system", "content": surface.system},
             {"role": "user", "content": instruction},
-            observation_message(path, observation),
+            observation_message(desktop.path, observation),
         ]
         for turn in range(1, action_limit + 1):
-            summary["decisions"] = turn
-            active = {
-                "event": "agent_decision",
-                "decision": turn,
-                "started_at": datetime.now(UTC).isoformat(),
-                "observation_id": observation,
-                "next_observation_id": None,
-                "raw_coordinates": None,
-                "pixel_coordinates": None,
-                "parsed_action": None,
-                "execution": {"status": "not_dispatched"},
-            }
-            decision_start = time.monotonic()
-            phase = "provider"
-            reply = await bounded(
-                provider.complete(messages, surface.tools), provider_timeout
+            step = run.begin(
+                turn,
+                event="agent_decision",
+                observation_id=observation,
+                next_observation_id=None,
+                raw_coordinates=None,
+                pixel_coordinates=None,
+                parsed_action=None,
             )
-            active["provider_seconds"] = time.monotonic() - decision_start
-            phase = "protocol"
-            active["reply"] = decision_snapshot(reply)
-            normalized, calls = decision(reply)
-            active["reply"] = normalized
-            messages.append(normalized)
-            action: dict[str, Any] | None = None
-            rejection: str | None = None
-            if len(calls) != 1:
-                rejection = "rejected: exactly one computer_action is required"
+            calls = await run.ask(step, surface.tools, provider_timeout)
+            next_input: list[Message] = []
+            try:
+                action = choose_action(calls, step, frame, surface)
+            except Rejected as error:
+                run.phase = "executor"
+                observation = await refuse(run, executor, step, calls, str(error))
+                # A reply without tool calls has no tool slot; say why it was refused.
+                if not calls:
+                    next_input.append({"text": str(error)})
+                    run.messages.append({"role": "user", "content": str(error)})
             else:
-                try:
-                    action, raw = parse_model_action(calls[0], frame, surface)
-                    active["raw_coordinates"] = raw
-                except Rejected as error:
-                    rejection = str(error)
-                    # Keep raw numbers for review even when the action is refused.
-                    try:
-                        value = strict_object(calls[0]["function"]["arguments"])
-                        if type(value.get("x")) is int and type(value.get("y")) is int:
-                            active["raw_coordinates"] = {
-                                "x": value["x"],
-                                "y": value["y"],
-                            }
-                            px, py = to_pixels(frame, value["x"], value["y"])
-                            active["pixel_coordinates"] = {"x": px, "y": py}
-                    except (ValueError, TypeError):
-                        pass
-            phase = "executor"
-            if action is not None:
-                active["parsed_action"] = action
-                if "x" in action:
-                    active["pixel_coordinates"] = {
-                        key: action[key]
-                        for key in ("x", "y", "to_x", "to_y")
-                        if key in action
-                    }
+                run.phase = "executor"
                 if action["kind"] == "done":
-                    active["execution"] = {
+                    step["execution"] = {
                         "status": "done_declared",
                         "application_success": None,
                     }
-                else:
-                    # A timed-out input stops the executor; it is never repeated.
-                    before = executor.observations
-                    active["execution"] = {"status": "unknown"}
-                    await bounded(executor.act(action), 20)
-                    if executor.observations == before:
-                        raise RuntimeError("executor returned without an observation")
-                    observation = f"obs-{executor.observations:04d}"
-                    active["execution"] = {
-                        "status": "operation_returned",
-                        "application_success": None,
-                    }
-                    active["next_observation_id"] = observation
-                result = json.dumps(active["execution"])
-            else:
-                summary["rejected_actions"] += 1
-                result = rejection or "rejected"
-                active["execution"] = {"status": "rejected", "error": result}
-                observation = await bounded(executor.capture(role="step"), 15)
-                active["next_observation_id"] = observation
-            tool_results = [
-                {"role": "tool", "tool_call_id": call["id"], "content": result}
-                for call in calls
-            ]
-            messages.extend(tool_results)
-            active["tool_results"] = tool_results
-            # A reply without tool calls has no tool slot; say why it was refused.
-            next_input: list[Message] = []
-            if not calls:
-                next_input.append({"text": result})
-                messages.append({"role": "user", "content": result})
-            active["duration_seconds"] = time.monotonic() - decision_start
-            if action is not None and action["kind"] == "done":
-                record(active)
-                active = None
-                summary["stop_reason"] = "done"
-                break
-            next_input.append({"observation_id": observation})
-            active["next_input"] = next_input
-            record(active)
-            active = None
-            messages.append(observation_message(path, observation))
+                    run.answer(step, calls, json.dumps(step["execution"]))
+                    recorder.record_decision(run.end_decision())
+                    summary["stop_reason"] = "done"
+                    break
+                observation = await perform(run, executor, step, action)
+                run.answer(step, calls, json.dumps(step["execution"]))
+            step["next_observation_id"] = observation
+            step["next_input"] = [*next_input, {"observation_id": observation}]
+            recorder.record_decision(run.end_decision())
+            run.messages.append(observation_message(desktop.path, observation))
         else:
             summary["stop_reason"] = "action_limit"
     except asyncio.CancelledError:
-        cancelled = True
-        summary["stop_reason"] = "cancelled"
-    except TimeoutError:
-        overdue = time.monotonic() >= deadline - 0.05
-        summary["stop_reason"] = "deadline" if overdue else f"{phase}_error"
-        summary["error"] = {"phase": phase, "type": "TimeoutError"}
+        run.cancel()
     except Exception as error:  # noqa: BLE001 - terminal evidence precedes grading
         if summary["stop_reason"] != "not_verified":
-            summary["stop_reason"] = (
-                "protocol_error"
-                if isinstance(error, ProtocolError)
-                else f"{phase}_error"
-            )
-            summary["error"] = {"phase": phase, "type": type(error).__name__}
+            run.fail(stop_reason(error, run.phase, run.overdue()), error)
     finally:
-
-        async def finalize() -> None:
-            if active is not None:
-                active["terminal_error"] = summary["error"] or summary["stop_reason"]
-                try:
-                    record(active)
-                except OSError:
-                    summary["evidence_error"] = "OSError"
-            # Freeze and grade only an attempt that was handed a verified executor.
-            if executor is not None:
-                try:
-                    summary["grade"] = await desktop.freeze_and_grade(expected)
-                except Exception as error:  # noqa: BLE001
-                    summary["grade_error"] = type(error).__name__
-            summary["writers_stopped"] = desktop.receipt.get("writers_stopped")
-            if path.exists():
-                try:
-                    await desktop.close()
-                except Exception as error:  # noqa: BLE001
-                    summary["cleanup_error"] = type(error).__name__
-            summary["cleanup"] = desktop.receipt.get("cleanup")
-            summary["cleanup_status"] = desktop.receipt.get("state")
-            telemetry = supplied_calls()
-            summary["provider_calls"] = telemetry
-            usage = [call.get("usage") for call in telemetry]
-            summary["usage"] = usage or None
-            # A total only when every decision reported a finite cost.
-            costs = [u.get("cost") if isinstance(u, dict) else None for u in usage]
-            known = [
-                c
-                for c in costs
-                if isinstance(c, (int, float))
-                and not isinstance(c, bool)
-                and math.isfinite(c)
-            ]
-            if costs and len(known) == len(costs) == summary["decisions"]:
-                summary["cost_usd"] = sum(known)
-
-        finalizer = asyncio.create_task(finalize())
-        while True:
-            try:
-                await asyncio.shield(finalizer)
-                break
-            except asyncio.CancelledError:
-                cancelled = True
-                summary["stop_reason"] = "cancelled"
-        summary["duration_seconds"] = time.monotonic() - start
+        await run.finish(finalize(run, recorder, desktop, executor, expected))
         # A cancelled attempt was stopped by its caller: neither kind of failure.
         if summary["stop_reason"] != "cancelled":
             summary["infrastructure_failure"] = (
                 summary["stop_reason"] not in MODEL_STOPS
             )
-        if path.exists():
-            try:
-                record({"event": "agent_terminal", "summary": summary})
-                save(path / "summary.json", sanitize(summary))
-            except OSError:
-                summary["evidence_error"] = "OSError"
-    if cancelled:
+        recorder.finish()
+    if run.cancelled:
         raise asyncio.CancelledError()
     return summary

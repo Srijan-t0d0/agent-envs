@@ -428,6 +428,7 @@ async def finalize(run: Attempt, browser: VisualBrowser, recorder: Recorder) -> 
         step = run.interrupted_decision()
         if step is not None:
             step["next_observation_id"] = summary["final_observation_id"]
+            step["duration_seconds"] = run.decision_seconds()
             recorder.record_decision(step)
         recorder.record({"event": "terminal_pending_cleanup", "summary": summary})
         recorder.save_summary()

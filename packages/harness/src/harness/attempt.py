@@ -97,6 +97,10 @@ class Attempt:
         async with asyncio.timeout(max(0, min(cap, self.deadline - time.monotonic()))):
             return await awaitable
 
+    def overdue(self) -> bool:
+        """Whether a timeout just now was the attempt's deadline, give or take 50 ms."""
+        return time.monotonic() >= self.deadline - 0.05
+
     def begin(self, number: int, **fields: Any) -> Message:
         self.summary["decisions"] = number
         self.decision_start = time.monotonic()
@@ -141,14 +145,17 @@ class Attempt:
         """The active decision, timed and ready to save."""
         assert self.active is not None
         step, self.active = self.active, None
-        step["duration_seconds"] = time.monotonic() - self.decision_start
+        step["duration_seconds"] = self.decision_seconds()
         return step
+
+    def decision_seconds(self) -> float:
+        return time.monotonic() - self.decision_start
 
     def interrupted_decision(self) -> Message | None:
         """The decision that never ended, with the reason; None if there is none."""
         if self.active is None:
             return None
-        step = self.end_decision()
+        step, self.active = self.active, None
         step["terminal_error"] = (
             self.summary.get("error") or self.summary["stop_reason"]
         )

@@ -431,6 +431,7 @@ async def run_browser_code(
                 # Persist partial work and a pending summary before destroying the worker.
                 step = run.interrupted_decision()
                 if step is not None:
+                    step["duration_seconds"] = run.decision_seconds()
                     record_step(step, terminal=True)
                 summary["isolation"] = runtime.audit
                 evidence.record(
