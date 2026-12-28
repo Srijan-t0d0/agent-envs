@@ -15,14 +15,11 @@ import {
   loadWorkspace,
   manageChannel,
   replacePrivateChannel,
-  loadReplies,
   loadHistory,
   forwardMessage,
   scheduleForwardMessage,
   matchesForwardSchedule,
   sendScheduled,
-  updateMessage,
-  deleteMessage,
   openDm,
   setGroupName as saveGroupName,
   loadUpdates,
@@ -45,7 +42,6 @@ import { ThreadsView } from "./ThreadsView";
 import { AgentsAndTools, DirectMessages } from "./DirectMessages";
 import { FilesView } from "./Files";
 import { Forwarding } from "./Forwarding";
-import type { MessageMutation } from "./MessageEditor";
 import { DirectoryTabs, People } from "./People";
 import {
   IdentityLayer,
@@ -77,11 +73,7 @@ import { Drafts, type OutgoingTab } from "./Drafts";
 import { DraftStatus, useDrafts } from "./useDrafts";
 import { useComposeDrafts } from "./useComposeDrafts";
 import { RichEditor } from "./RichEditor";
-import {
-  containsMessageLink,
-  hasRichContent,
-  type RichBlocks,
-} from "./rich-text";
+import { hasRichContent, type RichBlocks } from "./rich-text";
 import { ScheduleButton, scheduledTime, useScheduled } from "./Scheduling";
 import { ForwardLinkUnavailable } from "./ForwardLinkUnavailable";
 import {
@@ -92,6 +84,7 @@ import {
 import { messageKey } from "./messageKey";
 import { SendConfirmation } from "./SendConfirmation";
 import { useAttachments } from "./useAttachments";
+import { useMessageEdits } from "./useMessageEdits";
 import { useReactions } from "./useReactions";
 import {
   laterFromUrl,
@@ -395,13 +388,7 @@ export function App() {
   const attachments = useAttachments();
   const pending = useRef(new Set<string>());
   const reactions = useReactions(workspace);
-  const [messagePatches, setMessagePatches] = useState<
-    Record<string, Message | null>
-  >({});
-  const [messageMutations, setMessageMutations] = useState<
-    Record<string, MessageMutation>
-  >({});
-  const [messageEpoch, setMessageEpoch] = useState(0);
+  const edits = useMessageEdits();
   const [metadataEpoch, setMetadataEpoch] = useState<Record<string, number>>(
     {},
   );
@@ -678,152 +665,6 @@ export function App() {
     url.searchParams.delete("tab");
     window.history.pushState(null, "", url);
   }
-  const messageLocks = useRef(new Set<string>());
-  const messageVersion = useRef(0);
-  const messageVersions = useRef<Record<string, number>>({});
-  const messageMutationsRef = useRef(messageMutations);
-  messageMutationsRef.current = messageMutations;
-  function resolveMessage(channel: string, message: Message): Message | null {
-    if (message.deleted) return message;
-    const key = messageKey(channel, message.ts);
-    if (!Object.hasOwn(messagePatches, key)) return message;
-    const patch = messagePatches[key];
-    if (!patch) return null;
-    if (patch.deleted) {
-      const count = threadParents[key]?.reply_count ?? patch.reply_count;
-      return count ? { ...patch, reply_count: count } : null;
-    }
-    return {
-      ...message,
-      text: patch.text,
-      blocks: patch.blocks ?? null,
-      edited: patch.edited,
-      ...(Object.hasOwn(patch, "forward_snapshot")
-        ? {
-            forward_snapshot:
-              patch.forward_snapshot &&
-              message.forward_snapshot &&
-              patch.forward_snapshot.channel ===
-                message.forward_snapshot.channel &&
-              patch.forward_snapshot.ts === message.forward_snapshot.ts
-                ? {
-                    ...patch.forward_snapshot,
-                    label: message.forward_snapshot.label,
-                    origin_deleted:
-                      patch.forward_snapshot.origin_deleted ||
-                      message.forward_snapshot.origin_deleted,
-                  }
-                : patch.forward_snapshot,
-          }
-        : {}),
-      ...(Object.hasOwn(patch, "message_link")
-        ? {
-            message_link:
-              patch.message_link &&
-              message.message_link?.permalink === patch.message_link.permalink
-                ? { ...patch.message_link, label: message.message_link.label }
-                : patch.message_link,
-          }
-        : {}),
-    };
-  }
-  async function changeMessage(
-    channel: string,
-    message: Message,
-    text?: string,
-    blocks: RichBlocks | null = null,
-    removeForward = false,
-  ): Promise<boolean> {
-    if (message.deleted) return false;
-    const key = messageKey(channel, message.ts);
-    if (messageLocks.current.has(key) || messageMutations[key]?.unknown)
-      return false;
-    messageLocks.current.add(key);
-    messageVersion.current++;
-    messageVersions.current[key] = (messageVersions.current[key] ?? 0) + 1;
-    setMessageMutations((old) => ({ ...old, [key]: { pending: true } }));
-    try {
-      const updated =
-        text === undefined
-          ? (await deleteMessage(channel, message.ts), null)
-          : await updateMessage(
-              channel,
-              message.ts,
-              text,
-              blocks,
-              removeForward,
-            );
-      setMessagePatches((old) => ({
-        ...old,
-        [key]: updated
-          ? {
-              ...message,
-              ...updated,
-              message_link: Object.hasOwn(updated, "message_link")
-                ? updated.message_link
-                : message.message_link &&
-                    containsMessageLink(
-                      updated.text,
-                      updated.blocks,
-                      message.message_link.permalink,
-                    )
-                  ? {
-                      ...message.message_link,
-                      ...(removeForward
-                        ? { preview_enabled: false, preview: null }
-                        : {}),
-                    }
-                  : null,
-            }
-          : message.thread_ts && message.thread_ts !== message.ts
-            ? null
-            : (message.reply_count ?? 0) > 0
-              ? {
-                  deleted: true,
-                  ts: message.ts,
-                  thread_ts: message.ts,
-                  reply_count: message.reply_count!,
-                }
-              : null,
-      }));
-      if (!updated && message.thread_ts && message.thread_ts !== message.ts) {
-        const parentKey = messageKey(channel, message.thread_ts);
-        setThreadParents((old) => {
-          const parent = old[parentKey];
-          if (!parent) return old;
-          const count = Math.max(0, (parent.reply_count ?? 0) - 1);
-          return { ...old, [parentKey]: { ...parent, reply_count: count } };
-        });
-      }
-      setMessageMutations((old) => ({ ...old, [key]: {} }));
-      setMessageEpoch((n) => n + 1);
-      return true;
-    } catch (reason) {
-      const rejected = reason instanceof ApiRejection;
-      setMessageMutations((old) => ({
-        ...old,
-        [key]: rejected
-          ? { error: `Action rejected: ${reason.message}.` }
-          : {
-              unknown: true,
-              error:
-                "Message outcome unknown. Reload and check before trying again; it may have been saved.",
-            },
-      }));
-      return false;
-    } finally {
-      messageLocks.current.delete(key);
-    }
-  }
-  const [threadParents, setThreadParents] = useState<Record<string, Message>>(
-    {},
-  );
-  function rememberParent(channel: string, parent: Message) {
-    const key = messageKey(channel, parent.ts);
-    setThreadParents((previous) => {
-      return { ...previous, [key]: parent };
-    });
-  }
 
   useEffect(() => {
     const onPop = () => {
@@ -938,12 +779,7 @@ export function App() {
     const target = workspace?.channels.find(
       (item) => item.id === selected && item.is_member,
     );
-    const key = messageKey(selected ?? "", messageTarget);
-    const originalPatch = messagePatches[key];
-    const version = messageVersions.current[key] ?? 0;
-    const wasLocked =
-      messageLocks.current.has(key) ||
-      Boolean(messageMutationsRef.current[key]?.unknown);
+    const read = edits.beginRead(selected ?? "", messageTarget);
     async function check() {
       try {
         const thread = new URLSearchParams(window.location.search).get(
@@ -970,28 +806,13 @@ export function App() {
           navigation === navigationGeneration.current &&
           context === forwardContext.current
         ) {
-          if (!wasLocked)
-            setMessagePatches((old) => {
-              if (
-                abort.signal.aborted ||
-                navigation !== navigationGeneration.current ||
-                context !== forwardContext.current ||
-                old[key] !== originalPatch ||
-                messageLocks.current.has(key) ||
-                messageMutationsRef.current[key]?.unknown ||
-                (messageVersions.current[key] ?? 0) !== version
-              )
-                return old;
-              return {
-                ...old,
-                [key]: root.deleted
-                  ? root
-                  : {
-                      ...root,
-                      forward_snapshot: root.forward_snapshot ?? null,
-                    },
-              };
-            });
+          read.apply(
+            root,
+            () =>
+              !abort.signal.aborted &&
+              navigation === navigationGeneration.current &&
+              context === forwardContext.current,
+          );
           setValidatedMessageEpoch(channelNavigationEpoch);
         }
       } catch (reason) {
@@ -1107,32 +928,7 @@ export function App() {
         ready.map((item) => item.file!.id),
       );
       if (ready.length) attachments.dropSent(key, ready);
-      if (threadTs) {
-        // Count the confirmed reply now; a delayed or failed follow-up read
-        // must not leave a stale count (older follow-ups are invalidated).
-        const version = ++messageVersion.current;
-        const parentKey = messageKey(channel, threadTs);
-        setThreadParents((old) => {
-          const parent = old[parentKey];
-          if (!parent) return old;
-          return {
-            ...old,
-            [parentKey]: {
-              ...parent,
-              reply_count: (parent.reply_count ?? 0) + 1,
-            },
-          };
-        });
-        void loadReplies(channel, threadTs)
-          .then((page) => {
-            if (version !== messageVersion.current) return;
-            const parent = page.messages.find(
-              (message) => message.ts === threadTs,
-            );
-            if (parent) rememberParent(channel, parent);
-          })
-          .catch(() => {});
-      }
+      if (threadTs) edits.countReply(channel, threadTs);
       setComposers((previous) => {
         const current = previous[key] ?? emptyComposer;
         return {
@@ -2428,20 +2224,10 @@ export function App() {
                 channels={workspace.channels}
                 currentUserId={workspace.userId}
                 worldTime={workspace.worldTime}
-                resolveMessage={(message) =>
-                  resolveMessage(channel.id, message)
-                }
-                messageMutation={(ts) =>
-                  messageMutations[messageKey(channel.id, ts)]
-                }
+                resolveMessage={(message) => edits.resolve(channel.id, message)}
+                messageMutation={(ts) => edits.mutation(channel.id, ts)}
                 onChangeMessage={(message, text, blocks, removeForward) =>
-                  changeMessage(
-                    channel.id,
-                    message,
-                    text,
-                    blocks,
-                    removeForward,
-                  )
+                  edits.change(channel.id, message, text, blocks, removeForward)
                 }
                 forwardRows={forwardRows[channel.id] ?? noForwardRows}
                 onForwardRowsApplied={(rows) =>
@@ -2524,7 +2310,7 @@ export function App() {
                 onOpenMessage={(thread, ts) =>
                   navigateChannel(channel, thread, ts)
                 }
-                messageEpoch={messageEpoch}
+                messageEpoch={edits.epoch}
                 metadataEpoch={metadataEpoch[channel.id] ?? 0}
                 unreadBoundary={
                   !picking && unreadBoundary?.channel === channel.id
@@ -2705,8 +2491,10 @@ export function App() {
                     }
                   />
                 )}
-                threadParent={(ts) => threadParents[messageKey(channel.id, ts)]}
-                onThreadParent={(parent) => rememberParent(channel.id, parent)}
+                threadParent={(ts) => edits.threadParent(channel.id, ts)}
+                onThreadParent={(parent) =>
+                  edits.rememberParent(channel.id, parent)
+                }
                 threadComposer={(ts) => ({
                   ...(composers[messageKey(channel.id, ts)] ?? emptyComposer),
                   ...attachments.composerFiles(messageKey(channel.id, ts)),
