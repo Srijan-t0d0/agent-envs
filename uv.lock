@@ -567,6 +567,8 @@ version = "0.1.0"
 source = { editable = "packages/chatter" }
 dependencies = [
     { name = "fastapi" },
+    { name = "httpx" },
+    { name = "mcp" },
     { name = "psycopg", extra = ["binary"] },
     { name = "python-multipart" },
     { name = "sqlalchemy", extra = ["asyncio"] },
@@ -577,6 +579,8 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "fastapi", specifier = "==0.162.0" },
+    { name = "httpx", specifier = "==0.28.1" },
+    { name = "mcp", specifier = "==2.3.0" },
     { name = "psycopg", extras = ["binary"], specifier = "==3.3.6" },
     { name = "python-multipart", specifier = "==0.0.33" },
     { name = "sqlalchemy", extras = ["asyncio"], specifier = "==2.1.5" },
@@ -697,6 +701,8 @@ source = { editable = "packages/dashboard" }
 dependencies = [
     { name = "fastapi" },
     { name = "pillow" },
+    { name = "pydantic" },
+    { name = "starlette" },
     { name = "uvicorn" },
 ]
 
@@ -704,6 +710,8 @@ dependencies = [
 requires-dist = [
     { name = "fastapi", specifier = "==0.162.0" },
     { name = "pillow", specifier = "==12.1.0" },
+    { name = "pydantic", specifier = "==2.14.2" },
+    { name = "starlette", specifier = "==1.10.0" },
     { name = "uvicorn", specifier = "==0.54.0" },
 ]
 
