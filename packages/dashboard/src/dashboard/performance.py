@@ -19,6 +19,7 @@ from dashboard.models import (
     RunSetup,
     StageTime,
     Step,
+    TokenUsage,
     ToolLatency,
     TrialSummary,
 )
@@ -37,9 +38,30 @@ def read_performance(
     trial_folder: Path, summary: TrialSummary, steps: list[Step], reasoning: int | None
 ) -> Performance:
     result = read_json_object(trial_folder / "result.json")
-    return Performance(
+    return measure_performance(
         setup=_read_setup(trial_folder, result, summary, steps),
         stages=_read_stages(result),
+        steps=steps,
+        tokens=summary.tokens,
+        reasoning_tokens=reasoning,
+        cost_usd=summary.cost_usd,
+        resources_file=trial_folder / "resources.jsonl",
+    )
+
+
+def measure_performance(
+    *,
+    setup: RunSetup,
+    stages: list[StageTime],
+    steps: list[Step],
+    tokens: TokenUsage | None,
+    reasoning_tokens: int | None,
+    cost_usd: float | None,
+    resources_file: Path,
+) -> Performance:
+    return Performance(
+        setup=setup,
+        stages=stages,
         model_latency=_summarize_latency(
             [step.provider_seconds for step in steps if step.provider_seconds]
         ),
@@ -51,10 +73,10 @@ def read_performance(
             ]
         ),
         tools=_summarize_tools(steps),
-        tokens=summary.tokens,
-        reasoning_tokens=reasoning,
-        cost_usd=summary.cost_usd,
-        resources=read_resource_usage(trial_folder / "resources.jsonl", steps),
+        tokens=tokens,
+        reasoning_tokens=reasoning_tokens,
+        cost_usd=cost_usd,
+        resources=read_resource_usage(resources_file, steps),
     )
 
 
@@ -70,14 +92,23 @@ def _read_setup(
         agent=summary.agent,
         agent_version=text_or_none(nested_value(result, "agent_info", "version")),
         model=summary.model,
-        providers=dict(Counter(step.provider for step in steps if step.provider)),
-        settings={
-            name: value
-            for name, value in (settings if isinstance(settings, dict) else {}).items()
-            if name != "script" and not any(word in name for word in SECRET_WORDS)
-        },
+        providers=count_providers(steps),
+        settings=without_secrets(settings if isinstance(settings, dict) else {}),
         task_checksum=text_or_none(nested_value(result, "task_checksum")),
     )
+
+
+def count_providers(steps: list[Step]) -> dict[str, int]:
+    """Who served the model, and how many replies each."""
+    return dict(Counter(step.provider for step in steps if step.provider))
+
+
+def without_secrets(settings: dict[str, Any]) -> dict[str, Any]:
+    return {
+        name: value
+        for name, value in settings.items()
+        if name != "script" and not any(word in name for word in SECRET_WORDS)
+    }
 
 
 def _read_stages(result: dict[str, Any] | None) -> list[StageTime]:

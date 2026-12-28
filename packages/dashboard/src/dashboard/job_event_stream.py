@@ -4,8 +4,9 @@ import asyncio
 from collections import defaultdict
 from collections.abc import AsyncIterator
 
+from dashboard.errors import NotFoundError
 from dashboard.job_feed import JobFeed
-from dashboard.job_store import JobStore, NotFoundError
+from dashboard.job_store import JobStore
 from dashboard.models import JobEvent
 
 SECONDS_BETWEEN_READS = 1.0

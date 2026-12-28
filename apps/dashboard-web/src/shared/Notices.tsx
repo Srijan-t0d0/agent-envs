@@ -9,7 +9,7 @@ export function Notice({ children }: { children: ReactNode }) {
   return (
     <Alert>
       <CircleAlert />
-      <AlertDescription>{children}</AlertDescription>
+      <AlertDescription className="min-w-0">{children}</AlertDescription>
     </Alert>
   );
 }

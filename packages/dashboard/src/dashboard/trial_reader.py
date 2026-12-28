@@ -130,7 +130,7 @@ def read_trial_detail(
         verifier_output=_read_verifier_output(trial_folder),
         exception=_read_exception(result),
         step_count=len(evidence.trajectory.steps),
-        screenshots=_screenshot_availability(evidence.trajectory),
+        screenshots=screenshot_availability(evidence.trajectory),
         files=_list_trial_files(trial_folder, evidence.attempt_folder),
     )
 
@@ -204,7 +204,7 @@ def _read_exception(result: dict[str, Any] | None) -> RecordedException | None:
     return RecordedException(type=exception_type, message=message or "")
 
 
-def _screenshot_availability(
+def screenshot_availability(
     trajectory: Trajectory,
 ) -> Literal["none", "available", "missing"]:
     if any(

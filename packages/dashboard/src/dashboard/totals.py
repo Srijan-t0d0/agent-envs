@@ -8,6 +8,7 @@ from dashboard.models import (
     RecordedCost,
     ResultGroup,
     StatusCounts,
+    TokenUsage,
     TrialStatus,
     TrialSummary,
 )
@@ -60,3 +61,11 @@ def group_results(trials: Iterable[TrialSummary]) -> list[ResultGroup]:
 def _median(values: Iterable[float | None]) -> float | None:
     recorded = [value for value in values if value is not None]
     return median(recorded) if recorded else None
+
+
+def add_tokens(usages: list[TokenUsage]) -> TokenUsage:
+    return TokenUsage(
+        input=sum(usage.input for usage in usages),
+        cached=sum(usage.cached for usage in usages),
+        output=sum(usage.output for usage in usages),
+    )

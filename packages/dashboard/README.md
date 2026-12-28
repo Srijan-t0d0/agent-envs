@@ -1,8 +1,9 @@
 # Runs dashboard
 
-A local, read-only web page for finding out why a run went wrong: the agent, the
-environment or the model provider. It shows what the agent said and did at each step,
-its screenshots, what it changed in the app, and what the grader objected to.
+A local web page for finding out why a run went wrong: the agent, the environment or
+the model provider. It shows what the agent said and did at each step,
+its screenshots, what it changed in the app, and what the grader objected to. It can also show the [rollout engine's](../rollout-engine/README.md) queue
+and add work to it.
 
 ## Run
 
@@ -21,6 +22,9 @@ first run builds the page, which needs Node 22.18 or later; `--build` rebuilds i
 `--evidence` names a folder of attempts, which hold what a run kept outside its job:
 desktop screenshots, and the Chatter database before and after. Only runs from before
 29 December 2026 need it: newer ones keep both inside the trial.
+
+`--engine` names the rollout engine's `--root` folder and adds the "Queue" page. The
+folder must exist. Without this option, the dashboard only reads.
 
 ## Finding your way
 
@@ -108,6 +112,40 @@ It samples the run's containers on the local Docker once a second, so numbers fo
 step shorter than that are estimates. A browser running outside those containers is
 not measured. Memory leaves out file cache the kernel can drop, like `docker stats`.
 
+## The rollout engine's queue
+
+```sh
+uv run --no-sync dashboard runs/desktop-harbor/jobs --engine runs/engine
+```
+
+"Queue" counts the attempts by status and lists them, newest first. Open one to read it
+with the same transcript, performance and files views as a rollout. Any file it has not
+written yet is left out. The page updates itself while something is queued or running.
+
+| Shown | What it says about the agent |
+|---|---|
+| Passed, Failed | The grader's verdict. |
+| Agent stopped early | Its program ended before it was done, so this is not counted as failed. |
+| Run broke | Nothing certain. Its program crashed or ran out of time, and there is no grade. |
+| Model call failed | Nothing. The model's server was down or refused the call. |
+| World did not start, Not graded | Nothing. The world broke. |
+| Interrupted | Nothing. The engine stopped first. |
+| Needs attention | Nothing. Part of the attempt may still run, and by default the engine starts no new work until you run `reconcile`. |
+
+"Cancel" stops a queued or running attempt. "Retry" queues a finished one again.
+A retry, by you or by the engine, links to the attempt it replaces.
+"Submit a job" takes tasks, one agent and up to 100 repeats, and says how many attempts
+that makes. It offers only agents that cost nothing: the task's solution, nothing, or a
+script in this repository. Use the command line for a paid model.
+
+**The page only queues work.** Attempts run while `python -m rollout_engine ... run` does;
+the page shows the command when attempts wait and none is running. It judges that by the
+statuses, so after an engine was killed its attempts look as if they still run until the
+next `run`.
+
+The dashboard never imports the engine. It uses the engine's command line, and asks for
+the status at most once in two seconds, however many pages are open.
+
 ## What the numbers mean
 
 | Status | Meaning |
@@ -138,7 +176,8 @@ compare jobs, upload and delete. This page adds four things for the runs here:
 - **No result kept apart from failure.** For the 10 desktop file trials (8 passed,
   1 failed, 1 no result), Harbor's task list gives an average reward of 0.8, which
   counts the missing result as 0. This page shows 8 of 9 and 1 no result.
-- **It cannot change anything.** There are no write endpoints.
+- **It cannot change a job.** Nothing here writes to Harbor's folders. Only the rollout
+  engine's queue can be changed, and only with `--engine`.
 
 ## Modules
 
@@ -148,6 +187,13 @@ Python, in `src/dashboard/`:
 |---|---|
 | `__main__.py` | Reads the command line, builds the page if needed, starts the server. |
 | `app.py` | The HTTP routes. |
+| `write_protection.py` | Lets only this page change the queue. |
+| `engine_routes.py` | The HTTP routes about the rollout engine. |
+| `engine_queue.py` | The engine's queue; the only module that runs its command line. |
+| `attempt_store.py` | Finds the engine's attempts and their folders. |
+| `attempt_reader.py` | Describes one attempt from its queue row and its folder. |
+| `job_planner.py` | Offers tasks and scripts, and checks a job before it is queued. |
+| `engine_models.py` | The shapes the API returns about the engine. |
 | `response_security.py` | Allowed hosts and response security headers. |
 | `environments.py` | Groups rollouts by environment and task. |
 | `script_checks.py` | Knows which scripts should pass and which should fail. |
@@ -165,12 +211,14 @@ Python, in `src/dashboard/`:
 | `leads.py` | Lists what is worth a look, with its steps. |
 | `performance.py` | Adds up what a run took. |
 | `resources.py` | Reads CPU and memory samples and shares them out over the steps. |
-| `progress.py` | Reads which stage a running trial is in. |
+| `progress.py` | Reads which stage a run is in, and how long each took. |
 | `live.py` | Describes a rollout from the steps saved so far. |
 | `status.py` | Decides job states and trial statuses. |
 | `totals.py` | Adds up counts, costs and comparison groups. |
 | `job_feed.py` | Numbers status changes so a client can resume. |
 | `job_event_stream.py` | Follows jobs on disk and yields their changes. |
+| `file_response.py` | Sends a run's file so that a browser cannot run it. |
+| `errors.py` | Failures that become an answer for the reader. |
 | `files.py` | Safe file access: path checks, listing, media types. |
 | `json_values.py` | Takes typed values out of untrusted JSON. |
 | `models.py` | The shapes the API returns. |
@@ -181,10 +229,11 @@ TypeScript, in `apps/dashboard-web/src/`:
 | Module | Job |
 |---|---|
 | `main.tsx`, `App.tsx` | Start the page and pick what to show for the address. |
-| `pages/` | One file per page: environments, task, rollout, jobs, one job. |
+| `pages/` | One file per page: environments, task, rollout, jobs, one job, queue, attempt, submit. |
 | `environments/` | The table of tasks. |
 | `rollouts/` | Lists of rollouts: table, filter, results by model, likely cause. |
 | `rollout/` | One rollout: diagnosis, transcript, evidence tabs, timeline. |
+| `engine/` | The engine's queue: statuses, table, one attempt, the job form. |
 | `performance/` | The Performance tab: time, tools, tokens, and the usage graphs. |
 | `entities/` | One component for each thing a run records: message, reasoning, tool call, screen action, error, JSON, code. |
 | `shared/` | Badges, labels, notices and `Disclosure`, the one way detail folds. |
@@ -206,6 +255,14 @@ Agents and tools wrote the text and files, so the page only shows text as text.
 File paths cannot leave the trial or its attempt folder, and symlinks are refused.
 Hidden files, such as a desktop's VNC password, are not listed or served.
 Only images and plain text open in the browser; anything else downloads.
+
+## Who may change the queue
+
+The server has no login, so another website open in your browser could send it requests.
+A request that changes something must be a POST with JSON, and its `Origin` must equal
+its `Host`, which must be this machine. Attempt ids must be 32 hex characters, and task
+and script paths must stay inside the repository. Tokens and owners in the queue are
+dropped as soon as a row is read.
 
 ## Change it
 

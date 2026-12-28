@@ -1,13 +1,14 @@
 import type { ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
-import { HOME_HREF, JOBS_HREF } from "@/lib/route.ts";
+import { useIsEngineConnected } from "@/engine/EngineConnection.tsx";
+import { HOME_HREF, JOBS_HREF, QUEUE_HREF } from "@/lib/route.ts";
 
 import { type BreadcrumbParent, Breadcrumbs } from "./Breadcrumbs.tsx";
 
 type ListPageProps = {
-  /** Which of the two ways into the rollouts this page belongs to. */
-  section: "environments" | "jobs";
+  /** Which way into the rollouts this page belongs to. */
+  section: "environments" | "jobs" | "queue";
   parents?: BreadcrumbParent[];
   title: string;
   /** Beside the title, such as a state or a filter. */
@@ -23,6 +24,7 @@ export function ListPage({
   aside,
   children,
 }: ListPageProps) {
+  const isEngineConnected = useIsEngineConnected();
   return (
     <main className="mx-auto max-w-6xl space-y-6 p-6">
       <nav aria-label="Sections" className="flex gap-1">
@@ -32,6 +34,11 @@ export function ListPage({
         <SectionLink href={JOBS_HREF} isCurrent={section === "jobs"}>
           Jobs
         </SectionLink>
+        {isEngineConnected && (
+          <SectionLink href={QUEUE_HREF} isCurrent={section === "queue"}>
+            Queue
+          </SectionLink>
+        )}
       </nav>
       <div className="space-y-2">
         {parents && <Breadcrumbs parents={parents} current={title} />}

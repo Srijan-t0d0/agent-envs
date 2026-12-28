@@ -1,14 +1,19 @@
-import type { TrialDetail } from "@/client/types.gen.ts";
-import { trialFileUrl } from "@/lib/trialFileUrl.ts";
+import type { TrialFile } from "@/client/types.gen.ts";
+import type { BuildFileUrl } from "@/lib/fileUrl.ts";
 
-export function RolloutFileList({ trial }: { trial: TrialDetail }) {
+type RolloutFileListProps = {
+  files: TrialFile[];
+  buildFileUrl: BuildFileUrl;
+};
+
+export function RolloutFileList({ files, buildFileUrl }: RolloutFileListProps) {
   return (
     <ul className="space-y-1 font-mono text-xs">
-      {trial.files.map((file) => (
+      {files.map((file) => (
         <li key={`${file.folder}/${file.path}`}>
           <a
             className="hover:underline"
-            href={trialFileUrl(trial.job_id, trial.name, file)}
+            href={buildFileUrl(file)}
             target="_blank"
             rel="noreferrer"
           >

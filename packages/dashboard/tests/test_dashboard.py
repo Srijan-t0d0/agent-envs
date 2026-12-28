@@ -7,9 +7,10 @@ from typing import Any
 
 import pytest
 
+from dashboard.errors import NotFoundError
 from dashboard.files import find_file_inside, safe_media_type
 from dashboard.job_feed import JobFeed
-from dashboard.job_store import JobStore, NotFoundError
+from dashboard.job_store import JobStore
 from dashboard.models import JobState, TrialStatus
 from dashboard.status import STOPPED_AFTER_QUIET_SECONDS, classify_trial
 

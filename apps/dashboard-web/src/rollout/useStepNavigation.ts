@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 import type { Step } from "@/client/types.gen.ts";
-import { currentRoute, rolloutHref } from "@/lib/route.ts";
+import { currentStepNumber, hrefAtStep } from "@/lib/route.ts";
 
 import { findStepProblem } from "./stepProblem.ts";
 
@@ -25,15 +25,10 @@ export function useStepNavigation(steps: Step[]): StepNavigation {
 
   const goToStep = useCallback(
     (stepNumber: number) => {
-      const route = currentRoute();
-      if (route.page !== "rollout" || steps.length === 0) return;
+      if (steps.length === 0) return;
       const nearestStep = Math.min(Math.max(stepNumber, 1), steps.length);
-      window.location.replace(
-        rolloutHref(route.jobId, route.trialName, {
-          stepNumber: nearestStep,
-          filter: route.filter,
-        }),
-      );
+      const href = hrefAtStep(nearestStep);
+      if (href) window.location.replace(href);
     },
     [steps],
   );
@@ -103,8 +98,7 @@ export function useStepNavigation(steps: Step[]): StepNavigation {
 }
 
 function stepInAddress(stepCount: number): number {
-  const route = currentRoute();
-  return route.page === "rollout" ? Math.min(route.stepNumber, stepCount) : 1;
+  return Math.min(currentStepNumber(), stepCount);
 }
 
 const ARROW_KEY_CONTROLS =

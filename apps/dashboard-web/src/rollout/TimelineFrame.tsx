@@ -1,15 +1,14 @@
 import { useState } from "react";
 
 import type { Step } from "@/client/types.gen.ts";
-import { trialFileUrl } from "@/lib/trialFileUrl.ts";
+import type { BuildFileUrl } from "@/lib/fileUrl.ts";
 import { cn } from "@/lib/utils";
 
 import { describeStep } from "@/entities/describeAction.ts";
 import { findStepProblem } from "./stepProblem.ts";
 
 type TimelineFrameProps = {
-  jobId: string;
-  trialName: string;
+  buildFileUrl: BuildFileUrl;
   step: Step;
   isSelected: boolean;
   onSelect: () => void;
@@ -17,8 +16,7 @@ type TimelineFrameProps = {
 
 /** One step's screen, with a dot where the agent acted and a bar if it went wrong. */
 export function TimelineFrame({
-  jobId,
-  trialName,
+  buildFileUrl,
   step,
   isSelected,
   onSelect,
@@ -53,7 +51,7 @@ export function TimelineFrame({
     >
       {screenshot && (
         <img
-          src={trialFileUrl(jobId, trialName, screenshot)}
+          src={buildFileUrl(screenshot)}
           alt=""
           loading="lazy"
           className="size-full object-fill"

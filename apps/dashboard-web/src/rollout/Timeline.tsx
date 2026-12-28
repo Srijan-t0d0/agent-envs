@@ -3,6 +3,7 @@ import { useEffect, useRef } from "react";
 
 import type { Step } from "@/client/types.gen.ts";
 import { Button } from "@/components/ui/button";
+import type { BuildFileUrl } from "@/lib/fileUrl.ts";
 import { scrollWithin } from "@/lib/scrollWithin.ts";
 
 import { describeStep } from "@/entities/describeAction.ts";
@@ -12,8 +13,7 @@ import { TimelineFrame } from "./TimelineFrame.tsx";
 import type { StepNavigation } from "./useStepNavigation.ts";
 
 type TimelineProps = {
-  jobId: string;
-  trialName: string;
+  buildFileUrl: BuildFileUrl;
   steps: Step[];
   selectedStep: number;
   navigation: StepNavigation;
@@ -21,8 +21,7 @@ type TimelineProps = {
 
 /** Controls, the whole run in one bar, and a filmstrip around the selected step. */
 export function Timeline({
-  jobId,
-  trialName,
+  buildFileUrl,
   steps,
   selectedStep,
   navigation,
@@ -92,8 +91,7 @@ export function Timeline({
         {steps.map((step) => (
           <TimelineFrame
             key={step.number}
-            jobId={jobId}
-            trialName={trialName}
+            buildFileUrl={buildFileUrl}
             step={step}
             isSelected={step.number === selectedStep}
             onSelect={() => navigation.selectStep(step.number)}

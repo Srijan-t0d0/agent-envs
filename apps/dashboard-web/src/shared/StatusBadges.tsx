@@ -21,7 +21,7 @@ const JOB_STATES: Record<JobState, { label: string; color: string }> = {
   finished: { label: "Finished", color: "bg-muted text-muted-foreground" },
 };
 
-const STAGES: Record<Stage, string> = {
+export const STAGES: Record<Stage, string> = {
   starting: "Starting",
   agent: "Agent working",
   grading: "Grading",
