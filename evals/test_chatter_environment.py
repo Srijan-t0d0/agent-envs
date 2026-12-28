@@ -54,12 +54,12 @@ class ChatterEnvironmentTest(unittest.IsolatedAsyncioTestCase):
             root = Path(directory)
             seen = []
 
-            async def attempt(runtime, *, external_agent, attempt_id, **kwargs):
-                artifacts = runtime / attempt_id / "agent"
+            async def attempt(options):
+                artifacts = options.root / options.attempt_id / "agent"
                 artifacts.mkdir(parents=True)
-                await external_agent("http://127.0.0.1:12345/", artifacts)
+                await options.external_agent("http://127.0.0.1:12345/", artifacts)
                 seen.append(json.loads((artifacts / "summary.json").read_text()))
-                return fake_attempt(runtime, attempt_id, posted=True)
+                return fake_attempt(options.root, options.attempt_id, posted=True)
 
             async def agent_run(agent, instruction, environment, context):
                 self.assertEqual(agent.url, "http://127.0.0.1:12345/")
@@ -102,11 +102,11 @@ class ChatterEnvironmentTest(unittest.IsolatedAsyncioTestCase):
             root = Path(directory)
             finished = asyncio.Event()
 
-            async def attempt(runtime, *, external_agent, **kwargs):
-                artifacts = runtime / IDENT / "agent"
+            async def attempt(options):
+                artifacts = options.root / IDENT / "agent"
                 artifacts.mkdir(parents=True)
                 try:
-                    await external_agent("http://127.0.0.1:12345/", artifacts)
+                    await options.external_agent("http://127.0.0.1:12345/", artifacts)
                 finally:
                     await asyncio.sleep(0)
                     finished.set()

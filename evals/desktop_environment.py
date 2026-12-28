@@ -20,6 +20,7 @@ from harbor.environments.capabilities import EnvironmentCapabilities
 from host_environment import SCRIPT_TIMEOUT, HostEnvironment, InfrastructureError
 
 from chatter_rollout.attempt import run_attempt
+from chatter_rollout.options import AttemptOptions
 from harness.desktop import DesktopCommandError, command
 from harness.desktop_runtime import Desktop
 from harness.desktop_session import run_on_desktop
@@ -92,13 +93,15 @@ class DesktopEnvironment(HostEnvironment):
     def _chatter_attempt(self) -> Coroutine[Any, Any, dict[str, Any]]:
         assert self.task.chatter and self.postgres_image and self.frontend
         return run_attempt(
-            self.runtime_root,
-            postgres_image=self.postgres_image,
-            frontend=Path(self.frontend),
-            mode="desktop",
-            scenario=self.task.chatter,
-            execution_timeout=EXECUTION_TIMEOUT,
-            external_agent=self._run_desktop,
+            AttemptOptions(
+                root=self.runtime_root,
+                postgres_image=self.postgres_image,
+                frontend=Path(self.frontend),
+                mode="desktop",
+                scenario=self.task.chatter,
+                execution_timeout=EXECUTION_TIMEOUT,
+                external_agent=self._run_desktop,
+            )
         )
 
     async def _run_desktop(self, url: str | None, artifacts: Path) -> None:

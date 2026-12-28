@@ -12,6 +12,7 @@ from typing import Any
 import pytest
 from sqlalchemy.engine import URL
 
+from chatter_rollout.options import AttemptOptions
 from chatter_rollout.queue import Queue
 from chatter_rollout.recovery import recover_attempt
 from chatter_rollout.scenario import grade, snapshot
@@ -116,14 +117,12 @@ def test_slots_bound_concurrent_attempts(
         active = 0
         maximum = 0
 
-        async def attempt(*args: Any, **kwargs: Any) -> dict[str, Any]:
+        async def attempt(options: AttemptOptions) -> dict[str, Any]:
             nonlocal active, maximum
-            assert kwargs["execution_timeout"] == (
-                300 if mode == "browser_code" else 120
-            )
+            assert options.execution_timeout == (300 if mode == "browser_code" else 120)
             active += 1
             maximum = max(maximum, active)
-            await entered.put(kwargs["attempt_id"])
+            await entered.put(str(options.attempt_id))
             await release.wait()
             active -= 1
             return {
@@ -173,8 +172,8 @@ def test_uncertain_cancellation_stops_drain(
     async def check() -> None:
         entered = asyncio.Queue[str]()
 
-        async def attempt(*args: Any, **kwargs: Any) -> dict[str, Any]:
-            await entered.put(kwargs["attempt_id"])
+        async def attempt(options: AttemptOptions) -> dict[str, Any]:
+            await entered.put(str(options.attempt_id))
             try:
                 await asyncio.Event().wait()
                 raise AssertionError("attempt must be cancelled")
@@ -221,8 +220,9 @@ def test_completed_attention_blocks_new_work_in_free_slot(
         "cleanup": {"status": "complete" if cancelled else "failed"},
     }
 
-    async def attempt(*args: Any, **kwargs: Any) -> dict[str, Any]:
-        ident = kwargs["attempt_id"]
+    async def attempt(options: AttemptOptions) -> dict[str, Any]:
+        ident = options.attempt_id
+        assert ident is not None
         started.append(ident)
         assert len(started) == 1, "replacement work must not start"
         assert len(queue.running()) == 1  # The second slot is free.

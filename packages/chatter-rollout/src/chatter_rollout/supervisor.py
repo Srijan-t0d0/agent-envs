@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from chatter_rollout.attempt import run_attempt
+from chatter_rollout.options import AttemptOptions
 from chatter_rollout.queue import Queue
 from chatter_rollout.recovery import recover_attempt
 
@@ -69,14 +70,16 @@ async def run_queue(
             config = row["config"]
             try:
                 return await run_attempt(
-                    root / "artifacts",
-                    postgres_image=config["postgres_image"],
-                    frontend=Path(config["frontend"]),
-                    mode=row["mode"],
-                    code_image=config.get("code_image"),
-                    attempt_id=row["id"],
-                    fault=config.get("fault", "none"),
-                    execution_timeout=300 if row["mode"] == "browser_code" else 120,
+                    AttemptOptions(
+                        root=root / "artifacts",
+                        postgres_image=config["postgres_image"],
+                        frontend=Path(config["frontend"]),
+                        mode=row["mode"],
+                        code_image=config.get("code_image"),
+                        attempt_id=row["id"],
+                        fault=config.get("fault", "none"),
+                        execution_timeout=300 if row["mode"] == "browser_code" else 120,
+                    )
                 )
             except asyncio.CancelledError:
                 path = root / "artifacts" / row["id"] / "attempt.json"

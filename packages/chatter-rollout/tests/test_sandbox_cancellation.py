@@ -2,7 +2,8 @@ import asyncio
 from pathlib import Path
 from typing import Any
 
-from chatter_rollout import attempt
+from chatter_rollout import attempt, database
+from chatter_rollout.options import AttemptOptions
 
 IMAGE = "sha256:" + "a" * 64
 IDENT = "b" * 32
@@ -30,19 +31,21 @@ def test_cancelled_attempt_still_recovers_sandbox(
     async def docker(*args: str, **kwargs: Any) -> bytes:
         return b""
 
-    monkeypatch.setattr(attempt, "command", command)
+    monkeypatch.setattr(database, "command", command)
     monkeypatch.setattr(attempt, "recover_sandbox", recover)
-    monkeypatch.setattr(attempt, "docker_command", docker)
+    monkeypatch.setattr(database, "docker_command", docker)
 
     async def run() -> None:
         task = asyncio.create_task(
             attempt.run_attempt(
-                tmp_path / "attempts",
-                postgres_image=IMAGE,
-                frontend=tmp_path,
-                mode="browser_code",
-                code_image=IMAGE,
-                attempt_id=IDENT,
+                AttemptOptions(
+                    root=tmp_path / "attempts",
+                    postgres_image=IMAGE,
+                    frontend=tmp_path,
+                    mode="browser_code",
+                    code_image=IMAGE,
+                    attempt_id=IDENT,
+                )
             )
         )
         await started.wait()

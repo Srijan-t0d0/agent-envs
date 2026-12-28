@@ -7,13 +7,30 @@ example of recovery and cancellation.
 Trusted local integration for the existing screenshot-only and browser-code agents.
 The CLI and durable queue support one synthetic `post-v1` scenario with scripted
 providers and make no model API calls. Trusted Python callers can supply an
-`external_agent(url, artifacts)` callback to `run_attempt` for paid agents or
+`external_agent(url, artifacts)` callback in `AttemptOptions` for paid agents or
 [Harbor trials](../../evals/chatter-README.md). The callback must stop its agent
 resources before returning and write `artifacts/summary.json`; callback errors
 leave cleanup unconfirmed and preserve the database for operator recovery.
 Harbor must stop its separate agent before releasing this callback, even if the
 owned execution deadline expires. This is not a calibrated benchmark; see the
 [matched Luna smoke report](../../evals/reports/chatter-luna-comparison.md).
+
+## How an attempt is built
+
+`run_attempt(AttemptOptions(...))` in `attempt.py` sets up a world, runs the
+agent and always finishes in this order: stop everything that can write, save
+the final state, grade it, delete the world.
+
+| Module | What it owns |
+| --- | --- |
+| `options.py` | The settings of one attempt, checked before anything is created |
+| `receipt.py` | `attempt.json` and the states an attempt moves through |
+| `processes.py` | Starting, recording and stopping the attempt's processes |
+| `database.py` | The attempt's PostgreSQL container and the world inside it |
+| `attempt.py` | The order of the steps, and when the database must be kept |
+
+An attempt moves from `setup` to `execution` to `verification` to `terminal`. A
+failed setup skips `execution`, but no state can skip the cleanup.
 
 ## Boundary
 

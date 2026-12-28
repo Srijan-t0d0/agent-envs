@@ -25,7 +25,7 @@ Scripted trials make no paid calls and need no `cost_approved`.
 This is a trusted, host-side, single-task environment, not a general shell or
 security sandbox. It accepts only the Harbor verifier commands for this task.
 The verifier script is a marker; independent SQL grading and owned teardown are
-performed by `chatter_rollout.run_attempt`. Reward is 1 only for a true grade
+performed by `chatter_rollout.attempt.run_attempt`. Reward is 1 only for a true grade
 and complete cleanup. A failed or interrupted cleanup can leave resources for
 operator recovery; inspect the owned attempt receipt and journals.
 

@@ -8,6 +8,7 @@ from pathlib import Path
 
 from chatter_rollout.attempt import run_attempt
 from chatter_rollout.export import export_attempts
+from chatter_rollout.options import AttemptOptions
 from chatter_rollout.queue import Queue
 from chatter_rollout.recovery import recover_attempt
 from chatter_rollout.supervisor import SupervisorLock, run_queue
@@ -113,11 +114,13 @@ async def main() -> int:
         assert task is not None
         asyncio.get_running_loop().add_signal_handler(signal.SIGTERM, task.cancel)
         result = await run_attempt(
-            args.root,
-            postgres_image=args.postgres_image,
-            frontend=args.frontend,
-            mode=args.mode,
-            code_image=args.code_image,
+            AttemptOptions(
+                root=args.root,
+                postgres_image=args.postgres_image,
+                frontend=args.frontend,
+                mode=args.mode,
+                code_image=args.code_image,
+            )
         )
         print(json.dumps(result))
         return (

@@ -1,193 +1,85 @@
-"""One trusted visual attempt with durable resource intent and bounded teardown."""
+"""One agent attempt in its own Chatter world, from an empty folder to a grade.
+
+The order at the end is what makes the grade trustworthy: stop everything that
+can write, save the final state, grade it, and only then delete the world. If
+writes may still happen or the state was not saved, the database is kept.
+"""
 
 import asyncio
 import json
-import os
-import re
-import signal
 import socket
-import sys
 import uuid
-from collections.abc import Awaitable, Callable
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any
 
 import httpx
-from sqlalchemy.engine import URL
 
+from chatter_rollout.database import LABEL, Database
+from chatter_rollout.options import AttemptOptions
+from chatter_rollout.processes import (
+    OwnedProcess,
+    Processes,
+    environment,
+    uninterrupted,
+)
+from chatter_rollout.receipt import Message, Receipt, State
 from chatter_rollout.scenario import ACTOR, SCENARIOS, VERSION
-from harness.docker_cli import docker_command, read_capped
-from harness.errors import IsolationError
 from harness.evidence import save
 from harness.sandbox import recover_sandbox
 
-Message = dict[str, Any]
+SERVERS = ("app", "mcp")
 
 
 def grade(scenario: str, baseline: Message, final: Message | None) -> bool | None:
     return SCENARIOS[scenario].grade(baseline, final)
 
 
-def environment() -> dict[str, str]:
-    return {
-        key: os.environ[key]
-        for key in ("PATH", "HOME", "PYTHONPATH", "LANG")
-        if key in os.environ
-    }
+def free_port() -> int:
+    """If another program takes the port first, this attempt fails; nothing is killed."""
+    with socket.socket() as reservation:
+        reservation.bind(("127.0.0.1", 0))
+        port: int = reservation.getsockname()[1]
+        return port
 
 
-class OwnedProcess:
-    def __init__(self, process: asyncio.subprocess.Process) -> None:
-        self.process = process
-        self.stopped = False
-
-    async def stop(self) -> bool:
-        """Stop the entire owned session, even when its initial process has exited."""
-        if self.stopped:
-            return False
-        escalated = False
-        try:
-            os.killpg(self.process.pid, signal.SIGTERM)
-        except ProcessLookupError:
-            pass
-        try:
-            async with asyncio.timeout(14):
-                await self.process.wait()
-        except TimeoutError:
-            escalated = True
-        # A driver/browser child may outlive a successfully exited parent.
-        try:
-            os.killpg(self.process.pid, signal.SIGKILL)
-            escalated = True
-        except ProcessLookupError:
-            pass
-        async with asyncio.timeout(2):
-            await self.process.wait()
-        async with asyncio.timeout(2):
-            while True:
-                try:
-                    os.killpg(self.process.pid, 0)
-                except ProcessLookupError:
-                    break
-                await asyncio.sleep(0.02)
-        self.stopped = True
-        return escalated
-
-
-async def spawn(*args: str, env: dict[str, str] | None = None) -> OwnedProcess:
-    creation = asyncio.create_task(
-        asyncio.create_subprocess_exec(
-            *args,
-            env=env or environment(),
-            start_new_session=True,
-            stdin=asyncio.subprocess.DEVNULL,
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.DEVNULL,
-        )
-    )
-    cancelled = False
-    while True:
-        try:
-            process = OwnedProcess(await asyncio.shield(creation))
-            break
-        except asyncio.CancelledError:
-            cancelled = True
-    if cancelled:
-        stopper = asyncio.create_task(process.stop())
+async def wait_for_server(
+    server: OwnedProcess, url: str, is_ready: Callable[[httpx.Response], bool]
+) -> None:
+    async with httpx.AsyncClient(trust_env=False, timeout=1) as client:
         while True:
+            if server.process.returncode is not None:
+                raise RuntimeError("Owned server exited during readiness")
             try:
-                await asyncio.shield(stopper)
-                break
-            except asyncio.CancelledError:
+                if is_ready(await client.get(url)):
+                    return
+            except (httpx.HTTPError, ValueError, KeyError):
                 pass
-        raise asyncio.CancelledError
-    return process
+            await asyncio.sleep(0.05)
 
 
-async def command(
-    *args: str, env: dict[str, str] | None = None, timeout: float = 30
-) -> bytes:
-    owned = await spawn(*args, env=env)
-    assert owned.process.stdout is not None
-    try:
-        async with asyncio.timeout(timeout):
-            output = await read_capped(owned.process.stdout, 4 * 1024 * 1024)
-            if await owned.process.wait() != 0:
-                raise RuntimeError("Owned subprocess failed; diagnostics withheld")
-            return output
-    finally:
-        await owned.stop()
+def signed_in_as_ana(response: httpx.Response) -> bool:
+    return (
+        response.status_code == 200 and response.json()["current_user_id"] == "U0000ANA"
+    )
 
 
-async def run_attempt(
-    root: Path,
-    *,
-    postgres_image: str,
-    frontend: Path,
-    mode: str = "visual",
-    scenario: str = "post-v1",
-    code_image: str | None = None,
-    attempt_id: str | None = None,
-    fault: str = "none",
-    setup_timeout: float = 60,
-    execution_timeout: float | None = None,
-    verification_timeout: float = 35,
-    cleanup_timeout: float = 45,
-    external_agent: Callable[[str, Path], Awaitable[None]] | None = None,
-) -> Message:
-    if not re.fullmatch(r"sha256:[0-9a-f]{64}", postgres_image):
-        raise ValueError("Supply an immutable, already local PostgreSQL image ID")
-    if mode not in {"visual", "browser_code", "mcp", "desktop"}:
-        raise ValueError("Unsupported agent mode")
-    if scenario not in SCENARIOS:
-        raise ValueError("Unknown scenario")
-    # The owned scripted executor (custom queue) covers only the original task.
-    if external_agent is None and (mode in {"mcp", "desktop"} or scenario != "post-v1"):
-        raise ValueError("This mode or scenario requires an external agent")
-    task = SCENARIOS[scenario]
-    if mode == "browser_code" and (
-        code_image is None or not re.fullmatch(r"sha256:[0-9a-f]{64}", code_image)
-    ):
-        raise ValueError("Code mode requires an immutable local gateway/worker image")
-    if attempt_id is not None and not re.fullmatch(r"[0-9a-f]{32}", attempt_id):
-        raise ValueError("Invalid attempt ID")
-    if fault not in {"none", "setup", "setup_hold", "agent", "hold", "cleanup"}:
-        raise ValueError("Unknown injected fault")
-    if not (frontend / "index.html").is_file():
-        raise ValueError("Build the frontend into an owned directory first")
-    if execution_timeout is None:
-        execution_timeout = 300 if mode == "browser_code" else 50
-    # A desktop attempt is bounded by its steps, so its time limit is a wide net.
-    if not 0 < execution_timeout <= (1800 if mode == "desktop" else 300) or any(
-        not 0 < bound <= 300
-        for bound in (setup_timeout, verification_timeout, cleanup_timeout)
-    ):
-        raise ValueError(
-            "Phase deadlines must be positive and at most 300 seconds "
-            "(1800 for desktop execution)"
-        )
-    ident = attempt_id or uuid.uuid4().hex
-    path = root / ident
-    path.mkdir(parents=True, exist_ok=False)
-    path.chmod(0o700)
-    name = f"chatter-rollout-{ident}-postgres"
-    database = f"chatter_world_{ident}"
-    code_prefix = f"rollout-{ident}-code"
-    code_names = [
-        f"{code_prefix}-{role}"
-        for role in ("gateway", "worker", "capture", "canary", "peer")
-    ]
-    receipt: Message = {
+def new_receipt_fields(options: AttemptOptions, ident: str) -> Message:
+    task = SCENARIOS[options.scenario]
+    sandbox = f"rollout-{ident}-code"
+    return {
         "attempt_id": ident,
-        "agent_mode": mode,
+        "agent_mode": options.mode,
         "code_resources": {
-            "prefix": code_prefix,
+            "prefix": sandbox,
             "backend": "docker_sandbox",
             "journal": "code-sandbox.json",
-            "names": code_names,
-            "image": code_image,
+            "names": [
+                f"{sandbox}-{role}"
+                for role in ("gateway", "worker", "capture", "canary", "peer")
+            ],
+            "image": options.code_image,
         }
-        if mode == "browser_code"
+        if options.mode == "browser_code"
         else None,
         "scenario": task.name,
         "task": {
@@ -198,557 +90,382 @@ async def run_attempt(
             "setup": task.setup,
         },
         "provider": {
-            "class": "external" if external_agent is not None else "ScriptedProvider",
+            "class": "external" if options.external_agent else "ScriptedProvider",
             "model": None,
         },
         "usage": None,
         "cost_usd": None,
-        "state": "setup",
         "postgres": {
-            "name": name,
-            "label": f"chatter.rollout={ident}",
+            "name": f"chatter-rollout-{ident}-postgres",
+            "label": f"{LABEL}={ident}",
             "id": None,
-            "image": postgres_image,
+            "image": options.postgres_image,
         },
-        "database": database,
+        "database": f"chatter_world_{ident}",
         "processes": {},
         "primary": None,
         "grade": None,
         "cleanup": {"status": "pending", "errors": [], "residual": []},
-        "fault": fault,
+        "fault": options.fault,
     }
-    # All resource names are durable before the first provisioning call.
-    save(path / "attempt.json", receipt)
-    processes: dict[str, OwnedProcess] = {}
-    env = environment()
-    password = uuid.uuid4().hex
-    env["POSTGRES_PASSWORD"] = password
-    db_env: dict[str, str] | None = None
-    app: OwnedProcess | None = None
-    cancelled = False
-    phase = "setup"
-    known_stopped = False
-    external_stopped = external_agent is None
-    baseline: Message | None = None
-    creation_confirmed = False
 
-    def persist() -> None:
-        save(path / "attempt.json", receipt)
 
-    async def db(action: str, *extra: str) -> bytes:
-        assert db_env is not None
-        owned = await start_process(
-            "db",
-            sys.executable,
-            "-m",
-            "chatter_rollout.db",
-            action,
-            *extra,
-            "--database",
-            database,
-            "--owner",
-            ident,
-            child_env=db_env,
+class Attempt:
+    def __init__(self, options: AttemptOptions) -> None:
+        self.options = options
+        self.ident = options.attempt_id or uuid.uuid4().hex
+        self.task = SCENARIOS[options.scenario]
+        self.path = options.root / self.ident
+        self.sandbox = f"rollout-{self.ident}-code"
+        self.receipt = Receipt(
+            self.path / "attempt.json", new_receipt_fields(options, self.ident)
         )
-        assert owned.process.stdout is not None
-        try:
-            async with asyncio.timeout(verification_timeout):
-                output = await read_capped(owned.process.stdout, 4 * 1024 * 1024)
-                if await owned.process.wait() != 0:
-                    raise RuntimeError("Trusted database operation failed")
-                return output
-        finally:
-            await owned.stop()
-            receipt["processes"]["db"]["stopped"] = True
-            persist()
-
-    async def start_process(
-        role: str, *args: str, child_env: dict[str, str]
-    ) -> OwnedProcess:
-        receipt["processes"][role] = {"intent": True, "pid": None}
-        persist()
-        owned = await spawn(*args, env=child_env)
-        processes[role] = owned
-        receipt["processes"][role]["pid"] = owned.process.pid
-        receipt["processes"][role]["start_time"] = (
-            (await command("ps", "-p", str(owned.process.pid), "-o", "lstart="))
-            .decode()
-            .strip()
+        self.processes = Processes(self.receipt)
+        self.database = Database(
+            self.receipt,
+            self.processes,
+            options.postgres_image,
+            options.verification_timeout,
         )
-        persist()
-        return owned
+        self.baseline: Message | None = None
+        self.app_url = ""
+        self.agent_url = ""
+        # An agent run by someone else counts as running until its summary says not.
+        self.agent_stopped = options.external_agent is None
+        self.writes_stopped = False
+        self.final_state_saved = False
 
-    try:
-        async with asyncio.timeout(setup_timeout):
-            # Docker never pulls an image or attaches to a caller-owned database.
-            created = await command(
-                "docker",
-                "create",
-                "--pull",
-                "never",
-                "--name",
-                name,
-                "--label",
-                f"chatter.rollout={ident}",
-                "--env",
-                "POSTGRES_PASSWORD",
-                "--publish",
-                "127.0.0.1::5432",
-                "--tmpfs",
-                "/var/lib/postgresql:rw,size=512m",
-                "--memory",
-                "768m",
-                "--cpus",
-                "1",
-                "--pids-limit",
-                "128",
-                postgres_image,
-                env=env,
-                timeout=15,
-            )
-            receipt["postgres"]["id"] = created.decode().strip()
-            creation_confirmed = True
-            persist()
-            await docker_command("start", name)
-            details = json.loads(await docker_command("inspect", name))[0]
-            port = int(details["NetworkSettings"]["Ports"]["5432/tcp"][0]["HostPort"])
-            postgres_host = details["NetworkSettings"]["Networks"]["bridge"][
-                "IPAddress"
-            ]
-            db_url = URL.create(
-                "postgresql+psycopg",
-                username="postgres",
-                password=password,
-                host="127.0.0.1",
-                port=port,
-                database=database,
-            )
-            db_env = {
-                **environment(),
-                "CHATTER_ADMIN_URL": db_url.set(database="postgres").render_as_string(
-                    hide_password=False
-                ),
-                "CHATTER_WORLD_URL": db_url.render_as_string(hide_password=False),
-            }
-            while True:
-                try:
-                    await docker_command(
-                        "exec",
-                        name,
-                        "pg_isready",
-                        "-h",
-                        "127.0.0.1",
-                        "-U",
-                        "postgres",
-                        timeout=2,
-                    )
-                    break
-                except IsolationError:
-                    await asyncio.sleep(0.05)
-            if fault == "setup_hold":
-                (path / "setup-ready").touch()
-                await asyncio.Event().wait()
-            if fault == "setup":
-                raise RuntimeError("Injected setup failure")
-            await db("create")
-            receipt["baseline_intent"] = True
-            persist()
-            if task.setup is not None:
-                await db("setup", "--setup", task.setup)
-            snapshot = json.loads(await db("snapshot"))
-            if not isinstance(snapshot, dict):
-                raise TypeError("Snapshot must be a JSON object")
-            # The grader compares against the world the agent saw, setup included.
-            snapshot["setup"] = task.setup
-            baseline = snapshot
-            save(path / "baseline.json", baseline)
-            # Reserve an OS-assigned port. Bind failure fails this attempt, never kills a listener.
-            with socket.socket() as reservation:
-                reservation.bind(("127.0.0.1", 0))
-                app_port = reservation.getsockname()[1]
-            url = f"http://127.0.0.1:{app_port}"
-            receipt["url"] = url
-            persist()
-            app_env = {
-                **db_env,
-                "CHATTER_DATABASE_URL": db_env["CHATTER_WORLD_URL"],
+    def reserve(self) -> None:
+        """Make the folder and write down every name before creating anything."""
+        if not (self.options.frontend / "index.html").is_file():
+            raise ValueError("Build the frontend into an owned directory first")
+        self.path.mkdir(parents=True, exist_ok=False)
+        self.path.chmod(0o700)
+        self.receipt.save()
+
+    # Setup
+
+    async def set_up(self) -> None:
+        async with asyncio.timeout(self.options.setup_timeout):
+            await self.database.start()
+            await self._inject_setup_fault()
+            await self._fill_world()
+            await self._start_chatter()
+            if self.options.mode == "mcp":
+                await self._start_tools_server()
+
+    async def _inject_setup_fault(self) -> None:
+        if self.options.fault == "setup_hold":
+            (self.path / "setup-ready").touch()
+            await asyncio.Event().wait()
+        if self.options.fault == "setup":
+            raise RuntimeError("Injected setup failure")
+
+    async def _fill_world(self) -> None:
+        await self.database.create_world()
+        self.receipt["baseline_intent"] = True
+        self.receipt.save()
+        if self.task.setup is not None:
+            await self.database.apply_setup(self.task.setup)
+        # The grader compares against the world the agent saw, setup included.
+        self.baseline = {
+            **await self.database.snapshot(),
+            "setup": self.task.setup,
+        }
+        save(self.path / "baseline.json", self.baseline)
+
+    async def _start_chatter(self) -> None:
+        assert self.database.env is not None
+        port = free_port()
+        self.app_url = f"http://127.0.0.1:{port}"
+        self.agent_url = f"{self.app_url}/"
+        self.receipt["url"] = self.app_url
+        self.receipt.save()
+        app = await self.processes.start(
+            "app",
+            "chatter_rollout.app",
+            "--port",
+            str(port),
+            "--frontend",
+            str(self.options.frontend.resolve()),
+            env={
+                **self.database.env,
+                "CHATTER_DATABASE_URL": self.database.env["CHATTER_WORLD_URL"],
                 "CHATTER_TEST_TOKEN": "xoxp-ana",
-            }
-            app = await start_process(
-                "app",
-                sys.executable,
-                "-m",
-                "chatter_rollout.app",
-                "--owner",
-                ident,
-                "--port",
-                str(app_port),
-                "--frontend",
-                str(frontend.resolve()),
-                child_env=app_env,
-            )
-            async with httpx.AsyncClient(trust_env=False, timeout=1) as client:
-                while True:
-                    if app.process.returncode is not None:
-                        raise RuntimeError("Owned app exited during readiness")
-                    try:
-                        response = await client.get(url + "/ui/bootstrap")
-                        if (
-                            response.status_code == 200
-                            and response.json()["current_user_id"] == "U0000ANA"
-                        ):
-                            break
-                    except (httpx.HTTPError, ValueError, KeyError):
-                        pass
-                    await asyncio.sleep(0.05)
-            agent_url = url + "/"
-            if mode == "mcp":
-                # The MCP server calls this attempt's app, which adds Ana's
-                # credential itself, so the server never holds a token.
-                with socket.socket() as reservation:
-                    reservation.bind(("127.0.0.1", 0))
-                    mcp_port = reservation.getsockname()[1]
-                agent_url = f"http://127.0.0.1:{mcp_port}/mcp"
-                receipt["mcp_url"] = agent_url
-                persist()
-                mcp = await start_process(
-                    "mcp",
-                    sys.executable,
-                    "-m",
-                    "chatter.mcp_server",
-                    "--api",
-                    url,
-                    "--port",
-                    str(mcp_port),
-                    "--owner",
-                    ident,
-                    child_env=environment(),
-                )
-                async with httpx.AsyncClient(trust_env=False, timeout=1) as client:
-                    while True:
-                        if mcp.process.returncode is not None:
-                            raise RuntimeError(
-                                "Owned MCP server exited during readiness"
-                            )
-                        try:
-                            await client.get(agent_url)
-                            break
-                        except httpx.HTTPError:
-                            await asyncio.sleep(0.05)
-        phase = "execution"
-        receipt["state"] = phase
-        persist()
-        if external_agent is not None:
-            # Trusted host integrations own their agent cleanup; SQL grading stays here.
-            async with asyncio.timeout(execution_timeout):
-                await external_agent(agent_url, path / "agent")
-        else:
-            execution = await start_process(
-                "execution",
-                sys.executable,
-                "-m",
-                "chatter_rollout.execution",
-                "--owner",
-                ident,
-                "--url",
-                url + "/",
-                "--artifacts",
-                str(path / "agent"),
-                "--fault",
-                fault if fault in {"agent", "hold"} else "none",
-                "--mode",
-                mode,
-                *(
-                    [
-                        "--image",
-                        str(code_image),
-                        "--container-prefix",
-                        code_prefix,
-                        "--postgres-host",
-                        postgres_host,
-                    ]
-                    if mode == "browser_code"
-                    else []
-                ),
-                child_env={
-                    **environment(),
-                    "CHATTER_ROLLOUT_READY": str(path / "execution-ready"),
-                },
-            )
-            async with asyncio.timeout(execution_timeout):
-                if await execution.process.wait() != 0:
-                    raise RuntimeError("Agent subprocess failed")
-        agent_summary = json.loads((path / "agent" / "summary.json").read_text())
-        if external_agent is not None:
-            if not isinstance(agent_summary, dict) or not isinstance(
-                agent_summary.get("cleanup_errors"), list
-            ):
+            },
+        )
+        await wait_for_server(app, f"{self.app_url}/ui/bootstrap", signed_in_as_ana)
+
+    async def _start_tools_server(self) -> None:
+        # It calls this attempt's app, which adds Ana's credential itself, so the
+        # MCP server never holds a token.
+        port = free_port()
+        self.agent_url = f"http://127.0.0.1:{port}/mcp"
+        self.receipt["mcp_url"] = self.agent_url
+        self.receipt.save()
+        server = await self.processes.start(
+            "mcp",
+            "chatter.mcp_server",
+            "--api",
+            self.app_url,
+            "--port",
+            str(port),
+            env=environment(),
+        )
+        await wait_for_server(server, self.agent_url, lambda response: True)
+
+    # Execution
+
+    async def run_agent(self) -> None:
+        self.receipt.move_to(State.EXECUTION)
+        self.receipt.save()
+        agent = self.options.external_agent or self._scripted_agent
+        async with asyncio.timeout(self.options.agent_timeout):
+            await agent(self.agent_url, self.path / "agent")
+        self._record_agent(self._agent_summary())
+
+    async def _scripted_agent(self, url: str, artifacts: Path) -> None:
+        fault = self.options.fault
+        args = [
+            *("--url", url),
+            *("--artifacts", str(artifacts)),
+            *("--fault", fault if fault in {"agent", "hold"} else "none"),
+            *("--mode", self.options.mode),
+        ]
+        if self.options.mode == "browser_code":
+            args += [
+                *("--image", str(self.options.code_image)),
+                *("--container-prefix", self.sandbox),
+                *("--postgres-host", self.database.host),
+            ]
+        execution = await self.processes.start(
+            "execution",
+            "chatter_rollout.execution",
+            *args,
+            env={
+                **environment(),
+                "CHATTER_ROLLOUT_READY": str(self.path / "execution-ready"),
+            },
+        )
+        if await execution.process.wait() != 0:
+            raise RuntimeError("Agent subprocess failed")
+
+    def _agent_summary(self) -> Message:
+        summary = json.loads((self.path / "agent" / "summary.json").read_text())
+        if not isinstance(summary, dict):
+            raise TypeError("Agent summary must be a JSON object")
+        return summary
+
+    def _record_agent(self, summary: Message) -> None:
+        external = self.options.external_agent is not None
+        if external:
+            errors = summary.get("cleanup_errors")
+            if not isinstance(errors, list):
                 raise ValueError("External agent cleanup evidence is invalid")
-            external_stopped = not agent_summary["cleanup_errors"]
-        receipt["primary"] = {
-            "outcome": "completed"
-            if agent_summary["stop_reason"] in {"done", "finish"}
-            else "agent_error",
-            "stop_reason": agent_summary["stop_reason"],
-            "error": agent_summary.get("error"),
+            self.agent_stopped = not errors
+        finished = summary["stop_reason"] in {"done", "finish"}
+        self.receipt["primary"] = {
+            "outcome": "completed" if finished else "agent_error",
+            "stop_reason": summary["stop_reason"],
+            "error": summary.get("error"),
         }
-        receipt["provider"] = {
-            "class": agent_summary.get("provider_class", receipt["provider"]["class"]),
-            "model": agent_summary.get("model"),
+        self.receipt["provider"] = {
+            "class": summary.get("provider_class", self.receipt["provider"]["class"]),
+            "model": summary.get("model"),
         }
-        receipt["compliance"] = {
-            "status": "unverified" if external_agent is not None else "reviewed_script",
-            "basis": "external agent"
-            if external_agent is not None
-            else "fixed UI-only scripted source",
-            "not_enforced_by_confinement": mode == "browser_code",
+        self.receipt["compliance"] = {
+            "status": "unverified" if external else "reviewed_script",
+            "basis": "external agent" if external else "fixed UI-only scripted source",
+            "not_enforced_by_confinement": self.options.mode == "browser_code",
         }
-        receipt["usage"] = agent_summary.get("usage")
-        receipt["cost_usd"] = agent_summary.get("cost_usd")
+        self.receipt["usage"] = summary.get("usage")
+        self.receipt["cost_usd"] = summary.get("cost_usd")
+
+    def record_cancelled(self) -> None:
+        self.receipt["primary"] = {
+            "outcome": "cancelled",
+            "phase": self.receipt.state,
+        }
+
+    def record_failure(self, error: Exception) -> None:
+        self.receipt["primary"] = {
+            "outcome": f"{self.receipt.state}_error",
+            "type": type(error).__name__,
+        }
+
+    # Verification and cleanup
+
+    async def finish(self) -> None:
+        """Stop, save, grade, delete. Every step runs even when an earlier one failed."""
+        agent_ran = self.receipt.state is State.EXECUTION
+        self.receipt.move_to(State.VERIFICATION)
+        # We have stopped nothing yet, so a server that is gone has crashed.
+        self.receipt["crashed_servers"] = self.processes.exited(*SERVERS)
+        self.receipt.try_save()
+        agent_error = await self._stop_agent()
+        # An interrupted agent writes its last diagnostics while it stops.
+        if agent_ran:
+            self._record_agent_errors()
+        sandbox_removed = await self._remove_sandbox(agent_ran)
+        await self._grade_final_state(agent_error, sandbox_removed)
+        self.receipt["writes_stopped"] = self.writes_stopped
+        # Save the grade before deleting anything.
+        self.receipt.try_save()
+        await self._stop_processes()
+        if self._must_keep_database(agent_ran):
+            self._keep_database()
+        else:
+            await self._delete_database()
+        cleanup = self.receipt["cleanup"]
+        failed = cleanup["errors"] or cleanup["residual"]
+        cleanup["status"] = "failed" if failed else "complete"
+        self.receipt.move_to(State.TERMINAL)
+        self.receipt.try_save()
+
+    async def _stop_agent(self) -> Exception | None:
+        """Stop everything that acts for the agent; return why that is uncertain."""
+        uncertain: Exception | None = None
+        if not self.agent_stopped:
+            # A failed callback is not proof that its independent agent stopped.
+            uncertain = RuntimeError("External agent cleanup unconfirmed")
+            self.receipt.add_cleanup_error("external_agent", "CleanupUnconfirmed")
+        try:
+            async with asyncio.timeout(self.options.verification_timeout):
+                # The MCP server writes only through the app, which stops later.
+                await self.processes.stop("execution", "mcp", "db")
+        except Exception as error:  # noqa: BLE001 - still remove the sandbox
+            uncertain = error
+        return uncertain
+
+    def _record_agent_errors(self) -> None:
+        try:
+            summary = self._agent_summary()
+            self.receipt["cleanup"]["errors"].extend(summary.get("cleanup_errors", []))
+            self.receipt.add_evidence_errors(*summary.get("evidence_errors", []))
+            if summary.get("final_evidence_error") is not None:
+                self.receipt.add_evidence_errors(summary["final_evidence_error"])
+        except (OSError, ValueError, TypeError) as error:
+            self.receipt.add_evidence_errors(type(error).__name__)
+
+    async def _remove_sandbox(self, agent_ran: bool) -> bool:
+        """Return whether the browser-code sandbox, if there was one, is gone."""
+        if self.options.mode != "browser_code":
+            return True
+        journal = self.path / "code-sandbox.json"
+        errors: list[Message] = []
+        try:
+            async with asyncio.timeout(self.options.cleanup_timeout):
+                if agent_ran or journal.exists():
+                    errors = await recover_sandbox(
+                        journal, self.sandbox, str(self.options.code_image)
+                    )
+        except Exception as error:  # noqa: BLE001 - keep a sandbox we are unsure of
+            errors = [{"resource": self.sandbox, "type": type(error).__name__}]
+        cleanup = self.receipt["cleanup"]
+        cleanup["errors"].extend(errors)
+        cleanup["code_residual"] = [self.sandbox] if errors else []
+        return not errors
+
+    async def _grade_final_state(
+        self, agent_error: Exception | None, sandbox_removed: bool
+    ) -> None:
+        """Grade only a world that nothing can still change; otherwise leave it unknown."""
+        try:
+            async with asyncio.timeout(self.options.verification_timeout):
+                if agent_error is not None:
+                    raise agent_error
+                if not sandbox_removed:
+                    raise RuntimeError("Sandbox cleanup uncertain")
+                app = self.processes.by_role.get("app")
+                if app is None:
+                    self.writes_stopped = self.processes.all_stopped()
+                else:
+                    was_killed = await app.stop()
+                    self.writes_stopped = not was_killed
+                if not self.writes_stopped or self.baseline is None:
+                    return
+                final = await self.database.snapshot()
+                save(self.path / "final-state.json", final)
+                self.final_state_saved = True
+                result = grade(self.options.scenario, self.baseline, final)
+                self.receipt["grade"] = result
+                self.receipt["verification"] = {
+                    "grade": result,
+                    "source": "independent_sql",
+                }
+        except Exception as error:  # noqa: BLE001 - an unknown state is not a failing grade
+            self.receipt["verification"] = {
+                "error": type(error).__name__,
+                "grade": None,
+            }
+
+    async def _stop_processes(self) -> None:
+        try:
+            async with asyncio.timeout(self.options.cleanup_timeout / 2):
+                await self.processes.stop_all()
+        except TimeoutError:
+            self.receipt.add_cleanup_error("processes", "TimeoutError")
+
+    def _must_keep_database(self, agent_ran: bool) -> bool:
+        """A world that was in use is evidence until its final state is saved."""
+        was_used = agent_ran or self.receipt.fields.get("baseline_intent", False)
+        return was_used and not (self.writes_stopped and self.final_state_saved)
+
+    def _keep_database(self) -> None:
+        reason = (
+            "final-state.json not durably captured"
+            if self.writes_stopped
+            else "writes not confirmed stopped"
+        )
+        self.receipt.add_cleanup_error(
+            self.database.identity, "RetainedForDiagnostics", reason=reason
+        )
+        self.receipt["cleanup"]["residual"] = [self.database.identity]
+        self.receipt["cleanup"]["retention_reason"] = reason
+
+    async def _delete_database(self) -> None:
+        database, cleanup = self.database, self.receipt["cleanup"]
+        limit = self.options.cleanup_timeout / 4
+        if database.env is not None:
+            try:
+                async with asyncio.timeout(limit):
+                    await database.drop_world()
+            except Exception as error:  # noqa: BLE001 - still remove the container
+                self.receipt.add_cleanup_error(database.name, type(error).__name__)
+        try:
+            async with asyncio.timeout(limit):
+                remaining = await database.remove_container(
+                    fail=self.options.fault == "cleanup"
+                )
+        except Exception as error:  # noqa: BLE001 - name what may still be there
+            self.receipt.add_cleanup_error(database.container, type(error).__name__)
+            cleanup["residual"] = [database.identity]
+            return
+        cleanup["residual"] = remaining
+        if database.container_id is not None:
+            cleanup["database_absent"] = not remaining
+        else:
+            # Docker never confirmed the creation, so finding nothing proves nothing.
+            cleanup["database_absent"] = None
+            cleanup["residual"] = remaining or [database.container]
+            self.receipt.add_cleanup_error(database.container, "CreationOutcomeUnknown")
+
+
+async def run_attempt(options: AttemptOptions) -> Message:
+    """Run one attempt and return its receipt. Cancelling still cleans up first."""
+    attempt = Attempt(options)
+    attempt.reserve()
+    cancelled = False
+    try:
+        await attempt.set_up()
+        await attempt.run_agent()
     except asyncio.CancelledError:
         cancelled = True
-        receipt["primary"] = {"outcome": "cancelled", "phase": phase}
-    except Exception as error:  # noqa: BLE001 - preserve primary before owned cleanup
-        receipt["primary"] = {"outcome": f"{phase}_error", "type": type(error).__name__}
+        attempt.record_cancelled()
+    except Exception as error:  # noqa: BLE001 - recorded, and the world is still cleaned up
+        attempt.record_failure(error)
     finally:
-
-        async def finalize() -> None:
-            nonlocal known_stopped
-
-            def durable() -> None:
-                try:
-                    persist()
-                except OSError as error:
-                    receipt.setdefault("evidence_errors", []).append(
-                        type(error).__name__
-                    )
-
-            protected = (
-                receipt.get("baseline_intent", False)
-                or baseline is not None
-                or "execution" in receipt["processes"]
-                or phase == "execution"
-            )
-            final_captured = False
-            receipt["state"] = "verification"
-            known_stopped = False
-            # We have stopped nothing yet, so a server that is gone has crashed.
-            receipt["crashed_servers"] = [
-                role
-                for role in ("app", "mcp")
-                if role in processes and processes[role].process.returncode is not None
-            ]
-            durable()
-            # Attempt sandbox removal even if stopping the executor fails.
-            stop_error: Exception | None = None
-            if not external_stopped:
-                # A failed callback is not proof that its independent agent stopped.
-                stop_error = RuntimeError("External agent cleanup unconfirmed")
-                receipt["cleanup"]["errors"].append(
-                    {"resource": "external_agent", "type": "CleanupUnconfirmed"}
-                )
-            try:
-                async with asyncio.timeout(verification_timeout):
-                    if "execution" in processes:
-                        await processes["execution"].stop()
-                    # The MCP server writes only through the app; stop it first.
-                    if "mcp" in processes:
-                        await processes["mcp"].stop()
-                    if "db" in processes:
-                        await processes["db"].stop()
-            except Exception as error:  # noqa: BLE001 - still remove the sandbox
-                stop_error = error
-            # Interrupted executors write their final diagnostics while stopping.
-            if phase == "execution":
-                try:
-                    agent_summary = json.loads(
-                        (path / "agent" / "summary.json").read_text()
-                    )
-                    receipt["cleanup"]["errors"].extend(
-                        agent_summary.get("cleanup_errors", [])
-                    )
-                    receipt.setdefault("evidence_errors", []).extend(
-                        agent_summary.get("evidence_errors", [])
-                    )
-                    if agent_summary.get("final_evidence_error") is not None:
-                        receipt["evidence_errors"].append(
-                            agent_summary["final_evidence_error"]
-                        )
-                except (OSError, ValueError, TypeError, AttributeError) as error:
-                    receipt.setdefault("evidence_errors", []).append(
-                        type(error).__name__
-                    )
-            sandbox_errors: list[Message] = []
-            if mode == "browser_code":
-                try:
-                    async with asyncio.timeout(cleanup_timeout):
-                        if (
-                            "execution" in receipt["processes"]
-                            or (external_agent is not None and phase == "execution")
-                            or (path / "code-sandbox.json").exists()
-                        ):
-                            sandbox_errors = await recover_sandbox(
-                                path / "code-sandbox.json", code_prefix, str(code_image)
-                            )
-                except Exception as error:  # noqa: BLE001 - retain uncertain sandbox
-                    sandbox_errors = [
-                        {"resource": code_prefix, "type": type(error).__name__}
-                    ]
-                receipt["cleanup"]["errors"].extend(sandbox_errors)
-                receipt["cleanup"]["code_residual"] = (
-                    [code_prefix] if sandbox_errors else []
-                )
-            try:
-                async with asyncio.timeout(verification_timeout):
-                    if stop_error is not None:
-                        raise stop_error
-                    if sandbox_errors:
-                        raise RuntimeError("Sandbox cleanup uncertain")
-                    if app is None:
-                        known_stopped = all(
-                            process.stopped for process in processes.values()
-                        )
-                    if app is not None:
-                        forced = await app.stop()
-                        known_stopped = not forced
-                    if known_stopped and baseline is not None:
-                        final = json.loads(await db("snapshot"))
-                        if not isinstance(final, dict):
-                            raise TypeError("Snapshot must be a JSON object")
-                        save(path / "final-state.json", final)
-                        final_captured = True
-                        checked = grade(scenario, baseline, final)
-                        receipt["verification"] = {
-                            "grade": checked,
-                            "source": "independent_sql",
-                        }
-                        receipt["grade"] = checked
-            except Exception as error:  # noqa: BLE001 - unknown state is not a failing grade
-                if mode == "browser_code" and "code_residual" not in receipt["cleanup"]:
-                    receipt["cleanup"]["code_residual"] = [code_prefix]
-                    receipt["cleanup"]["errors"].append(
-                        {"resource": code_prefix, "type": type(error).__name__}
-                    )
-                receipt["verification"] = {"error": type(error).__name__, "grade": None}
-            receipt["writes_stopped"] = known_stopped
-            # Attempt evidence persistence before destructive cleanup, even on disk failure.
-            durable()
-            errors: list[Message] = receipt["cleanup"]["errors"]
-            try:
-                async with asyncio.timeout(cleanup_timeout / 2):
-                    for role, process in reversed(list(processes.items())):
-                        try:
-                            await process.stop()
-                        except Exception as error:  # noqa: BLE001 - each resource gets a cleanup attempt
-                            errors.append(
-                                {"resource": role, "type": type(error).__name__}
-                            )
-            except TimeoutError:
-                errors.append({"resource": "processes", "type": "TimeoutError"})
-            retain_postgres = protected and not (known_stopped and final_captured)
-            if retain_postgres:
-                reason = (
-                    "writes not confirmed stopped"
-                    if not known_stopped
-                    else "final-state.json not durably captured"
-                )
-                errors.append(
-                    {
-                        "resource": receipt["postgres"]["id"] or name,
-                        "type": "RetainedForDiagnostics",
-                        "reason": reason,
-                    }
-                )
-                receipt["cleanup"]["residual"] = [receipt["postgres"]["id"] or name]
-                receipt["cleanup"]["retention_reason"] = reason
-            if db_env is not None and not retain_postgres:
-                try:
-                    async with asyncio.timeout(cleanup_timeout / 4):
-                        await db("drop")
-                except Exception as error:  # noqa: BLE001 - removal must still run
-                    errors.append({"resource": database, "type": type(error).__name__})
-            if not retain_postgres:
-                try:
-                    async with asyncio.timeout(cleanup_timeout / 4):
-                        # Exact names AND labels AND immutable IDs, never wildcard deletion.
-                        ids = (
-                            (
-                                await docker_command(
-                                    "container",
-                                    "ls",
-                                    "-a",
-                                    "-q",
-                                    "--no-trunc",
-                                    "--filter",
-                                    f"name=^/{name}$",
-                                )
-                            )
-                            .decode()
-                            .split()
-                        )
-                        if ids:
-                            details = json.loads(await docker_command("inspect", *ids))[
-                                0
-                            ]
-                            expected_id = receipt["postgres"]["id"]
-                            if (
-                                details["Name"] != "/" + name
-                                or details["Config"]["Labels"].get("chatter.rollout")
-                                != ident
-                                or details["Image"] != postgres_image
-                                or (
-                                    expected_id is not None
-                                    and details["Id"] != expected_id
-                                )
-                            ):
-                                raise RuntimeError(
-                                    "Resource identity mismatch; operator attention required"
-                                )
-                            if fault == "cleanup":
-                                raise RuntimeError("Injected cleanup failure")
-                            await docker_command(
-                                "rm", "--force", "--volumes", details["Id"]
-                            )
-                        remaining = (
-                            (
-                                await docker_command(
-                                    "container",
-                                    "ls",
-                                    "-a",
-                                    "-q",
-                                    "--no-trunc",
-                                    "--filter",
-                                    f"label=chatter.rollout={ident}",
-                                )
-                            )
-                            .decode()
-                            .split()
-                        )
-                        receipt["cleanup"]["residual"] = remaining
-                        receipt["cleanup"]["database_absent"] = (
-                            not remaining if creation_confirmed else None
-                        )
-                        if not creation_confirmed:
-                            errors.append(
-                                {"resource": name, "type": "CreationOutcomeUnknown"}
-                            )
-                            receipt["cleanup"]["residual"] = remaining or [name]
-                except Exception as error:  # noqa: BLE001 - retain exact residual identity
-                    errors.append({"resource": name, "type": type(error).__name__})
-                    receipt["cleanup"]["residual"] = [receipt["postgres"]["id"] or name]
-            receipt["cleanup"]["status"] = (
-                "failed" if errors or receipt["cleanup"]["residual"] else "complete"
-            )
-            receipt["state"] = "terminal"
-            durable()
-
-        finalizer = asyncio.create_task(finalize())
-        while True:
-            try:
-                await asyncio.shield(finalizer)
-                break
-            except asyncio.CancelledError:
-                cancelled = True
-        if cancelled:
-            raise asyncio.CancelledError
-    return {**receipt, "artifacts": str(path)}
+        _, cancelled_again = await uninterrupted(attempt.finish())
+    if cancelled or cancelled_again:
+        raise asyncio.CancelledError
+    return {**attempt.receipt.fields, "artifacts": str(attempt.path)}

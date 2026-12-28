@@ -7,7 +7,7 @@ import signal
 from pathlib import Path
 from typing import Any
 
-from chatter_rollout.attempt import command
+from chatter_rollout.processes import command
 from harness.docker_cli import docker_command
 from harness.evidence import save
 from harness.sandbox import recover_sandbox

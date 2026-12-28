@@ -11,7 +11,9 @@ from typing import Any, TypedDict, TypeVar
 import httpx
 import pytest
 
-from chatter_rollout.attempt import run_attempt, spawn
+from chatter_rollout.attempt import run_attempt
+from chatter_rollout.options import AttemptOptions
+from chatter_rollout.processes import spawn
 from chatter_rollout.scenario import grade
 from chatter_rollout.verify import verify
 from harness import evidence
@@ -39,13 +41,25 @@ def run(coro: Coroutine[Any, Any, T]) -> T:
 def test_rejects_nonimmutable_image(tmp_path: Path, image: str) -> None:
     (tmp_path / "index.html").write_text("frontend")
     with pytest.raises(ValueError, match="immutable"):
-        run(run_attempt(tmp_path / "attempts", postgres_image=image, frontend=tmp_path))
+        run(
+            run_attempt(
+                AttemptOptions(
+                    root=tmp_path / "attempts", postgres_image=image, frontend=tmp_path
+                )
+            )
+        )
     assert not (tmp_path / "attempts").exists()
 
 
 def test_rejects_missing_frontend(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="frontend"):
-        run(run_attempt(tmp_path / "attempts", postgres_image=IMAGE, frontend=tmp_path))
+        run(
+            run_attempt(
+                AttemptOptions(
+                    root=tmp_path / "attempts", postgres_image=IMAGE, frontend=tmp_path
+                )
+            )
+        )
     assert not (tmp_path / "attempts").exists()
 
 
@@ -60,10 +74,12 @@ def test_rejects_invalid_deadlines(tmp_path: Path, field: str, value: float) -> 
     with pytest.raises(ValueError, match="deadlines"):
         run(
             run_attempt(
-                tmp_path / "attempts",
-                postgres_image=IMAGE,
-                frontend=tmp_path,
-                **deadline,
+                AttemptOptions(
+                    root=tmp_path / "attempts",
+                    postgres_image=IMAGE,
+                    frontend=tmp_path,
+                    **deadline,
+                )
             )
         )
     assert not (tmp_path / "attempts").exists()
@@ -166,7 +182,7 @@ def test_final_state_gates_postgres_cleanup(
     external: bool,
     capture_error: str | None,
 ) -> None:
-    from chatter_rollout import attempt
+    from chatter_rollout import attempt, database, processes
 
     (tmp_path / "index.html").write_text("frontend")
     actions: list[str] = []
@@ -268,9 +284,10 @@ def test_final_state_gates_postgres_cleanup(
             return Response()
 
     monkeypatch.setattr(attempt, "save", save)
-    monkeypatch.setattr(attempt, "spawn", spawn)
-    monkeypatch.setattr(attempt, "command", command)
-    monkeypatch.setattr(attempt, "docker_command", docker)
+    monkeypatch.setattr(processes, "spawn", spawn)
+    for module in (processes, database):
+        monkeypatch.setattr(module, "command", command)
+    monkeypatch.setattr(database, "docker_command", docker)
     monkeypatch.setattr(httpx, "AsyncClient", lambda **kwargs: Client())
     monkeypatch.setattr(attempt, "grade", lambda *args: True)
 
@@ -298,10 +315,12 @@ def test_final_state_gates_postgres_cleanup(
 
     result = run(
         run_attempt(
-            tmp_path / "attempts",
-            postgres_image=IMAGE,
-            frontend=tmp_path,
-            external_agent=agent if external else None,
+            AttemptOptions(
+                root=tmp_path / "attempts",
+                postgres_image=IMAGE,
+                frontend=tmp_path,
+                external_agent=agent if external else None,
+            )
         )
     )
     if external:
@@ -413,11 +432,13 @@ def test_attempt_outcomes(
         server = await asyncio.start_server(respond, "127.0.0.1", 0)
         try:
             receipt = await run_attempt(
-                tmp_path,
-                postgres_image=POSTGRES_IMAGE,
-                frontend=Path(FRONTEND),
-                fault=fault,
-                **mode,
+                AttemptOptions(
+                    root=tmp_path,
+                    postgres_image=POSTGRES_IMAGE,
+                    frontend=Path(FRONTEND),
+                    fault=fault,
+                    **mode,
+                )
             )
             reader, writer = await asyncio.open_connection(
                 "127.0.0.1", server.sockets[0].getsockname()[1]
@@ -484,11 +505,13 @@ def test_active_cancellation_waits_for_cleanup(
         assert POSTGRES_IMAGE is not None and FRONTEND is not None
         task = asyncio.create_task(
             run_attempt(
-                tmp_path,
-                postgres_image=POSTGRES_IMAGE,
-                frontend=Path(FRONTEND),
-                fault="hold",
-                **mode,
+                AttemptOptions(
+                    root=tmp_path,
+                    postgres_image=POSTGRES_IMAGE,
+                    frontend=Path(FRONTEND),
+                    fault="hold",
+                    **mode,
+                )
             )
         )
         try:
@@ -524,11 +547,13 @@ def test_cleanup_failure_preserves_grade_and_is_remediated(
     try:
         receipt = run(
             run_attempt(
-                tmp_path,
-                postgres_image=POSTGRES_IMAGE,
-                frontend=Path(FRONTEND),
-                fault="cleanup",
-                **mode,
+                AttemptOptions(
+                    root=tmp_path,
+                    postgres_image=POSTGRES_IMAGE,
+                    frontend=Path(FRONTEND),
+                    fault="cleanup",
+                    **mode,
+                )
             )
         )
         assert receipt["primary"]["outcome"] == "completed"
@@ -580,11 +605,13 @@ def test_a_crashed_server_leaves_the_attempt_ungraded(
 
     result = asyncio.run(
         run_attempt(
-            tmp_path / "attempts",
-            postgres_image=POSTGRES_IMAGE,
-            frontend=Path(FRONTEND),
-            mode="mcp",
-            external_agent=crash_the_server,
+            AttemptOptions(
+                root=tmp_path / "attempts",
+                postgres_image=POSTGRES_IMAGE,
+                frontend=Path(FRONTEND),
+                mode="mcp",
+                external_agent=crash_the_server,
+            )
         )
     )
     assert result["crashed_servers"] == [server]

@@ -31,6 +31,7 @@ from harbor.models.trial.config import TrialConfig
 from host_environment import HostEnvironment
 
 from chatter_rollout.attempt import run_attempt
+from chatter_rollout.options import AttemptOptions
 from chatter_rollout.scenario import BY_TASK
 
 MODES = {"visual", "browser_code", "mcp"}
@@ -157,15 +158,17 @@ class ChatterEnvironment(HostEnvironment):
         self.mode = self._agent_mode()
         self.attempt = asyncio.create_task(
             run_attempt(
-                self.runtime_root,
-                postgres_image=self.postgres_image,
-                frontend=self.frontend,
-                mode=self.mode,
-                scenario=self.scenario,
-                code_image=self.code_image if self.mode == "browser_code" else None,
-                execution_timeout=300,
-                attempt_id=self.attempt_id,
-                external_agent=self._agent,
+                AttemptOptions(
+                    root=self.runtime_root,
+                    postgres_image=self.postgres_image,
+                    frontend=self.frontend,
+                    mode=self.mode,
+                    scenario=self.scenario,
+                    code_image=self.code_image if self.mode == "browser_code" else None,
+                    execution_timeout=300,
+                    attempt_id=self.attempt_id,
+                    external_agent=self._agent,
+                )
             )
         )
         if not await self.wait_ready():
