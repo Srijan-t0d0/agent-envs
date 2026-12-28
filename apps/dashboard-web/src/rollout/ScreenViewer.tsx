@@ -2,7 +2,7 @@ import { useState } from "react";
 
 import type { Step } from "@/client/types.gen.ts";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { trialFileUrl } from "@/lib/trialFileUrl.ts";
+import type { BuildFileUrl } from "@/lib/fileUrl.ts";
 import { EmptyState } from "@/shared/Notices.tsx";
 
 import { describeStep } from "@/entities/describeAction.ts";
@@ -13,19 +13,13 @@ import { ChangedRegionMark, ScreenOverlay } from "./ScreenOverlay.tsx";
 type Moment = "before" | "after";
 
 type ScreenViewerProps = {
-  jobId: string;
-  trialName: string;
+  buildFileUrl: BuildFileUrl;
   steps: Step[];
   step: Step;
 };
 
 /** What the agent saw and where it acted, or what the screen looked like after. */
-export function ScreenViewer({
-  jobId,
-  trialName,
-  steps,
-  step,
-}: ScreenViewerProps) {
+export function ScreenViewer({ buildFileUrl, steps, step }: ScreenViewerProps) {
   const [chosenMoment, setChosenMoment] = useState<Moment>("before");
   const screenshots = {
     before: step.screenshot_before,
@@ -65,7 +59,7 @@ export function ScreenViewer({
       {screenshot ? (
         <figure className="relative min-h-0 flex-1">
           <ScreenOverlay
-            imageUrl={trialFileUrl(jobId, trialName, screenshot)}
+            imageUrl={buildFileUrl(screenshot)}
             description={`Screen ${moment} step ${step.number}. ${describeStep(step)} ${describeEffect(step)}`}
           >
             {moment === "after" && step.screen_change?.region && (

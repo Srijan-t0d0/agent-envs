@@ -124,10 +124,18 @@ def _describe_problem(result: dict[str, Any] | None) -> str | None:
 def _list_leftovers(result: dict[str, Any] | None) -> list[str]:
     cleanup = nested_value(result, "cleanup")
     return [
-        readable_text(leftover)
+        _describe_leftover(leftover)
         for kind in ("errors", "residual")
         for leftover in nested_value(cleanup, kind) or []
     ]
+
+
+def _describe_leftover(leftover: Any) -> str:
+    """One line: a name, or what could not be stopped and why."""
+    if not isinstance(leftover, dict):
+        return readable_text(leftover)
+    parts = (leftover.get("resource"), leftover.get("reason") or leftover.get("type"))
+    return ": ".join(str(part) for part in parts if part)
 
 
 def _read_text(folder: Path, relative_path: str) -> str | None:

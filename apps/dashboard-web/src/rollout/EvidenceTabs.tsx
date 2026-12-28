@@ -1,25 +1,20 @@
-import { lazy, Suspense, type ReactNode } from "react";
-
 import type {
   Diagnosis,
   Performance,
   Step,
   TrialDetail,
 } from "@/client/types.gen.ts";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsTrigger } from "@/components/ui/tabs";
+import type { BuildFileUrl } from "@/lib/fileUrl.ts";
+import { LazyPerformanceReport } from "@/performance/LazyPerformanceReport.tsx";
 import { EmptyState, Notice } from "@/shared/Notices.tsx";
 
+import { EvidenceTab, EvidenceTabsList } from "./EvidenceTab.tsx";
 import { GradeReport } from "./GradeReport.tsx";
 import { ScreenViewer } from "./ScreenViewer.tsx";
 import { StepDetail } from "./StepDetail.tsx";
 import { RolloutFileList } from "./RolloutFileList.tsx";
 import { WorldChangeList } from "./WorldChangeList.tsx";
-
-/** Loaded when its tab opens, because the chart library is large. */
-const PerformanceReport = lazy(async () => ({
-  default: (await import("@/performance/PerformanceReport.tsx"))
-    .PerformanceReport,
-}));
 
 type EvidenceTabsProps = {
   trial: TrialDetail;
@@ -28,6 +23,7 @@ type EvidenceTabsProps = {
   steps: Step[];
   step: Step | undefined;
   onSelectStep: (stepNumber: number) => void;
+  buildFileUrl: BuildFileUrl;
 };
 
 /** The first two tabs follow the selected step; the others are about the whole run. */
@@ -38,6 +34,7 @@ export function EvidenceTabs({
   steps,
   step,
   onSelectStep,
+  buildFileUrl,
 }: EvidenceTabsProps) {
   const hasScreens = trial.screenshots !== "none";
   const changeCount = diagnosis?.world_changes?.length;
@@ -46,10 +43,7 @@ export function EvidenceTabs({
       defaultValue={hasScreens ? "screen" : step ? "step" : "grade"}
       className="h-full min-h-0 gap-0"
     >
-      <TabsList
-        variant="line"
-        className="w-full justify-start overflow-x-auto overflow-y-hidden border-b px-2 *:flex-none"
-      >
+      <EvidenceTabsList>
         {hasScreens && <TabsTrigger value="screen">Screen</TabsTrigger>}
         <TabsTrigger value="step">Step detail</TabsTrigger>
         <TabsTrigger value="world">
@@ -58,7 +52,7 @@ export function EvidenceTabs({
         <TabsTrigger value="grade">Grade</TabsTrigger>
         <TabsTrigger value="performance">Performance</TabsTrigger>
         <TabsTrigger value="files">Files {trial.files.length}</TabsTrigger>
-      </TabsList>
+      </EvidenceTabsList>
       {hasScreens && (
         <EvidenceTab name="screen">
           {trial.screenshots === "missing" ? (
@@ -70,8 +64,7 @@ export function EvidenceTabs({
           ) : (
             step && (
               <ScreenViewer
-                jobId={trial.job_id}
-                trialName={trial.name}
+                buildFileUrl={buildFileUrl}
                 steps={steps}
                 step={step}
               />
@@ -98,33 +91,17 @@ export function EvidenceTabs({
       </EvidenceTab>
       <EvidenceTab name="performance">
         {performance && (
-          <Suspense fallback={<EmptyState>Loading…</EmptyState>}>
-            <PerformanceReport
-              performance={performance}
-              steps={steps}
-              selectedStep={step?.number}
-              onSelectStep={onSelectStep}
-            />
-          </Suspense>
+          <LazyPerformanceReport
+            performance={performance}
+            steps={steps}
+            selectedStep={step?.number}
+            onSelectStep={onSelectStep}
+          />
         )}
       </EvidenceTab>
       <EvidenceTab name="files">
-        <RolloutFileList trial={trial} />
+        <RolloutFileList files={trial.files} buildFileUrl={buildFileUrl} />
       </EvidenceTab>
     </Tabs>
-  );
-}
-
-function EvidenceTab({
-  name,
-  children,
-}: {
-  name: string;
-  children: ReactNode;
-}) {
-  return (
-    <TabsContent value={name} className="min-h-0 overflow-y-auto p-3">
-      {children}
-    </TabsContent>
   );
 }

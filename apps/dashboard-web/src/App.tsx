@@ -1,15 +1,20 @@
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { EngineConnectionProvider } from "@/engine/EngineConnection.tsx";
 import { useRoute } from "@/lib/route.ts";
+import { AttemptPage } from "@/pages/AttemptPage.tsx";
 import { EnvironmentsPage } from "@/pages/EnvironmentsPage.tsx";
 import { JobListPage } from "@/pages/JobListPage.tsx";
 import { JobPage } from "@/pages/JobPage.tsx";
+import { QueuePage } from "@/pages/QueuePage.tsx";
 import { RolloutPage } from "@/pages/RolloutPage.tsx";
 import { TaskPage } from "@/pages/TaskPage.tsx";
 
 export function App() {
   return (
     <TooltipProvider>
-      <CurrentPage />
+      <EngineConnectionProvider>
+        <CurrentPage />
+      </EngineConnectionProvider>
     </TooltipProvider>
   );
 }
@@ -41,5 +46,15 @@ function CurrentPage() {
       return <JobListPage />;
     case "job":
       return <JobPage jobId={route.jobId} filter={route.filter} />;
+    case "queue":
+      return <QueuePage />;
+    case "attempt":
+      return (
+        <AttemptPage
+          key={route.attemptId}
+          attemptId={route.attemptId}
+          requestedStep={route.stepNumber}
+        />
+      );
   }
 }

@@ -18,13 +18,16 @@ export type Route =
       filter: RolloutFilter;
     }
   | { page: "jobs" }
-  | { page: "job"; jobId: string; filter: RolloutFilter };
+  | { page: "job"; jobId: string; filter: RolloutFilter }
+  | { page: "queue" }
+  | { page: "attempt"; attemptId: string; stepNumber: number };
 
 // Routes live after the "#", so the server only ever has one page to serve.
 // "?show=failed" is a list's filter; a rollout keeps it for previous and next.
 
 export const HOME_HREF = "#/";
 export const JOBS_HREF = "#/jobs";
+export const QUEUE_HREF = "#/queue";
 
 export function environmentHref(environment: string): string {
   return buildHref(["env", environment]);
@@ -50,9 +53,23 @@ export function rolloutHref(
   return buildHref(["rollout", jobId, trialName, `${stepNumber}`], filter);
 }
 
+export function attemptHref(attemptId: string, stepNumber = 1): string {
+  return buildHref(["queue", attemptId, `${stepNumber}`]);
+}
+
 /** The address changes at once; components using useRoute follow a moment later. */
-export function currentRoute(): Route {
-  return parseRoute(window.location.hash);
+export function currentStepNumber(): number {
+  const route = parseRoute(window.location.hash);
+  return "stepNumber" in route ? route.stepNumber : 1;
+}
+
+/** The run on this page, at another step; null on a page that has no steps. */
+export function hrefAtStep(stepNumber: number): string | null {
+  const route = parseRoute(window.location.hash);
+  if (route.page === "attempt") return attemptHref(route.attemptId, stepNumber);
+  if (route.page !== "rollout") return null;
+  const { jobId, trialName, filter } = route;
+  return rolloutHref(jobId, trialName, { stepNumber, filter });
 }
 
 export function useRoute(): Route {
@@ -78,14 +95,22 @@ function parseRoute(hash: string): Route {
   if (page === "jobs")
     return first ? { page: "job", jobId: first, filter } : { page: "jobs" };
   if (page === "rollout" && first && second) {
-    const stepNumber = Math.max(1, Number.parseInt(third, 10) || 1);
     return {
       page: "rollout",
       jobId: first,
       trialName: second,
-      stepNumber,
+      stepNumber: parseStepNumber(third),
       filter,
     };
+  }
+  if (page === "queue") {
+    return first
+      ? {
+          page: "attempt",
+          attemptId: first,
+          stepNumber: parseStepNumber(second),
+        }
+      : { page: "queue" };
   }
   return { page: "environments", environment: null };
 }
@@ -96,6 +121,10 @@ function decodeSegments(path: string): string[] {
   } catch {
     return [];
   }
+}
+
+function parseStepNumber(text: string | undefined): number {
+  return Math.max(1, Number.parseInt(text ?? "", 10) || 1);
 }
 
 function parseFilter(text: string | null): RolloutFilter {

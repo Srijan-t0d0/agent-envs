@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
 
-import { getDiagnosis, getPerformance, getTrial } from "@/client/sdk.gen.ts";
-import type { Step } from "@/client/types.gen.ts";
 import {
-  ResizableHandle,
-  ResizablePanel,
-  ResizablePanelGroup,
-} from "@/components/ui/resizable";
+  getDiagnosis,
+  getPerformance,
+  getTrial,
+  listSteps,
+} from "@/client/sdk.gen.ts";
+import type { Step, TrialDetail, TrialFile } from "@/client/types.gen.ts";
+import { trialFileUrl } from "@/lib/fileUrl.ts";
 import {
   HOME_HREF,
   type RolloutFilter,
@@ -14,12 +15,13 @@ import {
   taskHref,
 } from "@/lib/route.ts";
 import { useDocumentTitle } from "@/lib/useDocumentTitle.ts";
-import { useMediaQuery } from "@/lib/useMediaQuery.ts";
 import { useRequest } from "@/lib/useRequest.ts";
 import { Breadcrumbs } from "@/shared/Breadcrumbs.tsx";
 import { Notice, RequestNotice } from "@/shared/Notices.tsx";
+import { TrialStatusBadge } from "@/shared/StatusBadges.tsx";
 import { DiagnosisPanel } from "@/rollout/DiagnosisPanel.tsx";
 import { EvidenceTabs } from "@/rollout/EvidenceTabs.tsx";
+import { RunSplitView } from "@/rollout/RunSplitView.tsx";
 import { Timeline } from "@/rollout/Timeline.tsx";
 import { Transcript } from "@/rollout/Transcript.tsx";
 import { RolloutSwitcher } from "@/rollout/RolloutSwitcher.tsx";
@@ -43,7 +45,6 @@ export function RolloutPage({
   filter,
 }: RolloutPageProps) {
   useDocumentTitle(trialName);
-  const isWide = useMediaQuery("(min-width: 1024px)");
   const path = { job_id: jobId, trial_name: trialName };
   const [isRunning, setIsRunning] = useState(false);
   const trialRequest = useRequest("trial", () => getTrial({ path }), {
@@ -61,7 +62,13 @@ export function RolloutPage({
     () => getPerformance({ path }),
     { isLive: isRunning },
   );
-  const stepsRequest = useAllSteps(jobId, trialName, isRunning);
+  const stepsRequest = useAllSteps(
+    "steps",
+    (query) => listSteps({ path, query }),
+    isRunning,
+  );
+  const buildFileUrl = (file: TrialFile) =>
+    trialFileUrl(jobId, trialName, file);
   const steps = stepsRequest.body?.steps ?? NO_STEPS;
   const navigation = useStepNavigation(steps);
   useFollowLatestStep(isRunning, steps.length, requestedStep, navigation);
@@ -75,7 +82,9 @@ export function RolloutPage({
   const isReady = trial && stepsRequest.body && isDiagnosisSettled;
   const transcript = isReady && (
     <Transcript
-      trial={trial}
+      instruction={trial.instruction}
+      isRunning={isRunning}
+      ending={<RolloutEnding trial={trial} />}
       steps={steps}
       selectedStep={selectedStep}
       onSelectStep={navigation.selectStep}
@@ -91,12 +100,12 @@ export function RolloutPage({
           steps={steps}
           step={steps[selectedStep - 1]}
           onSelectStep={navigation.selectStep}
+          buildFileUrl={buildFileUrl}
         />
       </div>
       {steps.length > 0 && (
         <Timeline
-          jobId={jobId}
-          trialName={trialName}
+          buildFileUrl={buildFileUrl}
           steps={steps}
           selectedStep={selectedStep}
           navigation={navigation}
@@ -161,25 +170,22 @@ export function RolloutPage({
           missing.
         </Notice>
       )}
-      {transcript &&
-        evidence &&
-        (isWide ? (
-          <ResizablePanelGroup className="min-h-0 flex-1">
-            <ResizablePanel defaultSize="38%" minSize="22%">
-              {transcript}
-            </ResizablePanel>
-            <ResizableHandle withHandle aria-label="Resize transcript" />
-            <ResizablePanel defaultSize="62%" minSize="35%">
-              {evidence}
-            </ResizablePanel>
-          </ResizablePanelGroup>
-        ) : (
-          <>
-            <div className="h-140">{evidence}</div>
-            <div className="h-[70dvh] border-t">{transcript}</div>
-          </>
-        ))}
+      {transcript && evidence && (
+        <RunSplitView transcript={transcript} evidence={evidence} />
+      )}
     </main>
+  );
+}
+
+function RolloutEnding({ trial }: { trial: TrialDetail }) {
+  return (
+    <>
+      <TrialStatusBadge status={trial.status} stage={trial.stage} />
+      {trial.stop_reason && (
+        <span>Stopped: {trial.stop_reason.replaceAll("_", " ")}</span>
+      )}
+      {trial.exception && <span>{trial.exception.type}</span>}
+    </>
   );
 }
 

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-type ApiReply<Body> = { data?: Body; error?: unknown };
+export type ApiReply<Body> = { data?: Body; error?: unknown };
 type Outcome<Body> = { body?: Body; problem?: string };
 
 export type RequestState<Body> = Outcome<Body> & { reload: () => void };

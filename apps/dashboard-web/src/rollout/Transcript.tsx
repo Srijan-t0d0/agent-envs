@@ -1,20 +1,22 @@
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 
-import type { Step, TrialDetail } from "@/client/types.gen.ts";
+import type { Step } from "@/client/types.gen.ts";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { scrollWithin } from "@/lib/scrollWithin.ts";
 import { SectionLabel } from "@/shared/Labels.tsx";
 import { EmptyState } from "@/shared/Notices.tsx";
-import { TrialStatusBadge } from "@/shared/StatusBadges.tsx";
 
 import { describeStep } from "@/entities/describeAction.ts";
 import { findStepProblem } from "./stepProblem.ts";
 import { TranscriptStep } from "./TranscriptStep.tsx";
 
 type TranscriptProps = {
-  trial: TrialDetail;
+  instruction: string | null;
+  isRunning: boolean;
+  /** Shown after the last step: how the run ended, or what it is busy with. */
+  ending: ReactNode;
   steps: Step[];
   selectedStep: number;
   onSelectStep: (stepNumber: number) => void;
@@ -22,7 +24,9 @@ type TranscriptProps = {
 
 /** The run as a conversation: the task above, then every step and how it ended. */
 export function Transcript({
-  trial,
+  instruction,
+  isRunning,
+  ending,
   steps,
   selectedStep,
   onSelectStep,
@@ -78,7 +82,7 @@ export function Transcript({
           onChange={(event) => setSearchText(event.target.value)}
         />
       </div>
-      {trial.instruction && <TaskText instruction={trial.instruction} />}
+      {instruction && <TaskText instruction={instruction} />}
       {steps.length > 0 && !isSelectionShown && (
         <p className="flex items-center gap-2 border-b px-4 py-2 text-xs text-muted-foreground">
           Step {selectedStep} is hidden by this filter.
@@ -103,13 +107,17 @@ export function Transcript({
             <EmptyState>
               {steps.length > 0
                 ? "No step matches."
-                : trial.status === "running"
+                : isRunning
                   ? "Waiting for the first step."
                   : "This run saved no steps."}
             </EmptyState>
           </li>
         )}
-        {isWholeRunShown && steps.length > 0 && <RunEnd trial={trial} />}
+        {isWholeRunShown && steps.length > 0 && (
+          <li className="flex flex-wrap items-center gap-2 bg-muted/50 px-4 py-3 text-sm">
+            {ending}
+          </li>
+        )}
       </ol>
     </section>
   );
@@ -141,18 +149,6 @@ function TaskText({ instruction }: { instruction: string }) {
         {instruction}
       </p>
     </div>
-  );
-}
-
-function RunEnd({ trial }: { trial: TrialDetail }) {
-  return (
-    <li className="flex flex-wrap items-center gap-2 bg-muted/50 px-4 py-3 text-sm">
-      <TrialStatusBadge status={trial.status} stage={trial.stage} />
-      {trial.stop_reason && (
-        <span>Stopped: {trial.stop_reason.replaceAll("_", " ")}</span>
-      )}
-      {trial.exception && <span>{trial.exception.type}</span>}
-    </li>
   );
 }
 
