@@ -312,6 +312,18 @@ def test_slack_sdk_bot_client(server: str) -> None:
     assert hidden.value.response["error"] == "not_in_channel"
 
 
+def test_bots_list_pins_only_where_they_are_members(ui: TestClient) -> None:
+    ben, bot = "xoxp-ben", "xoxb-opsbot"
+    posted = call(ui, ben, "chat.postMessage", channel="C0000RND", text="for members")
+    message = {"channel": "C0000RND", "timestamp": posted["ts"]}
+    assert call(ui, ben, "pins.add", **message)["ok"]
+    assert call(ui, bot, "pins.list", channel="C0000RND")["error"] == "not_in_channel"
+
+    # Ana has not joined either, but people can read public channels.
+    pins = call(ui, "xoxp-ana", "pins.list", channel="C0000RND")["items"]
+    assert [pin["message"]["text"] for pin in pins] == ["for members"]
+
+
 def test_shared_ui_api_state(ui: TestClient) -> None:
     ben, ana = "xoxp-ben", "xoxp-ana"
     # API-authored mutations appear in the UI read endpoints.

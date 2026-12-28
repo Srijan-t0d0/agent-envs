@@ -7,7 +7,7 @@ from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from chatter.arguments import cursor_page, require, timestamp_value, validate_text
-from chatter.channel_access import management_channel
+from chatter.channel_access import can_read, management_channel
 from chatter.channel_events import next_message_ts
 from chatter.clock import world_seconds
 from chatter.conversations import conversations_list
@@ -16,7 +16,6 @@ from chatter.message_view import bot_object, message_objects
 from chatter.messages import validate_post_message
 from chatter.models import (
     Bot,
-    Channel,
     Emoji,
     Ephemeral,
     Member,
@@ -28,19 +27,6 @@ from chatter.models import (
 from chatter.standard_emoji import STANDARD_EMOJI
 from chatter.users import user_object
 from chatter.wire import ApiError
-
-
-async def can_read(session: AsyncSession, user: User, channel_id: str) -> bool:
-    """Members read any conversation; humans also read public channels.
-
-    Bots only see content in conversations they are members of.
-    """
-    channel = await session.get(Channel, channel_id)
-    if channel is None:
-        return False
-    if await session.get(Member, (channel_id, user.id)) is not None:
-        return True
-    return channel.kind == "channel" and not channel.is_private and not user.is_bot
 
 
 async def readable_channel(

@@ -17,7 +17,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from chatter import channel_prefs
 from chatter.arguments import cursor_page, timestamp_value, validate_text
-from chatter.channel_access import require_channel, visible_channel
+from chatter.channel_access import can_read, require_channel, visible_channel
 from chatter.clock import lock_clock, world_seconds, world_us
 from chatter.conversations import conversations_open
 from chatter.links import permalink
@@ -26,7 +26,6 @@ from chatter.messages import chat_post_message
 from chatter.models import (
     Channel,
     ChannelPref,
-    Member,
     Message,
     Pin,
     Reminder,
@@ -59,21 +58,12 @@ async def live_message(session: AsyncSession, channel_id: str, ts: int) -> Messa
     return row
 
 
-async def accessible(session: AsyncSession, user: User, channel_id: str) -> bool:
-    channel = await session.get(Channel, channel_id)
-    if channel is None:
-        return False
-    if channel.kind == "channel" and not channel.is_private:
-        return True
-    return await session.get(Member, (channel_id, user.id)) is not None
-
-
 async def message_item(
     session: AsyncSession, user: User, channel_id: str, ts: int
 ) -> dict[str, Any]:
     """Full message for accessible live targets, else a content-free placeholder."""
     row = await session.get(Message, (channel_id, ts))
-    if row is None or row.deleted or not await accessible(session, user, channel_id):
+    if row is None or row.deleted or not await can_read(session, user, channel_id):
         return {
             "type": "message",
             "channel": channel_id,
@@ -182,7 +172,7 @@ async def stars_list(
         *[
             row
             for row in await channel_prefs.starred_rows(session, user)
-            if await accessible(session, user, row.channel_id)
+            if await can_read(session, user, row.channel_id)
         ],
     ]
     rows.sort(
@@ -421,7 +411,7 @@ async def ui_todo_cleanup(
             if (
                 message is not None
                 and not message.deleted
-                and await accessible(session, user, row.channel_id)
+                and await can_read(session, user, row.channel_id)
             ):
                 continue
             await session.delete(row)
@@ -522,6 +512,8 @@ async def pins_list(
     session: AsyncSession, user: User, args: dict[str, Any]
 ) -> dict[str, Any]:
     channel = await visible_channel(session, user, args)
+    if not await can_read(session, user, channel.id):
+        raise ApiError("not_in_channel")
     rows = (
         await session.exec(
             select(Pin, Message)

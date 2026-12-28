@@ -47,6 +47,19 @@ async def management_channel(
     return channel
 
 
+async def can_read(session: AsyncSession, user: User, channel_id: str) -> bool:
+    """Members read any conversation; humans also read public channels.
+
+    Bots only see content in conversations they are members of.
+    """
+    channel = await session.get(Channel, channel_id)
+    if channel is None:
+        return False
+    if await session.get(Member, (channel_id, user.id)) is not None:
+        return True
+    return channel.kind == "channel" and not channel.is_private and not user.is_bot
+
+
 async def require_channel(
     session: AsyncSession,
     user: User,
