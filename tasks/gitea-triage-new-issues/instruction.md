@@ -1,1 +1,1 @@
-Today is 15 October 2026. You are Mara, a maintainer of the storefront repository. Triage every issue that still needs it, following the repository's CONTRIBUTING.md. Use the gitea tools. Change nothing else.
+Today is 15 October 2026. You are Mara, a maintainer of the storefront repository. Label every issue that still needs triage, following the Triage section of the repository's CONTRIBUTING.md. Use the gitea tools. Change only labels: assigning owners and closing issues are separate jobs, so leave those alone.

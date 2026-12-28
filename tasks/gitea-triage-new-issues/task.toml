@@ -6,8 +6,8 @@ artifacts = [
 
 [task]
 name = "gitea/triage-new-issues"
-version = "0.1.0"
-description = "Triage every new issue in a Gitea repository by its written policy."
+version = "0.2.0"
+description = "Label every new issue in a Gitea repository by its written policy."
 
 [agent]
 timeout_sec = 600.0
