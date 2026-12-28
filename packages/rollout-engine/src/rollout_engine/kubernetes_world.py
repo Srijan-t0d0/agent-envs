@@ -7,6 +7,7 @@ import posixpath
 import shutil
 import tarfile
 import tempfile
+from collections.abc import Callable
 from pathlib import Path
 
 from harness.desktop import command as docker
@@ -36,6 +37,7 @@ class KubernetesWorld(TaskWorld):
     ) -> None:
         super().__init__(ident, task, folder)
         self.registry = settings.registry
+        self.services: list[str] = []
         self.cluster = Cluster(settings, self.project)
         self.longest_seconds = (
             task.agent_timeout + task.verifier_timeout + SPARE_SECONDS
@@ -105,6 +107,10 @@ class KubernetesWorld(TaskWorld):
             )
         for name in services:
             await self.cluster.wait_until_ready(name)
+        self.services = sorted(services)
+
+    async def list_services(self) -> list[str]:
+        return self.services
 
     async def run_inside(
         self, service: str, *command: str, output: Path, env: dict[str, str]
@@ -123,6 +129,13 @@ class KubernetesWorld(TaskWorld):
                 write=stream.write,
                 write_error=stream.write,
             )
+
+    async def stream_inside(
+        self, service: str, *command: str, write: Callable[[bytes], object]
+    ) -> int:
+        return await self.cluster.run(
+            *(service, *command), write=write, write_error=lambda data: None
+        )
 
     async def _run_checked(
         self, service: str, *command: str, data: bytes = b"", timeout: float

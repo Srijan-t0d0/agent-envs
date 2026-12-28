@@ -6,6 +6,7 @@ rest of the engine uses only what is here, so an attempt has the same steps in b
 
 import json
 from abc import ABC, abstractmethod
+from collections.abc import Callable
 from pathlib import Path
 
 from rollout_engine.processes import Processes
@@ -33,10 +34,23 @@ class TaskWorld(ABC):
         """Start every service and wait until all are healthy."""
 
     @abstractmethod
+    async def list_services(self) -> list[str]:
+        """The task's running services. The grader is not one of them."""
+
+    @abstractmethod
     async def run_inside(
         self, service: str, *command: str, output: Path, env: dict[str, str]
     ) -> int:
         """Run a program in a service's container and return its exit status."""
+
+    @abstractmethod
+    async def stream_inside(
+        self, service: str, *command: str, write: Callable[[bytes], object]
+    ) -> int:
+        """Run a program in a service's container, passing on its output as it comes.
+
+        Cancelling stops the passing on, not always the program.
+        """
 
     @abstractmethod
     async def copy_in(self, service: str, source: Path, target: str) -> None: ...

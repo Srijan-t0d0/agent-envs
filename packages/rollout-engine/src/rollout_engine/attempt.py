@@ -18,6 +18,7 @@ from harness.evidence import save
 from harness.model_client import SERVICES
 from harness.sandbox import recover_sandbox
 from rollout_engine.evidence.progress import Event, record_progress
+from rollout_engine.evidence.resources import resources_recorded
 from rollout_engine.open_world import open_world, remove_world
 from rollout_engine.processes import Processes, environment, uninterrupted
 from rollout_engine.receipt import Message, Receipt, State
@@ -108,12 +109,13 @@ class Attempt:
             env[name] = os.environ[name]
         self._record_progress(Event.AGENT_START)
         try:
-            await self.processes.run(
-                *("agent", sys.executable, "-m", "rollout_engine.agent"),
-                str(self.path),
-                env=env,
-                timeout=self.task.agent_timeout,
-            )
+            async with resources_recorded(self.world, self.path / "resources.jsonl"):
+                await self.processes.run(
+                    *("agent", sys.executable, "-m", "rollout_engine.agent"),
+                    str(self.path),
+                    env=env,
+                    timeout=self.task.agent_timeout,
+                )
         finally:
             self._record_progress(Event.AGENT_END)
         outcome = json.loads((self.path / "agent" / "outcome.json").read_text())
