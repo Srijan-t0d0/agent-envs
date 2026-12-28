@@ -214,6 +214,8 @@ takes little with it:
 | --- | --- |
 | `attempt.json` | at every step; the grade is final once `state` is `terminal` |
 | `progress.jsonl` | when a stage starts |
+| `steps.jsonl` | when a step ends, also if it failed: its name, start and seconds |
+| `pods.jsonl` | in a cluster, once the pods are ready: how long each took to start |
 | `resources.jsonl` | every second while the agent runs: CPU time and memory of each container |
 | `agent/output.txt` | as the agent prints it |
 | `agent/episode.jsonl` | for `tools`, copied out of the container every 3 seconds |
@@ -223,6 +225,21 @@ takes little with it:
 
 `progress.jsonl` and `resources.jsonl` have the format that `evals/run_recorder.py`
 writes for Harbor.
+
+### Where the time goes
+
+`steps.jsonl` has one line for each step, such as `install-harness` or `run-grader`. The
+names are in `evidence/steps.py`. The engine and the agent's process both add to it.
+
+- **A step done in parts has a line for each part.** Pods are created and waited for in
+  turn, so add up the lines with the same name.
+- **The agent's turns are not in it.** They are in `agent/episode.jsonl` already.
+- **Docker starts containers and waits for them in one command,** so that is one step.
+- **`pods.jsonl` has what Kubernetes reports,** in whole seconds since the pod was created.
+  Only the pull is more exact. `null` means that Kubernetes did not say.
+
+The dashboard draws both: see
+[where an attempt's time went](../dashboard/README.md#where-an-attempts-time-went).
 
 If this machine can disappear too, add `--evidence-bucket NAME` to `attempt` or `run`. It
 uploads the folder to `attempts/ID/` in that S3 bucket every 5 seconds and once at the
@@ -263,6 +280,7 @@ what happens when something goes wrong:
 | `attempt.py` | the order of the steps |
 | `rollouts.py` | run attempts for a trainer, and return rewards and tokens |
 | `evidence/progress.py`, `evidence/resources.py`, `evidence/agent_log.py` | save the stages, the CPU and memory, and the agent's log as they happen |
+| `evidence/steps.py`, `pod_times.py` | save how long each step took, and how each pod started |
 | `evidence/store.py`, `evidence/upload.py` | keep a copy of the folder elsewhere |
 | `evidence/s3_store.py` | that copy in S3; only this file uses the AWS SDK |
 | `receipt.py`, `processes.py` | write down what was started, and stop it |

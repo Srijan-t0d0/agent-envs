@@ -132,6 +132,27 @@ written yet is left out. The page updates itself while something is queued or ru
 | Interrupted | Nothing. The engine stopped first. |
 | Needs attention | Nothing. Part of the attempt may still run, and by default the engine starts no new work until you run `reconcile`. |
 
+### Where an attempt's time went
+
+An attempt's "Performance" tab shows its stages as a timeline, with the steps the engine
+timed below them and the longest one marked. The bars start when the attempt leaves the
+queue.
+
+- **"Agent works" is from its first turn to its last,** taken from the agent's own log.
+  Everything before that is "Prepare agent".
+- **"Not measured"** is time that no step covers. It is shown because it can hide a problem.
+- **Pods:** in a cluster, a table says when each found a machine, started and was ready.
+  Kubernetes gives these in whole seconds.
+
+The "Job" column of the queue opens a job's page:
+
+- **Agent was working:** the seconds of "Agent works" divided by the seconds from leaving
+  the queue to the end, over all finished attempts. `measure_working_share` defines it.
+- **Each step:** its median, its slowest tenth and the number of attempts behind them.
+  With fewer than 10 attempts, it shows the slowest one. Steps that failed are left out.
+- **Speed:** graded attempts per hour, the most that ran at once, and broken worlds, which
+  are not failures.
+
 "Cancel" stops a queued or running attempt. "Retry" queues a finished one again.
 A retry, by you or by the engine, links to the attempt it replaces.
 "Submit a job" takes tasks, one agent and up to 100 repeats, and says how many attempts
@@ -192,6 +213,8 @@ Python, in `src/dashboard/`:
 | `engine_queue.py` | The engine's queue; the only module that runs its command line. |
 | `attempt_store.py` | Finds the engine's attempts and their folders. |
 | `attempt_reader.py` | Describes one attempt from its queue row and its folder. |
+| `attempt_timeline.py` | Lays out one attempt's stages, steps and unmeasured time. |
+| `engine_job.py` | Adds up one job: its speed, and how long each step takes. |
 | `job_planner.py` | Offers tasks and scripts, and checks a job before it is queued. |
 | `engine_models.py` | The shapes the API returns about the engine. |
 | `response_security.py` | Allowed hosts and response security headers. |
@@ -211,7 +234,7 @@ Python, in `src/dashboard/`:
 | `leads.py` | Lists what is worth a look, with its steps. |
 | `performance.py` | Adds up what a run took. |
 | `resources.py` | Reads CPU and memory samples and shares them out over the steps. |
-| `progress.py` | Reads which stage a run is in, and how long each took. |
+| `progress.py` | Reads which stage a run is in, and when it began. |
 | `live.py` | Describes a rollout from the steps saved so far. |
 | `status.py` | Decides job states and trial statuses. |
 | `totals.py` | Adds up counts, costs and comparison groups. |
@@ -229,11 +252,11 @@ TypeScript, in `apps/dashboard-web/src/`:
 | Module | Job |
 |---|---|
 | `main.tsx`, `App.tsx` | Start the page and pick what to show for the address. |
-| `pages/` | One file per page: environments, task, rollout, jobs, one job, queue, attempt, submit. |
+| `pages/` | One file per page: environments, task, rollout, jobs, one job, queue, attempt, engine job, submit. |
 | `environments/` | The table of tasks. |
 | `rollouts/` | Lists of rollouts: table, filter, results by model, likely cause. |
 | `rollout/` | One rollout: diagnosis, transcript, evidence tabs, timeline. |
-| `engine/` | The engine's queue: statuses, table, one attempt, the job form. |
+| `engine/` | The engine's queue: statuses, table, one attempt, step times, the job form. |
 | `performance/` | The Performance tab: time, tools, tokens, and the usage graphs. |
 | `entities/` | One component for each thing a run records: message, reasoning, tool call, screen action, error, JSON, code. |
 | `shared/` | Badges, labels, notices and `Disclosure`, the one way detail folds. |
