@@ -28,7 +28,7 @@ A real paid trial in Chatter: a screenshot-only agent (qwen 35B) adds a reaction
 ## Results
 
 All paid runs used `qwen/qwen4-35b-a3b` on OpenRouter. Sample sizes are small
-(3–5 trials per cell): they show where agents differ, not exact pass rates.
+(3–10 trials per cell): they show where agents differ, not exact pass rates.
 
 | Experiment | Result | Report |
 | --- | --- | --- |
@@ -40,7 +40,7 @@ All paid runs used `qwen/qwen4-35b-a3b` on OpenRouter. Sample sizes are small
 | Desktop executor lifecycle (scripted, no model) | Acceptance and fault cases pass: deadlines, crashes and hard kills still freeze, grade and clean up. | [executor report](packages/harness/reports/desktop-executor.md) |
 | Rollout lifecycle (scripted) | Concurrency, cancellation and crash recovery leave no containers or sandboxes behind. | [Harbor check](evals/reports/chatter-operational-check.md), [custom queue](evals/reports/custom-rollout-operational-check.md) |
 
-The paid runs in this table cost about $0.11 in total.
+The paid runs in this table cost about $0.34 in total.
 
 ## How tasks are checked
 
