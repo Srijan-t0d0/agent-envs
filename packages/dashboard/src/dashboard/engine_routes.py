@@ -9,8 +9,10 @@ from dashboard.attempt_store import AttemptStore
 from dashboard.engine_models import (
     ATTEMPT_ID_PATTERN,
     AttemptDetail,
+    AttemptPerformance,
     AttemptReference,
     EngineConnection,
+    EngineJobReport,
     JobChoices,
     JobReference,
     JobRequest,
@@ -18,10 +20,11 @@ from dashboard.engine_models import (
 )
 from dashboard.file_response import respond_with_run_file
 from dashboard.job_planner import JobPlanner
-from dashboard.models import Performance, StepPage
+from dashboard.models import StepPage
 from dashboard.write_protection import require_own_page
 
 AttemptId = Annotated[str, Path(pattern=ATTEMPT_ID_PATTERN)]
+JobId = Annotated[str, Path(pattern=ATTEMPT_ID_PATTERN)]  # both are 32 hex digits
 
 
 def create_engine_router(
@@ -44,12 +47,18 @@ def create_engine_router(
     def get_queue(store: Store) -> QueueOverview:
         return store.read_queue()
 
+    @router.get("/jobs/{job_id}")
+    def get_engine_job(store: Store, job_id: JobId) -> EngineJobReport:
+        return store.read_job(job_id)
+
     @router.get("/attempts/{attempt_id}")
     def get_attempt(store: Store, attempt_id: AttemptId) -> AttemptDetail:
         return store.read_attempt(attempt_id)
 
     @router.get("/attempts/{attempt_id}/performance")
-    def get_attempt_performance(store: Store, attempt_id: AttemptId) -> Performance:
+    def get_attempt_performance(
+        store: Store, attempt_id: AttemptId
+    ) -> AttemptPerformance:
         return store.read_performance(attempt_id)
 
     @router.get("/attempts/{attempt_id}/steps")

@@ -54,7 +54,8 @@ export function formatCount(count: number): string {
 }
 
 export function formatShare(share: number): string {
-  return `${Math.round(share * 100)}%`;
+  const isTiny = share > 0 && share < 0.01;
+  return `${(share * 100).toFixed(isTiny ? 1 : 0)}%`;
 }
 
 export function countOf(count: number, noun: string): string {

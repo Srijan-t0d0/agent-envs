@@ -21,6 +21,7 @@ export type Route =
   | { page: "job"; jobId: string; filter: RolloutFilter }
   | { page: "queue" }
   | { page: "submit-job" }
+  | { page: "engine-job"; jobId: string }
   | { page: "attempt"; attemptId: string; stepNumber: number };
 
 // Routes live after the "#", so the server only ever has one page to serve.
@@ -57,6 +58,10 @@ export function rolloutHref(
 
 export function attemptHref(attemptId: string, stepNumber = 1): string {
   return buildHref(["queue", attemptId, `${stepNumber}`]);
+}
+
+export function engineJobHref(jobId: string): string {
+  return buildHref(["queue", "job", jobId]);
 }
 
 /** The address changes at once; components using useRoute follow a moment later. */
@@ -107,6 +112,7 @@ function parseRoute(hash: string): Route {
   }
   if (page === "queue") {
     if (first === "new") return { page: "submit-job" };
+    if (first === "job" && second) return { page: "engine-job", jobId: second };
     return first
       ? {
           page: "attempt",

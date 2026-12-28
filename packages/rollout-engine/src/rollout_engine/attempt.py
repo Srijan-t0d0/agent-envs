@@ -21,6 +21,7 @@ from harness.model_server import server_key
 from harness.sandbox import recover_sandbox
 from rollout_engine.evidence.progress import Event, record_progress
 from rollout_engine.evidence.resources import resources_recorded
+from rollout_engine.evidence.steps import Step, step_timed
 from rollout_engine.evidence.store import EvidenceStore
 from rollout_engine.evidence.upload import folder_kept_uploaded
 from rollout_engine.open_world import open_world, remove_world
@@ -177,28 +178,31 @@ class Attempt:
     async def _stop_agent(self) -> None:
         """Afterwards nothing outside the task's containers acts for the agent."""
         try:
-            await self.processes.stop("agent")
-            if self.receipt["sandbox"] and (self.path / "code-sandbox.json").exists():
-                async with asyncio.timeout(DELETE_SECONDS):
-                    errors = await recover_sandbox(
-                        self.path / "code-sandbox.json",
-                        self.sandbox,
-                        str(self.agent.image),
-                    )
-                self.receipt["cleanup"]["errors"].extend(errors)
-                if errors:
-                    return
-            self.receipt["writes_stopped"] = True
+            with step_timed(self.path, Step.STOP_AGENT):
+                await self.processes.stop("agent")
+                errors = await self._remove_sandbox()
+            self.receipt["cleanup"]["errors"].extend(errors)
+            self.receipt["writes_stopped"] = not errors
         except Exception as error:  # noqa: BLE001 - an agent that may still run is not graded
             self.receipt.add_cleanup_error("agent", type(error).__name__)
+
+    async def _remove_sandbox(self) -> list[Message]:
+        """Remove the microVM of an agent that has one; return what went wrong."""
+        journal = self.path / "code-sandbox.json"
+        if not self.receipt["sandbox"] or not journal.exists():
+            return []
+        async with asyncio.timeout(DELETE_SECONDS):
+            return await recover_sandbox(journal, self.sandbox, str(self.agent.image))
 
     async def _grade(self) -> None:
         """Grade only what was saved after the agent stopped; otherwise leave it unknown."""
         self._record_progress(Event.VERIFICATION_START)
         try:
-            async with asyncio.timeout(SAVE_SECONDS):
-                problems = await self.world.save_final_state()
-            reward, reason = await self.world.grade(self.processes)
+            with step_timed(self.path, Step.SAVE_STATE):
+                async with asyncio.timeout(SAVE_SECONDS):
+                    problems = await self.world.save_final_state()
+            with step_timed(self.path, Step.RUN_GRADER):
+                reward, reason = await self.world.grade(self.processes)
             self.receipt["reward"] = reward
             self.receipt["grade"] = None if reward is None else reward == 1
             self.receipt["verification"] = {"reason": reason, "problems": problems}
@@ -226,8 +230,9 @@ class Attempt:
 
     async def _delete(self) -> None:
         try:
-            async with asyncio.timeout(DELETE_SECONDS):
-                residual = await remove_world(self.ident, self.cluster)
+            with step_timed(self.path, Step.DELETE_WORLD):
+                async with asyncio.timeout(DELETE_SECONDS):
+                    residual = await remove_world(self.ident, self.cluster)
             self.receipt["cleanup"]["residual"] = residual
         except Exception as error:  # noqa: BLE001 - name what may still be there
             self.receipt.add_cleanup_error(

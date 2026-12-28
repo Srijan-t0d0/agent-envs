@@ -1,13 +1,11 @@
-"""Reads a run's stages from progress.jsonl, where each one is written as it starts."""
+"""Reads which stage a run is in from progress.jsonl, where each one is written as it starts."""
 
-from collections import defaultdict
 from datetime import datetime
-from itertools import pairwise
 from pathlib import Path
 
 from dashboard.files import read_json_lines
 from dashboard.json_values import time_or_none
-from dashboard.models import Stage, StageTime
+from dashboard.models import Stage
 
 STAGES_BY_EVENT = {
     "start": Stage.STARTING,
@@ -17,35 +15,10 @@ STAGES_BY_EVENT = {
     "verification-start": Stage.GRADING,
 }
 
-STAGE_NAMES = {
-    Stage.STARTING: "Start environment",
-    Stage.AGENT: "Agent works",
-    Stage.GRADING: "Grade",
-}
-
 
 def read_stage(trial_folder: Path) -> Stage | None:
     events = read_json_lines(trial_folder / "progress.jsonl")
     return STAGES_BY_EVENT.get(str(events[-1].get("event"))) if events else None
-
-
-def read_stage_times(folder: Path, finished_at: datetime | None) -> list[StageTime]:
-    """How long each stage took. One that has not ended yet is left out."""
-    moments = [
-        (STAGES_BY_EVENT.get(str(event.get("event"))), at)
-        for event in read_json_lines(folder / "progress.jsonl")
-        if (at := time_or_none(event.get("at")))
-    ]
-    if finished_at:
-        moments.append((None, finished_at))
-    seconds: dict[Stage, float] = defaultdict(float)
-    for (stage, started_at), (_, ended_at) in pairwise(moments):
-        if stage:
-            seconds[stage] += (ended_at - started_at).total_seconds()
-    return [
-        StageTime(name=STAGE_NAMES[stage], seconds=duration)
-        for stage, duration in seconds.items()
-    ]
 
 
 def read_start_time(trial_folder: Path) -> datetime | None:

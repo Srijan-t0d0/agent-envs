@@ -8,7 +8,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { formatCost, formatDuration, formatTime } from "@/lib/format.ts";
-import { attemptHref } from "@/lib/route.ts";
+import { attemptHref, engineJobHref } from "@/lib/route.ts";
 
 import { AttemptActions } from "./AttemptActions.tsx";
 import { describeActor, measureDuration } from "./attemptFacts.ts";
@@ -28,6 +28,7 @@ export function AttemptTable({ attempts, onChange }: AttemptTableProps) {
           <TableRow>
             <TableHead>Task</TableHead>
             <TableHead>Agent</TableHead>
+            <TableHead>Job</TableHead>
             <TableHead>Status</TableHead>
             <TableHead>Started</TableHead>
             <TableHead>Duration</TableHead>
@@ -74,6 +75,11 @@ function AttemptRow({ attempt, onChange }: AttemptRowProps) {
         <div className="truncate text-xs text-muted-foreground">
           {describeActor(attempt)}
         </div>
+      </TableCell>
+      <TableCell className="font-mono text-xs">
+        <a className="hover:underline" href={engineJobHref(attempt.job_id)}>
+          {attempt.job_id.slice(0, 8)}
+        </a>
       </TableCell>
       <TableCell>
         <AttemptStatusBadge attempt={attempt} />

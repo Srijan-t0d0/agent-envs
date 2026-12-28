@@ -13,6 +13,7 @@ from kubernetes import client, config, dynamic
 from kubernetes.stream import stream
 
 from rollout_engine.manifests import ATTEMPT_LABEL, Manifest
+from rollout_engine.pod_times import PodTimes, read_pod_times
 from rollout_engine.settings import ClusterSettings
 
 STDOUT, STDERR = 1, 2
@@ -70,6 +71,20 @@ class Cluster:
             ):
                 return
             await asyncio.sleep(POLL_SECONDS)
+
+    async def read_pod_times(self, name: str) -> PodTimes:
+        def read() -> PodTimes:
+            pod = self.core.read_namespaced_pod(
+                name, self.namespace, _request_timeout=CALL_SECONDS
+            )
+            events = self.core.list_namespaced_event(
+                self.namespace,
+                field_selector=f"involvedObject.uid={pod.metadata.uid}",
+                _request_timeout=CALL_SECONDS,
+            )
+            return read_pod_times(pod, [event.message for event in events.items])
+
+        return await asyncio.to_thread(read)
 
     async def is_running(self, name: str) -> bool:
         pod = await self._find(self.core.read_namespaced_pod, name, self.namespace)

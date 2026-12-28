@@ -11,7 +11,7 @@ import { AttemptHeader } from "@/engine/AttemptHeader.tsx";
 import { AttemptStatusBadge } from "@/engine/AttemptStatusBadge.tsx";
 import { isUnfinished } from "@/engine/attemptStatus.ts";
 import { attemptFileUrl } from "@/lib/fileUrl.ts";
-import { QUEUE_HREF } from "@/lib/route.ts";
+import { engineJobHref, QUEUE_HREF } from "@/lib/route.ts";
 import { useDocumentTitle } from "@/lib/useDocumentTitle.ts";
 import { useRequest } from "@/lib/useRequest.ts";
 import { RunSplitView } from "@/rollout/RunSplitView.tsx";
@@ -58,7 +58,17 @@ export function AttemptPage({ attemptId, requestedStep }: AttemptPageProps) {
     <main className="flex min-h-dvh flex-col lg:h-dvh lg:min-h-160">
       <header className="flex min-h-11 shrink-0 items-center border-b px-4">
         <Breadcrumbs
-          parents={[{ label: "Queue", href: QUEUE_HREF }]}
+          parents={[
+            { label: "Queue", href: QUEUE_HREF },
+            ...(attempt
+              ? [
+                  {
+                    label: `Job ${attempt.job_id.slice(0, 8)}`,
+                    href: engineJobHref(attempt.job_id),
+                  },
+                ]
+              : []),
+          ]}
           current={attemptId.slice(0, 8)}
         />
       </header>

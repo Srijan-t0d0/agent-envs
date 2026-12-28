@@ -6,7 +6,13 @@ A running attempt has only some of its files, so any of them may be missing.
 from pathlib import Path
 from typing import Any
 
-from dashboard.engine_models import AttemptDetail, AttemptStatus, AttemptSummary
+from dashboard.attempt_timeline import read_timeline
+from dashboard.engine_models import (
+    AttemptDetail,
+    AttemptPerformance,
+    AttemptStatus,
+    AttemptSummary,
+)
 from dashboard.engine_queue import QueueRow
 from dashboard.evidence import read_evidence
 from dashboard.files import (
@@ -20,13 +26,13 @@ from dashboard.json_values import (
     readable_text,
     text_or_none,
 )
-from dashboard.models import Performance, RunSetup, Stage
+from dashboard.models import RunSetup, Stage
 from dashboard.performance import (
     count_providers,
     measure_performance,
     without_secrets,
 )
-from dashboard.progress import read_stage, read_stage_times
+from dashboard.progress import read_stage
 from dashboard.totals import add_tokens
 from dashboard.trial_reader import screenshot_availability
 
@@ -78,11 +84,11 @@ def read_attempt_detail(row: QueueRow, folder: Path) -> AttemptDetail:
     )
 
 
-def read_attempt_performance(row: QueueRow, folder: Path) -> Performance:
+def read_attempt_performance(row: QueueRow, folder: Path) -> AttemptPerformance:
     trajectory = read_evidence(folder, []).trajectory
     summary = read_attempt_summary(row, folder)
     step_tokens = [step.tokens for step in trajectory.steps if step.tokens]
-    return measure_performance(
+    performance = measure_performance(
         setup=RunSetup(
             agent=summary.agent,
             agent_version=None,
@@ -91,12 +97,16 @@ def read_attempt_performance(row: QueueRow, folder: Path) -> Performance:
             settings=without_secrets(row.agent),
             task_checksum=None,
         ),
-        stages=read_stage_times(folder, row.finished_at),
+        stages=[],  # the timeline has them, with their steps
         steps=trajectory.steps,
         tokens=add_tokens(step_tokens) if step_tokens else None,
         reasoning_tokens=trajectory.reasoning_tokens,
         cost_usd=summary.cost_usd,
         resources_file=folder / "resources.jsonl",
+    )
+    return AttemptPerformance(
+        **performance.model_dump(),
+        timeline=read_timeline(row, folder, trajectory.steps),
     )
 
 

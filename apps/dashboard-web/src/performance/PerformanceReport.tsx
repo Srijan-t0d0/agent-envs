@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+
 import type { Performance, Step } from "@/client/types.gen.ts";
 import { ReportSection } from "@/performance/ReportSection.tsx";
 
@@ -9,6 +11,8 @@ import { ToolLatencyTable } from "./ToolLatencyTable.tsx";
 
 type PerformanceReportProps = {
   performance: Performance;
+  /** Where the time went, for a run that knows more than its stages. */
+  time?: ReactNode;
   steps: Step[];
   selectedStep: number | undefined;
   onSelectStep: (stepNumber: number) => void;
@@ -17,6 +21,7 @@ type PerformanceReportProps = {
 /** What ran, and what it took: time, tokens, money, processor and memory. */
 export function PerformanceReport({
   performance,
+  time,
   steps,
   selectedStep,
   onSelectStep,
@@ -27,7 +32,7 @@ export function PerformanceReport({
         <SetupFacts setup={performance.setup} />
       </ReportSection>
       <ReportSection title="Where the time went">
-        <TimeBreakdown performance={performance} />
+        {time ?? <TimeBreakdown performance={performance} />}
       </ReportSection>
       <ReportSection title="Tool calls">
         <ToolLatencyTable tools={performance.tools} />

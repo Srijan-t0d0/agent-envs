@@ -2,6 +2,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { EngineConnectionProvider } from "@/engine/EngineConnection.tsx";
 import { useRoute } from "@/lib/route.ts";
 import { AttemptPage } from "@/pages/AttemptPage.tsx";
+import { EngineJobPage } from "@/pages/EngineJobPage.tsx";
 import { EnvironmentsPage } from "@/pages/EnvironmentsPage.tsx";
 import { JobListPage } from "@/pages/JobListPage.tsx";
 import { JobPage } from "@/pages/JobPage.tsx";
@@ -51,6 +52,8 @@ function CurrentPage() {
       return <QueuePage />;
     case "submit-job":
       return <SubmitJobPage />;
+    case "engine-job":
+      return <EngineJobPage jobId={route.jobId} />;
     case "attempt":
       return (
         <AttemptPage
