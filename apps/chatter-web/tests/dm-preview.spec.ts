@@ -21,7 +21,7 @@ test("cancel and changing recipients create no conversations; send creates only 
   ).toBeEnabled();
   await page.getByRole("button", { name: "Remove Ben Okafor" }).click();
   await expect(page.getByLabel("Message Cho Min-jun")).toBeEnabled();
-  await page.getByRole("link", { name: "#random" }).click();
+  await page.getByRole("link", { name: "#engineering", exact: true }).click();
   expect((await world.snapshot()).channel).toEqual(before.channel);
   expect(await world.memberRows()).toEqual(membersBefore);
   await page.getByRole("button", { name: "New message", exact: true }).click();
@@ -69,7 +69,7 @@ test("existing conversation history previews without adding channels", async ({
     .poll(() => new URL(page.url()).searchParams.get("channel"))
     .toMatch(/^[DG]/);
   const before = await world.snapshot();
-  await page.getByRole("link", { name: "#random" }).click();
+  await page.getByRole("link", { name: "#engineering", exact: true }).click();
   await page.getByRole("button", { name: "New message", exact: true }).click();
   await select(page, "Ben Okafor");
   await expect(
@@ -143,7 +143,7 @@ for (const failure of ["user_not_found", "message_rejected"] as const) {
     const draftsBeforeSend = await world.composeDraftRows();
     await editor.press("Enter");
     await expect(page.getByText(new RegExp(failure))).toBeVisible();
-    await expect(editor).toHaveValue("Rejected draft");
+    await expect(editor).toHaveText("Rejected draft");
     expect(writes).toBe(1);
     expect((await world.snapshot()).message).toEqual(before.message);
     expect((await world.snapshot()).channel).toEqual(before.channel);
@@ -169,7 +169,7 @@ test("unknown atomic send is not retried and keeps the draft", async ({
   await editor.fill("Unknown post");
   await editor.press("Enter");
   await expect(page.getByText(/Send outcome unknown/)).toBeVisible();
-  await expect(editor).toHaveValue("Unknown post");
+  await expect(editor).toHaveText("Unknown post");
   await editor.press("Enter");
   expect(writes).toBe(1);
   expect(

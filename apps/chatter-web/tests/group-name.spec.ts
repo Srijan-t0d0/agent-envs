@@ -1,4 +1,5 @@
 import { test, expect } from "./world";
+import { nameOpenDraft, unsentDraftRow } from "./steps";
 
 test("name an existing unnamed group on send; named preview is read-only", async ({
   page,
@@ -26,22 +27,14 @@ test("name an existing unnamed group on send; named preview is read-only", async
   const before = await world.snapshot();
   const draftId = new URL(page.url()).searchParams.get("compose")!;
   const priorDrafts = await world.composeDraftRows();
-  await page.getByLabel("Name this group DM (optional)").fill("Cancelled name");
+  await nameOpenDraft(page, "Cancelled name");
   await expect
     .poll(async () =>
       (await world.composeDraftRows()).find((row) => row.id === draftId),
     )
-    .toEqual({
-      id: draftId,
-      user_id: "U0000ANA",
-      users: ["U0000CHO", "U0000BEN"],
-      channel: "",
-      name: "Cancelled name",
-      expected_name: "",
-      text: "",
-      deleted: false,
-      revision: expect.any(Number),
-    });
+    .toEqual(
+      unsentDraftRow(draftId, ["U0000CHO", "U0000BEN"], "Cancelled name"),
+    );
   await page.getByRole("link", { name: "#general" }).click();
   expect(
     (await world.composeDraftRows()).filter((row) => row.id !== draftId),
@@ -50,9 +43,11 @@ test("name an existing unnamed group on send; named preview is read-only", async
   expect(afterCancel).toEqual({
     ...before,
     composedraft: afterCancel.composedraft,
+    // Opening #general can move its read marker.
+    read_marker: afterCancel.read_marker,
   });
   await reopen();
-  await page.getByLabel("Name this group DM (optional)").fill("First name");
+  await nameOpenDraft(page, "First name");
   await page
     .getByLabel("Message Ben Okafor, Cho Min-jun")
     .fill("Name existing");
@@ -77,7 +72,6 @@ test("name an existing unnamed group on send; named preview is read-only", async
   ).toBeVisible();
   await expect(page.getByRole("link", { name: "First name" })).toBeVisible();
   await reopen();
-  await expect(page.getByLabel("Name this group DM (optional)")).toHaveCount(0);
   await page.getByLabel("Message First name").fill("Keep name");
   await page.getByLabel("Message First name").press("Enter");
   await expect(page.getByText("Keep name")).toBeVisible();
@@ -92,7 +86,7 @@ test("details clears and renames group names", async ({ page }) => {
   await page.getByRole("option", { name: "Ben Okafor" }).click();
   await to.fill("Cho");
   await page.getByRole("option", { name: "Cho Min-jun" }).click();
-  await page.getByLabel("Name this group DM (optional)").fill("Team words");
+  await nameOpenDraft(page, "Team words");
   await page
     .getByLabel("Message Ben Okafor, Cho Min-jun")
     .fill("Named fixture");
@@ -152,35 +146,20 @@ test("naming a preview and changing recipients saves only the draft", async ({
   await page.getByRole("option", { name: "Ben Okafor" }).click();
   await to.fill("Cho");
   await page.getByRole("option", { name: "Cho Min-jun" }).click();
-  await page
-    .getByLabel("Name this group DM (optional)")
-    .fill("Unsent group name");
+  await nameOpenDraft(page, "Unsent group name");
   await page.getByRole("button", { name: "Remove Cho Min-jun" }).click();
   await to.fill("Dia");
   await page.getByRole("option", { name: "Dia Kapoor", exact: true }).click();
-  await expect(page.getByLabel("Name this group DM (optional)")).toHaveValue(
-    "",
-  );
   const draftId = new URL(page.url()).searchParams.get("compose")!;
   await expect
     .poll(async () => await world.composeDraftRows())
-    .toEqual([
-      {
-        id: draftId,
-        user_id: "U0000ANA",
-        users: ["U0000BEN", "U0000DIA"],
-        channel: "",
-        name: "",
-        expected_name: "",
-        text: "",
-        deleted: false,
-        revision: expect.any(Number),
-      },
-    ]);
+    .toEqual([unsentDraftRow(draftId, ["U0000BEN", "U0000DIA"])]);
   await page.getByRole("link", { name: "#general" }).click();
   const afterCancel = await world.snapshot();
   expect(afterCancel).toEqual({
     ...before,
     composedraft: afterCancel.composedraft,
+    // Opening #general can move its read marker.
+    read_marker: afterCancel.read_marker,
   });
 });

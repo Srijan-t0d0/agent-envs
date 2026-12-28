@@ -1,4 +1,5 @@
 import { test, expect } from "./world";
+import { tabTo } from "./steps";
 
 for (const destination of ["editor", "recipient search"] as const) {
   test(`keyboard selection focuses the editor and late preview preserves ${destination} focus`, async ({
@@ -51,7 +52,7 @@ for (const destination of ["editor", "recipient search"] as const) {
       await history;
       await expect(editor).toBeEnabled();
       await expect(destination === "editor" ? editor : recipient).toBeFocused();
-      await expect(editor).toHaveValue("Keyboard-selected draft");
+      await expect(editor).toHaveText("Keyboard-selected draft");
       await expect
         .poll(async () =>
           (await world.composeDraftRows()).some(
@@ -108,32 +109,16 @@ test("narrow keyboard navigation reaches drafts and the composer controls fit", 
     name: "Drafts & sent",
     exact: true,
   });
-  await expect(shortcut).toBeVisible();
-  for (
-    let count = 0;
-    count < 60 &&
-    !(await shortcut.evaluate((element) => document.activeElement === element));
-    count++
-  )
-    await page.keyboard.press("Tab");
-  await expect(shortcut).toBeFocused();
+  await tabTo(page, shortcut);
   await page.keyboard.press("Enter");
   const open = page.getByRole("button", {
     name: "Open new message draft for #general",
     exact: true,
   });
-  await expect(open).toBeVisible();
-  for (
-    let count = 0;
-    count < 60 &&
-    !(await open.evaluate((element) => document.activeElement === element));
-    count++
-  )
-    await page.keyboard.press("Tab");
-  await expect(open).toBeFocused();
+  await tabTo(page, open);
   await page.keyboard.press("Enter");
   await expect(editor).toBeFocused();
-  await expect(editor).toHaveValue("Narrow keyboard draft stays readable");
+  await expect(editor).toHaveText("Narrow keyboard draft stays readable");
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= innerWidth,

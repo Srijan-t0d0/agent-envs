@@ -29,8 +29,9 @@ test("channel draft survives reload, list/open/discard do not post", async ({
     .fill("Durable channel draft\nsecond line");
   await saved(page, "Durable channel draft\nsecond line");
   await page.reload();
-  await expect(page.getByLabel("Message #general")).toHaveValue(
+  await expect(page.getByLabel("Message #general")).toHaveText(
     "Durable channel draft\nsecond line",
+    { useInnerText: true },
   );
   await page
     .getByRole("button", { name: "Drafts & sent", exact: true })
@@ -41,14 +42,17 @@ test("channel draft survives reload, list/open/discard do not post", async ({
   await page
     .getByRole("button", { name: /#general Durable channel draft/ })
     .click();
-  await expect(page.getByLabel("Message #general")).toHaveValue(
+  await expect(page.getByLabel("Message #general")).toHaveText(
     "Durable channel draft\nsecond line",
+    { useInnerText: true },
   );
   await page
     .getByRole("button", { name: "Drafts & sent", exact: true })
     .click();
   await page
-    .getByRole("button", { name: "Delete draft for #general", exact: true })
+    .getByRole("listitem")
+    .filter({ hasText: "Durable channel draft" })
+    .getByRole("button", { name: "Delete draft" })
     .click();
   await page
     .getByRole("alertdialog")
@@ -56,11 +60,13 @@ test("channel draft survives reload, list/open/discard do not post", async ({
     .click();
   await saved(page, "Durable channel draft\nsecond line");
   await page
-    .getByRole("button", { name: "Delete draft for #general", exact: true })
+    .getByRole("listitem")
+    .filter({ hasText: "Durable channel draft" })
+    .getByRole("button", { name: "Delete draft" })
     .click();
   await page
     .getByRole("alertdialog")
-    .getByRole("button", { name: "Delete", exact: true })
+    .getByRole("button", { name: "Delete Draft" })
     .click();
   await saved(page, "");
   await page.reload();
@@ -86,7 +92,7 @@ test("thread draft survives reload and opens its parent from draft list", async 
   await page
     .getByRole("button", { name: /#general · Thread Durable thread draft/ })
     .click();
-  await expect(page.getByLabel("Reply to thread")).toHaveValue(
+  await expect(page.getByLabel("Reply to thread")).toHaveText(
     "Durable thread draft",
   );
   expect((await world.snapshot()).message).toEqual(before.message);
@@ -100,11 +106,11 @@ test("confirmed send clears only that draft and reload never resends", async ({
   const before = await world.snapshot();
   await page.getByLabel("Message #general").fill("Send persisted draft once");
   await saved(page, "Send persisted draft once");
-  await page.getByRole("button", { name: "Send message", exact: true }).click();
-  await expect(page.getByLabel("Message #general")).toHaveValue("");
+  await page.getByRole("button", { name: "Send now", exact: true }).click();
+  await expect(page.getByLabel("Message #general")).toHaveText("");
   await saved(page, "");
   await page.reload();
-  await expect(page.getByLabel("Message #general")).toHaveValue("");
+  await expect(page.getByLabel("Message #general")).toHaveText("");
   expect(
     (await world.snapshot()).message.filter(
       (row) => row.text === "Send persisted draft once",
@@ -131,7 +137,7 @@ test("another session's draft is not overwritten and recovery is explicit", asyn
   await expect(other.getByRole("alert")).toContainText(
     "changed in another session",
   );
-  await expect(other.getByLabel("Message #general")).toHaveValue(
+  await expect(other.getByLabel("Message #general")).toHaveText(
     "Second session draft",
   );
   await saved(page, "First session draft");
@@ -143,7 +149,7 @@ test("another session's draft is not overwritten and recovery is explicit", asyn
     .click();
   await saved(other, "Second session draft");
   await page.reload();
-  await expect(page.getByLabel("Message #general")).toHaveValue(
+  await expect(page.getByLabel("Message #general")).toHaveText(
     "Second session draft",
   );
   expect((await world.snapshot()).message).toEqual(before.message);
@@ -196,7 +202,7 @@ test("late recovery never overwrites typing made while it was loading", async ({
     await expect(page.getByRole("alert")).toContainText(
       "edited while recovering",
     );
-    await expect(page.getByLabel("Message #general")).toHaveValue(
+    await expect(page.getByLabel("Message #general")).toHaveText(
       "New typing during recovery",
     );
     await page.unroute("**/ui/draft?**");
@@ -232,7 +238,7 @@ test("existing direct message draft reloads without posting", async ({
   await editor.fill("Durable DM draft");
   await saved(page, "Durable DM draft", "", body.channel.id);
   await page.reload();
-  await expect(editor).toHaveValue("Durable DM draft");
+  await expect(editor).toHaveText("Durable DM draft");
   expect((await world.snapshot()).message).toEqual(before.message);
 });
 
@@ -252,7 +258,7 @@ test("lost save response is not retried and local text stays recoverable", async
   await expect(page.getByRole("alert")).toContainText(
     "Draft save not confirmed",
   );
-  await expect(page.getByLabel("Message #general")).toHaveValue(
+  await expect(page.getByLabel("Message #general")).toHaveText(
     "Unknown save response",
   );
   await page.getByLabel("Message #general").fill("Further local editing");
@@ -261,7 +267,7 @@ test("lost save response is not retried and local text stays recoverable", async
   await page
     .getByRole("button", { name: "Use saved draft", exact: true })
     .click();
-  await expect(page.getByLabel("Message #general")).toHaveValue(
+  await expect(page.getByLabel("Message #general")).toHaveText(
     "Unknown save response",
   );
   expect((await world.snapshot()).message).toEqual(before.message);

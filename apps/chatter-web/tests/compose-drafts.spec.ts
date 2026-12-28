@@ -1,4 +1,5 @@
 import { test, expect, type Snapshot } from "./world";
+import { nameOpenDraft } from "./steps";
 import type { Page } from "@playwright/test";
 
 async function openNew(page: Page) {
@@ -42,7 +43,7 @@ test("recipient-only compose survives reload without appearing in list", async (
   await expect(
     page.getByRole("button", { name: "Remove Ben Okafor" }),
   ).toBeVisible();
-  await expect(page.getByLabel("Message Ben Okafor")).toHaveValue("");
+  await expect(page.getByLabel("Message Ben Okafor")).toHaveText("");
   await page
     .getByRole("button", { name: "Drafts & sent", exact: true })
     .click();
@@ -68,7 +69,7 @@ test("channel-only compose survives reload without appearing in list", async ({
   await expect(
     page.getByRole("button", { name: "Remove #general" }),
   ).toBeVisible();
-  await expect(page.getByLabel("Message #general")).toHaveValue("");
+  await expect(page.getByLabel("Message #general")).toHaveText("");
   await page
     .getByRole("button", { name: "Drafts & sent", exact: true })
     .click();
@@ -96,11 +97,11 @@ test("compose drafts reload, coexist, and delete only the selected row", async (
   await page.reload();
   await expect(
     page.getByRole("textbox", { name: /Message Ben Okafor/ }),
-  ).toHaveValue("compose first");
+  ).toHaveText("compose first");
   await openNew(page);
   await expect(
     page.getByRole("textbox", { name: "Message (select a recipient first)" }),
-  ).toHaveValue("");
+  ).toHaveText("");
   await expect(
     page.getByRole("button", { name: "Remove Ben Okafor" }),
   ).toHaveCount(0);
@@ -116,7 +117,7 @@ test("compose drafts reload, coexist, and delete only the selected row", async (
   const list = page.getByRole("list", { name: "Drafts", exact: true });
   await expect(
     page.getByRole("tablist", { name: "Outgoing messages" }),
-  ).toContainText("Drafts (3)");
+  ).toContainText("Drafts 3");
   await expect(list.getByRole("listitem")).toHaveCount(3);
   await expect(list).toContainText("ordinary distinct");
   await expect(list).toContainText("compose first");
@@ -124,20 +125,16 @@ test("compose drafts reload, coexist, and delete only the selected row", async (
   const selected = list
     .getByRole("listitem")
     .filter({ hasText: "compose first" });
-  await selected
-    .getByRole("button", { name: /Delete new message draft/ })
-    .click();
+  await selected.getByRole("button", { name: "Delete draft" }).click();
   await page
     .getByRole("alertdialog")
     .getByRole("button", { name: "Cancel" })
     .click();
   await expect(selected).toBeVisible();
-  await selected
-    .getByRole("button", { name: /Delete new message draft/ })
-    .click();
+  await selected.getByRole("button", { name: "Delete draft" }).click();
   await page
     .getByRole("alertdialog")
-    .getByRole("button", { name: "Delete", exact: true })
+    .getByRole("button", { name: "Delete Draft" })
     .click();
   await expect
     .poll(async () =>
@@ -153,7 +150,7 @@ test("compose drafts reload, coexist, and delete only the selected row", async (
     .click();
   await expect(
     page.getByRole("textbox", { name: /Message Ben Okafor/ }),
-  ).toHaveValue("compose second");
+  ).toHaveText("compose second");
 });
 
 test("same channel compose send clears only its own draft", async ({
@@ -180,14 +177,14 @@ test("same channel compose send clears only its own draft", async ({
   const list = page.getByRole("list", { name: "Drafts", exact: true });
   await expect(
     page.getByRole("tablist", { name: "Outgoing messages" }),
-  ).toContainText("Drafts (2)");
+  ).toContainText("Drafts 2");
   await expect(list.getByRole("listitem")).toHaveCount(2);
   await expect(list).toContainText("normal same target");
   await expect(list).toContainText("compose same target sent");
   await list
     .getByRole("button", { name: "Open new message draft for #general" })
     .click();
-  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  await page.getByRole("button", { name: "Send now", exact: true }).click();
   await expect
     .poll(
       async () =>
@@ -209,9 +206,10 @@ test("same channel compose send clears only its own draft", async ({
     "message",
     "composedraft",
     "worldmeta",
+    "read_marker",
   ]);
   await page.reload();
-  await expect(page.getByLabel("Message #general")).toHaveValue(
+  await expect(page.getByLabel("Message #general")).toHaveText(
     "normal same target",
   );
   expect(
@@ -236,7 +234,7 @@ test("stale edits recover without overwriting later typing", async ({
   await other.goto(page.url());
   await expect(
     other.getByRole("textbox", { name: /Message Ben Okafor/ }),
-  ).toHaveValue("baseline compose");
+  ).toHaveText("baseline compose");
   await editor.fill("remote compose");
   await rowText(world, "remote compose");
   const otherEditor = other.getByRole("textbox", {
@@ -267,7 +265,7 @@ test("stale edits recover without overwriting later typing", async ({
     await expect(other.getByRole("alert")).toContainText(
       "edited while recovering",
     );
-    await expect(otherEditor).toHaveValue("newer typing compose");
+    await expect(otherEditor).toHaveText("newer typing compose");
     await other.unroute("**/ui/compose-draft?**");
     await other
       .getByRole("button", { name: "Replace saved draft with my text" })
@@ -302,7 +300,7 @@ test("using saved recovery updates recipient preview", async ({
   await rowText(world, "recovery recipient baseline");
   const other = await context.newPage();
   await other.goto(page.url());
-  await expect(other.getByLabel("Message Ben Okafor")).toHaveValue(
+  await expect(other.getByLabel("Message Ben Okafor")).toHaveText(
     "recovery recipient baseline",
   );
   await page.getByRole("button", { name: "Remove Ben Okafor" }).click();
@@ -322,7 +320,7 @@ test("using saved recovery updates recipient preview", async ({
   await expect(
     other.getByRole("button", { name: "Remove Dia Kapoor" }),
   ).toBeVisible();
-  await expect(other.getByLabel("Message Dia Kapoor")).toHaveValue(
+  await expect(other.getByLabel("Message Dia Kapoor")).toHaveText(
     "recovery recipient baseline",
   );
 });
@@ -338,28 +336,25 @@ test("recipient change persists text without creating a conversation", async ({
   await page.getByLabel("Message Ben Okafor").fill("recipient change text");
   await rowText(world, "recipient change text");
   await person(page, "Dia Kapoor");
-  await page
-    .getByLabel("Name this group DM (optional)")
-    .fill("temporary group");
+  await nameOpenDraft(page, "temporary group");
   await page.getByRole("button", { name: "Remove Dia Kapoor" }).click();
   await person(page, "Cho Min-jun");
-  await expect(page.getByLabel("Message Ben Okafor, Cho Min-jun")).toHaveValue(
+  await expect(page.getByLabel("Message Ben Okafor, Cho Min-jun")).toHaveText(
     "recipient change text",
-  );
-  await expect(page.getByLabel("Name this group DM (optional)")).toHaveValue(
-    "",
   );
   await expect
     .poll(async () =>
       (await world.composeDraftRows()).some(
         (r) =>
-          r.text === "recipient change text" && r.users.includes("U0000CHO"),
+          r.text === "recipient change text" &&
+          r.users.includes("U0000CHO") &&
+          r.name === "",
       ),
     )
     .toBe(true);
   unchangedExcept(before, await world.snapshot(), ["composedraft"]);
   await page.reload();
-  await expect(page.getByLabel("Message Ben Okafor, Cho Min-jun")).toHaveValue(
+  await expect(page.getByLabel("Message Ben Okafor, Cho Min-jun")).toHaveText(
     "recipient change text",
   );
 });
@@ -381,7 +376,7 @@ test("named group send commits once and late completion does not navigate away",
   await openNew(page);
   await person(page, "Ben Okafor");
   await person(page, "Dia Kapoor");
-  await page.getByLabel("Name this group DM (optional)").fill("Review group");
+  await nameOpenDraft(page, "Review group");
   await page
     .getByLabel("Message Ben Okafor, Dia Kapoor")
     .fill("named review send");
@@ -401,9 +396,7 @@ test("named group send commits once and late completion does not navigate away",
     await route.fulfill({ response });
   });
   try {
-    await page
-      .getByRole("button", { name: "Send message", exact: true })
-      .click();
+    await page.getByRole("button", { name: "Send now", exact: true }).click();
     await received;
     const after = await world.snapshot();
     const messages = after.message.filter(
@@ -424,14 +417,15 @@ test("named group send commits once and late completion does not navigate away",
       "message",
       "composedraft",
       "worldmeta",
+      "read_marker",
     ]);
     await page.getByRole("link", { name: "#general", exact: true }).click();
     release();
-    await expect(page.getByLabel("Message #general")).toHaveValue(
+    await expect(page.getByLabel("Message #general")).toHaveText(
       "unrelated destination draft",
     );
     await page.reload();
-    await expect(page.getByLabel("Message #general")).toHaveValue(
+    await expect(page.getByLabel("Message #general")).toHaveText(
       "unrelated destination draft",
     );
     await expect(
@@ -499,7 +493,7 @@ test("lost compose-send response is atomic and never silently resends", async ({
     await route.fetch();
     await route.abort("connectionfailed");
   });
-  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  await page.getByRole("button", { name: "Send now", exact: true }).click();
   await expect(page.getByRole("alert")).toContainText("Send outcome unknown");
   expect(
     (await world.snapshot()).message.filter(

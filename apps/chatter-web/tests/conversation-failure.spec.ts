@@ -20,7 +20,7 @@ test("selected channel lost atomic send locks retry and preserves draft", async 
   await editor.fill("Unknown selected target");
   await editor.press("Enter");
   await expect(page.getByText(/Send outcome unknown/)).toBeVisible();
-  await expect(editor).toHaveValue("Unknown selected target");
+  await expect(editor).toHaveText("Unknown selected target");
   await editor.press("Enter");
   expect(posts).toBe(1);
   expect(

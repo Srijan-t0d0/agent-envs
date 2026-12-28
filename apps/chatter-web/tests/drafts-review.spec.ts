@@ -31,9 +31,7 @@ test("committed send with held response does not clear a newer draft in another 
     await route.fulfill({ response });
   });
   try {
-    await page
-      .getByRole("button", { name: "Send message", exact: true })
-      .click();
+    await page.getByRole("button", { name: "Send now", exact: true }).click();
     await received;
     expect(
       (await world.snapshot()).message.filter(
@@ -54,9 +52,9 @@ test("committed send with held response does not clear a newer draft in another 
       )
       .toBe("Review newer draft");
     release();
-    await expect(editor(page)).toHaveValue("");
+    await expect(editor(page)).toHaveText("");
     await page.reload();
-    await expect(editor(page)).toHaveValue("Review newer draft");
+    await expect(editor(page)).toHaveText("Review newer draft");
     expect(
       (await world.snapshot()).message.filter(
         (m) => m.text === "Review send original",
@@ -117,7 +115,7 @@ test("recovery response held across further typing retains the newer local text"
     await expect(page.getByRole("alert")).toContainText(
       "edited while recovering",
     );
-    await expect(editor(page)).toHaveValue("Review later typing");
+    await expect(editor(page)).toHaveText("Review later typing");
     expect(
       (await world.draftRows()).find((r) => r.channel_id === "C0000GEN")?.text,
     ).toBe("Review remote");
@@ -145,9 +143,9 @@ test("lost atomic-send response leaves one message and an empty server draft", a
     await route.fetch();
     await route.abort("connectionfailed");
   });
-  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  await page.getByRole("button", { name: "Send now", exact: true }).click();
   await expect(page.getByRole("alert")).toContainText("Send not confirmed");
-  await expect(editor(page)).toHaveValue("Review uncertain send");
+  await expect(editor(page)).toHaveText("Review uncertain send");
   expect(
     (await world.snapshot()).message.filter(
       (m) => m.text === "Review uncertain send",
@@ -159,7 +157,7 @@ test("lost atomic-send response leaves one message and an empty server draft", a
   expect(sends).toBe(1);
   await page.unroute("**/ui/draft-send");
   await page.reload();
-  await expect(editor(page)).toHaveValue("");
+  await expect(editor(page)).toHaveText("");
   expect(
     (await world.snapshot()).message.filter(
       (m) => m.text === "Review uncertain send",

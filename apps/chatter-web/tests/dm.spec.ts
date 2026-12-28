@@ -15,7 +15,7 @@ test("group DM opens, sends, persists and resumes via sidebar", async ({
   await page.getByRole("option", { name: "Cho Min-jun" }).click();
   const editor = page.getByLabel("Message Ben Okafor, Cho Min-jun");
   await expect(editor).toBeEnabled();
-  await expect(editor).toHaveValue("Synthetic group DM test");
+  await expect(editor).toHaveText("Synthetic group DM test");
   await editor.press("Enter");
   await expect(
     page.getByText("Synthetic group DM test", { exact: true }),

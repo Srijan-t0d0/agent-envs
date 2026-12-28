@@ -3,7 +3,7 @@ import { test, expect } from "./world";
 test("self DM uses personal copy and persists a message", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Directories" }).click();
-  await page.getByRole("button", { name: /Ana Silva/ }).click();
+  await page.getByRole("button", { name: /^Ana Silva That’s you/ }).click();
   await page.getByRole("button", { name: "Message yourself" }).click();
   await expect(
     page.getByText("This is your space.", { exact: true }),

@@ -34,7 +34,7 @@ test("unreadable channels stay private and switching target retains draft", asyn
   await page.getByRole("button", { name: "Remove #random" }).click();
   await page.getByRole("combobox", { name: "To:" }).fill("general");
   await page.getByRole("combobox", { name: "To:" }).press("Enter");
-  await expect(page.getByLabel("Message #general")).toHaveValue(
+  await expect(page.getByLabel("Message #general")).toHaveText(
     "Keep this draft",
   );
   expect(

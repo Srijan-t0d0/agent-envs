@@ -1,10 +1,12 @@
 import { test, expect } from "./world";
+import { preferDisplayNames } from "./steps";
 
 test("display-name search sends to the matched recipient", async ({
   page,
   world,
 }) => {
   await world.addDisplayNameFixture();
+  await preferDisplayNames(page);
   await page.goto("/");
   await page.getByRole("button", { name: "New message", exact: true }).click();
   const input = page.getByRole("combobox", { name: "To:" });
@@ -18,7 +20,7 @@ test("display-name search sends to the matched recipient", async ({
   await expect(
     page.getByRole("button", { name: "Remove Tangerine Voyager" }),
   ).toBeVisible();
-  const editor = page.getByLabel("Message Ben Okafor");
+  const editor = page.getByLabel("Message Tangerine Voyager");
   await expect(editor).toBeEnabled();
   await editor.fill("Display-name target");
   await editor.press("Enter");
@@ -66,9 +68,9 @@ test("recipient keyboard selection, removal, search and escape", async ({
   ).toHaveCount(0);
   await input.press("Escape");
   await expect(input).toHaveAttribute("aria-expanded", "false");
-  await page.getByRole("link", { name: "#random" }).click();
+  await page.getByRole("link", { name: "#engineering", exact: true }).click();
   await expect(
-    page.getByRole("button", { name: "Details for random" }),
+    page.getByRole("button", { name: "Details for engineering" }),
   ).toBeVisible();
 });
 
@@ -83,7 +85,7 @@ test("one-to-one message persists after reload", async ({ page, world }) => {
   await input.press("Enter");
   const editor = page.getByLabel("Message Ben Okafor");
   await expect(editor).toBeEnabled();
-  await expect(editor).toHaveValue("One-to-one picker message");
+  await expect(editor).toHaveText("One-to-one picker message");
   await editor.press("Enter");
   await expect(
     page.getByText("One-to-one picker message", { exact: true }),
@@ -178,7 +180,7 @@ test("rejected recipient is shown without leaving the picker", async ({
   await input.fill("Ben");
   await input.press("Enter");
   await expect(page.getByRole("alert")).toContainText("user_not_found");
-  await expect(page.getByLabel("Message Ben Okafor")).toHaveValue(
+  await expect(page.getByLabel("Message Ben Okafor")).toHaveText(
     "Draft survives rejection",
   );
   await expect(
@@ -205,11 +207,11 @@ test("lost atomic send response locks the picker without retrying", async ({
   await page.getByRole("combobox", { name: "To:" }).fill("Ben");
   await page.getByRole("option", { name: "Ben Okafor" }).click();
   const editor = page.getByLabel("Message Ben Okafor");
-  await expect(editor).toHaveValue("Unknown open keeps this draft");
+  await expect(editor).toHaveText("Unknown open keeps this draft");
   const draftId = new URL(page.url()).searchParams.get("compose");
   await editor.press("Enter");
   await expect(page.getByText(/Send outcome unknown/)).toBeVisible();
-  await expect(editor).toHaveValue("Unknown open keeps this draft");
+  await expect(editor).toHaveText("Unknown open keeps this draft");
   await editor.press("Enter");
   await expect(page.getByRole("combobox", { name: "To:" })).toHaveAttribute(
     "aria-disabled",

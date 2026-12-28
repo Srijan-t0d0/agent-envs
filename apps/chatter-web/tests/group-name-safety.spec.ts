@@ -1,4 +1,5 @@
 import { test, expect } from "./world";
+import { nameOpenDraft } from "./steps";
 
 async function composeExistingGroup(page: import("@playwright/test").Page) {
   await page.goto("/");
@@ -24,7 +25,7 @@ async function composeExistingGroup(page: import("@playwright/test").Page) {
       exact: true,
     })
     .click();
-  await page.getByLabel("Name this group DM (optional)").fill("Safety group");
+  await nameOpenDraft(page, "Safety group");
   const editor = page.getByLabel("Message Ben Okafor, Cho Min-jun");
   await editor.fill("Existing group draft");
   return { editor, channel };
@@ -41,7 +42,7 @@ test("concurrent rename rejects stale edit without posting", async ({
   expect((await response.json()).ok).toBe(true);
   await editor.press("Enter");
   await expect(page.getByText(/Send rejected: name_changed/)).toBeVisible();
-  await expect(editor).toHaveValue("Existing group draft");
+  await expect(editor).toHaveText("Existing group draft");
   expect(
     (await world.snapshot()).message.filter(
       (m) => m.text === "Existing group draft",
@@ -94,7 +95,7 @@ test("lost atomic response locks retries and retains draft", async ({
   });
   await editor.press("Enter");
   await expect(page.getByText(/Send outcome unknown/)).toBeVisible();
-  await expect(editor).toHaveValue("Existing group draft");
+  await expect(editor).toHaveText("Existing group draft");
   await editor.press("Enter");
   expect(sends).toBe(1);
   expect(

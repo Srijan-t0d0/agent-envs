@@ -99,7 +99,7 @@ test("narrow edit and done keyboard cycle retains drafts", async ({
   await page.keyboard.press("Enter");
   await expect(
     page.getByRole("tablist", { name: "Outgoing messages" }),
-  ).toContainText("Drafts (3)");
+  ).toContainText("Drafts 3");
   await expect(
     page
       .getByRole("list", { name: "Drafts", exact: true })

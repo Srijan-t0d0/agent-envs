@@ -16,7 +16,7 @@ test("channel target keeps draft, previews read-only, sends once to exact channe
     page.getByRole("button", { name: "Remove #general" }),
   ).toBeVisible();
   const editor = page.getByLabel("Message #general");
-  await expect(editor).toHaveValue("Picker channel message");
+  await expect(editor).toHaveText("Picker channel message");
   await expect(editor).toBeEnabled();
   await expect(
     page.getByRole("button", { name: "Reply in thread" }),
@@ -80,9 +80,8 @@ test("send while recipient preview is pending preserves draft and ignores the la
   await input.fill("Cho");
   await page.getByRole("option", { name: "Cho Min-jun", exact: true }).click();
   await waiting;
-  await expect(page.getByLabel("Name this group DM (optional)")).toHaveCount(0);
   const editor = page.getByLabel("Message Ben Okafor, Cho Min-jun");
-  await expect(editor).toHaveValue("Pending preview draft");
+  await expect(editor).toHaveText("Pending preview draft");
   await editor.press("Enter");
   await expect
     .poll(() => new URL(page.url()).searchParams.get("channel"))
@@ -110,7 +109,7 @@ test("send while recipient preview is pending preserves draft and ignores the la
   await expect(
     page.getByText("Pending preview draft", { exact: true }),
   ).toBeVisible();
-  await expect(page.getByLabel("Message Ben Okafor, Cho Min-jun")).toHaveValue(
+  await expect(page.getByLabel("Message Ben Okafor, Cho Min-jun")).toHaveText(
     "",
   );
   expect(new URL(page.url()).searchParams.get("channel")).toBe(id);
@@ -127,7 +126,7 @@ test("existing group target previews and posts without opening or changing membe
   await page.getByRole("option", { name: "Ben Okafor", exact: true }).click();
   await input.fill("Cho");
   await page.getByRole("option", { name: "Cho Min-jun", exact: true }).click();
-  const editor = page.locator(".composer textarea");
+  const editor = page.locator(".composer [contenteditable]");
   await expect(editor).toBeEnabled();
   await editor.fill("Group seed");
   await editor.press("Enter");
@@ -149,7 +148,7 @@ test("existing group target previews and posts without opening or changing membe
     opens++;
     await route.continue();
   });
-  const groupEditor = page.locator(".composer textarea");
+  const groupEditor = page.locator(".composer [contenteditable]");
   await groupEditor.fill("Existing group message");
   await groupEditor.press("Enter");
   await expect(
