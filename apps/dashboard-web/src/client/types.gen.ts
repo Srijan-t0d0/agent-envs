@@ -26,6 +26,24 @@ export type CheckCounts = {
 export type CheckState = 'ok' | 'warning' | 'problem' | 'not_recorded';
 
 /**
+ * ContainerUsage
+ */
+export type ContainerUsage = {
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Cpu Seconds
+     */
+    cpu_seconds: number;
+    /**
+     * Peak Memory Bytes
+     */
+    peak_memory_bytes: number;
+};
+
+/**
  * Diagnosis
  */
 export type Diagnosis = {
@@ -225,6 +243,28 @@ export type JobSummary = {
 export type JsonValue = unknown;
 
 /**
+ * Latency
+ */
+export type Latency = {
+    /**
+     * Count
+     */
+    count: number;
+    /**
+     * Total Seconds
+     */
+    total_seconds: number;
+    /**
+     * Median Seconds
+     */
+    median_seconds: number;
+    /**
+     * Slowest Seconds
+     */
+    slowest_seconds: number;
+};
+
+/**
  * Lead
  *
  * Something worth looking at, with the steps where it happened.
@@ -242,6 +282,106 @@ export type Lead = {
      * Steps
      */
     steps: Array<number>;
+};
+
+/**
+ * LiveRollout
+ *
+ * A rollout in progress. Turns, tokens and cost are what it has used so far.
+ */
+export type LiveRollout = {
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Task
+     */
+    task: string;
+    /**
+     * Agent
+     */
+    agent: string;
+    /**
+     * Model
+     */
+    model: string | null;
+    /**
+     * Script
+     */
+    script: string | null;
+    /**
+     * Was Expected
+     */
+    was_expected: boolean | null;
+    status: TrialStatus;
+    /**
+     * Status Reason
+     */
+    status_reason: string | null;
+    /**
+     * Reward
+     */
+    reward: number | null;
+    /**
+     * Cost Usd
+     */
+    cost_usd: number | null;
+    /**
+     * Started At
+     */
+    started_at: string | null;
+    /**
+     * Duration Seconds
+     */
+    duration_seconds: number | null;
+    /**
+     * Turns
+     */
+    turns: number | null;
+    tokens: TokenUsage | null;
+    stage: Stage | null;
+    /**
+     * Job Id
+     */
+    job_id: string;
+    /**
+     * Job Name
+     */
+    job_name: string;
+    /**
+     * Latest Message
+     */
+    latest_message: string | null;
+};
+
+/**
+ * Performance
+ *
+ * What a run took. Anything it did not record is null or left out.
+ */
+export type Performance = {
+    setup: RunSetup;
+    /**
+     * Stages
+     */
+    stages: Array<StageTime>;
+    model_latency: Latency | null;
+    tool_latency: Latency | null;
+    /**
+     * Tools
+     */
+    tools: Array<ToolLatency>;
+    tokens: TokenUsage | null;
+    /**
+     * Reasoning Tokens
+     */
+    reasoning_tokens: number | null;
+    /**
+     * Cost Usd
+     */
+    cost_usd: number | null;
+    resources: ResourceUsage | null;
 };
 
 /**
@@ -273,6 +413,52 @@ export type RecordedException = {
 };
 
 /**
+ * ResourceSample
+ *
+ * All of a trial's containers together, at one moment.
+ */
+export type ResourceSample = {
+    /**
+     * Seconds
+     */
+    seconds: number;
+    /**
+     * Cpu Cores
+     */
+    cpu_cores: number;
+    /**
+     * Memory Bytes
+     */
+    memory_bytes: number;
+};
+
+/**
+ * ResourceUsage
+ */
+export type ResourceUsage = {
+    /**
+     * Peak Memory Bytes
+     */
+    peak_memory_bytes: number;
+    /**
+     * Cpu Seconds
+     */
+    cpu_seconds: number;
+    /**
+     * Containers
+     */
+    containers: Array<ContainerUsage>;
+    /**
+     * Samples
+     */
+    samples: Array<ResourceSample>;
+    /**
+     * Steps
+     */
+    steps: Array<StepUsage>;
+};
+
+/**
  * ResultGroup
  *
  * All of a job's trials with the same task, agent and model.
@@ -292,6 +478,14 @@ export type ResultGroup = {
     model: string | null;
     counts: StatusCounts;
     cost: RecordedCost;
+    /**
+     * Median Duration Seconds
+     */
+    median_duration_seconds: number | null;
+    /**
+     * Median Turns
+     */
+    median_turns: number | null;
 };
 
 /**
@@ -346,6 +540,12 @@ export type Rollout = {
      */
     duration_seconds: number | null;
     /**
+     * Turns
+     */
+    turns: number | null;
+    tokens: TokenUsage | null;
+    stage: Stage | null;
+    /**
      * Job Id
      */
     job_id: string;
@@ -353,6 +553,42 @@ export type Rollout = {
      * Job Name
      */
     job_name: string;
+};
+
+/**
+ * RunSetup
+ *
+ * What was run, so that two runs can be compared fairly.
+ */
+export type RunSetup = {
+    /**
+     * Agent
+     */
+    agent: string;
+    /**
+     * Agent Version
+     */
+    agent_version: string | null;
+    /**
+     * Model
+     */
+    model: string | null;
+    /**
+     * Providers
+     */
+    providers: {
+        [key: string]: number;
+    };
+    /**
+     * Settings
+     */
+    settings: {
+        [key: string]: JsonValue;
+    };
+    /**
+     * Task Checksum
+     */
+    task_checksum: string | null;
 };
 
 /**
@@ -433,6 +669,27 @@ export type ScreenRegion = {
 };
 
 /**
+ * Stage
+ *
+ * What a running trial is busy with, in order.
+ */
+export type Stage = 'starting' | 'agent' | 'grading';
+
+/**
+ * StageTime
+ */
+export type StageTime = {
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Seconds
+     */
+    seconds: number;
+};
+
+/**
  * StatusCounts
  */
 export type StatusCounts = {
@@ -474,6 +731,10 @@ export type Step = {
      * Number
      */
     number: number;
+    /**
+     * Started At
+     */
+    started_at: string | null;
     action: ScreenAction | null;
     outcome: StepOutcome;
     /**
@@ -489,6 +750,15 @@ export type Step = {
      * Provider Seconds
      */
     provider_seconds: number | null;
+    /**
+     * Tool Seconds
+     */
+    tool_seconds: number | null;
+    /**
+     * Provider
+     */
+    provider: string | null;
+    tokens: TokenUsage | null;
     /**
      * Message
      */
@@ -542,6 +812,35 @@ export type StepPage = {
      * Steps
      */
     steps: Array<Step>;
+};
+
+/**
+ * StepUsage
+ *
+ * What the containers used during one step. Samples are a second apart, so for
+ * a shorter step this is an estimate.
+ */
+export type StepUsage = {
+    /**
+     * Step
+     */
+    step: number;
+    /**
+     * Start Seconds
+     */
+    start_seconds: number;
+    /**
+     * End Seconds
+     */
+    end_seconds: number;
+    /**
+     * Cpu Seconds
+     */
+    cpu_seconds: number;
+    /**
+     * Peak Memory Bytes
+     */
+    peak_memory_bytes: number;
 };
 
 /**
@@ -614,6 +913,24 @@ export type TaskSummary = {
 };
 
 /**
+ * TokenUsage
+ */
+export type TokenUsage = {
+    /**
+     * Input
+     */
+    input: number;
+    /**
+     * Cached
+     */
+    cached: number;
+    /**
+     * Output
+     */
+    output: number;
+};
+
+/**
  * ToolCall
  */
 export type ToolCall = {
@@ -627,6 +944,36 @@ export type ToolCall = {
      */
     has_result: boolean;
     result: JsonValue;
+    /**
+     * Seconds
+     */
+    seconds: number | null;
+};
+
+/**
+ * ToolLatency
+ */
+export type ToolLatency = {
+    /**
+     * Count
+     */
+    count: number;
+    /**
+     * Total Seconds
+     */
+    total_seconds: number;
+    /**
+     * Median Seconds
+     */
+    median_seconds: number;
+    /**
+     * Slowest Seconds
+     */
+    slowest_seconds: number;
+    /**
+     * Tool Name
+     */
+    tool_name: string;
 };
 
 /**
@@ -678,6 +1025,12 @@ export type TrialDetail = {
      * Duration Seconds
      */
     duration_seconds: number | null;
+    /**
+     * Turns
+     */
+    turns: number | null;
+    tokens: TokenUsage | null;
+    stage: Stage | null;
     /**
      * Job Id
      */
@@ -860,6 +1213,24 @@ export type GetTaskResponses = {
 
 export type GetTaskResponse = GetTaskResponses[keyof GetTaskResponses];
 
+export type ListRunningData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/running';
+};
+
+export type ListRunningResponses = {
+    /**
+     * Response List Running
+     *
+     * Successful Response
+     */
+    200: Array<LiveRollout>;
+};
+
+export type ListRunningResponse = ListRunningResponses[keyof ListRunningResponses];
+
 export type ListJobsData = {
     body?: never;
     path?: never;
@@ -975,6 +1346,40 @@ export type GetDiagnosisResponses = {
 };
 
 export type GetDiagnosisResponse = GetDiagnosisResponses[keyof GetDiagnosisResponses];
+
+export type GetPerformanceData = {
+    body?: never;
+    path: {
+        /**
+         * Job Id
+         */
+        job_id: string;
+        /**
+         * Trial Name
+         */
+        trial_name: string;
+    };
+    query?: never;
+    url: '/api/jobs/{job_id}/trials/{trial_name}/performance';
+};
+
+export type GetPerformanceErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GetPerformanceError = GetPerformanceErrors[keyof GetPerformanceErrors];
+
+export type GetPerformanceResponses = {
+    /**
+     * Successful Response
+     */
+    200: Performance;
+};
+
+export type GetPerformanceResponse = GetPerformanceResponses[keyof GetPerformanceResponses];
 
 export type ListStepsData = {
     body?: never;

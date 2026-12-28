@@ -27,8 +27,10 @@ export function TaskPage({ environment, taskName, filter }: TaskPageProps) {
     body: task,
     problem,
     reload,
-  } = useRequest(`${environment}/${taskName}`, () =>
-    getTask({ path: { environment, task_name: taskName } }),
+  } = useRequest(
+    `${environment}/${taskName}`,
+    () => getTask({ path: { environment, task_name: taskName } }),
+    { isLive: true }, // a rollout may start or finish while the page is open
   );
   useDocumentTitle(`${environment}/${taskName}`);
   return (

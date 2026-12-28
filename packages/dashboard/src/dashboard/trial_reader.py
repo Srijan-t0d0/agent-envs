@@ -1,5 +1,6 @@
 """Reads one Harbor trial folder."""
 
+import tomllib
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, Literal
@@ -20,10 +21,13 @@ from dashboard.json_values import (
 from dashboard.models import (
     JobState,
     RecordedException,
+    TokenUsage,
     TrialDetail,
     TrialFile,
+    TrialStatus,
     TrialSummary,
 )
+from dashboard.progress import read_stage, read_start_time
 from dashboard.script_checks import ended_as_expected
 from dashboard.status import classify_trial
 from dashboard.trajectory import Trajectory
@@ -53,12 +57,16 @@ def _build_trial_summary(trial_folder: Path, job_state: JobState) -> TrialSummar
         trial_folder / "config.json"
     )
     status, status_reason = classify_trial(result, job_state)
+    is_running = status is TrialStatus.RUNNING
     started_at = time_or_none(nested_value(result, "started_at"))
+    if started_at is None:
+        started_at = read_start_time(trial_folder)
     finished_at = time_or_none(nested_value(result, "finished_at"))
     script = _read_script_name(config)
     return TrialSummary(
         name=trial_folder.name,
         task=text_or_none(nested_value(result, "task_name"))
+        or _read_task_name(config)
         or trial_folder.name.rpartition("__")[0],
         agent=text_or_none(nested_value(result, "agent_info", "name"))
         or text_or_none(nested_value(config, "agent", "import_path"))
@@ -77,6 +85,31 @@ def _build_trial_summary(trial_folder: Path, job_state: JobState) -> TrialSummar
         duration_seconds=(finished_at - started_at).total_seconds()
         if started_at and finished_at
         else None,
+        turns=_read_turns(result),
+        tokens=_read_tokens(result),
+        stage=read_stage(trial_folder) if is_running else None,
+    )
+
+
+def _read_turns(result: dict[str, Any] | None) -> int | None:
+    metadata = nested_value(result, "agent_result", "metadata")
+    turns = number_or_none(nested_value(metadata, "turns"))
+    if turns is None:
+        turns = number_or_none(nested_value(metadata, "decisions"))
+    return None if turns is None else int(turns)
+
+
+def _read_tokens(result: dict[str, Any] | None) -> TokenUsage | None:
+    usage = nested_value(result, "agent_result")
+    input_tokens = number_or_none(nested_value(usage, "n_input_tokens"))
+    output_tokens = number_or_none(nested_value(usage, "n_output_tokens"))
+    if input_tokens is None or output_tokens is None:
+        return None
+    cached_tokens = number_or_none(nested_value(usage, "n_cache_tokens"))
+    return TokenUsage(
+        input=int(input_tokens),
+        cached=int(cached_tokens or 0),
+        output=int(output_tokens),
     )
 
 
@@ -100,6 +133,18 @@ def read_trial_detail(
         screenshots=_screenshot_availability(evidence.trajectory),
         files=_list_trial_files(trial_folder, evidence.attempt_folder),
     )
+
+
+def _read_task_name(config: Any) -> str | None:
+    """The task's own name, which Harbor only copies into a finished result."""
+    task_path = text_or_none(nested_value(config, "task", "path"))
+    if task_path is None:
+        return None
+    try:
+        task = tomllib.loads((Path(task_path) / "task.toml").read_text())
+    except (OSError, ValueError):
+        return None
+    return text_or_none(nested_value(task, "task", "name"))
 
 
 def _read_script_name(config: Any) -> str | None:

@@ -2,6 +2,7 @@ import { Badge } from "@/components/ui/badge";
 import type {
   CheckCounts,
   JobState,
+  Stage,
   StatusCounts,
   TrialStatus,
 } from "@/client/types.gen.ts";
@@ -20,9 +21,18 @@ const JOB_STATES: Record<JobState, { label: string; color: string }> = {
   finished: { label: "Finished", color: "bg-muted text-muted-foreground" },
 };
 
-export function TrialStatusBadge({ status }: { status: TrialStatus }) {
+const STAGES: Record<Stage, string> = {
+  starting: "Starting",
+  agent: "Agent working",
+  grading: "Grading",
+};
+
+type TrialStatusBadgeProps = { status: TrialStatus; stage?: Stage | null };
+
+/** A running rollout says what it is busy with, if that was recorded. */
+export function TrialStatusBadge({ status, stage }: TrialStatusBadgeProps) {
   const { label, color } = TRIAL_STATUSES[status];
-  return <Badge className={color}>{label}</Badge>;
+  return <Badge className={color}>{stage ? STAGES[stage] : label}</Badge>;
 }
 
 export function JobStateBadge({ state }: { state: JobState }) {

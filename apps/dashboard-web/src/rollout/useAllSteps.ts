@@ -8,8 +8,9 @@ const STEPS_PER_REQUEST = 100;
 export function useAllSteps(
   jobId: string,
   trialName: string,
+  isLive: boolean,
 ): RequestState<StepPage> {
-  return useRequest(`${jobId}/${trialName}/steps`, async () => {
+  const loadAllSteps = async () => {
     const loadPage = (offset: number) =>
       listSteps({
         path: { job_id: jobId, trial_name: trialName },
@@ -25,5 +26,6 @@ export function useAllSteps(
       steps.push(...reply.data.steps);
     }
     return { data: { ...firstReply.data, steps } };
-  });
+  };
+  return useRequest(`${jobId}/${trialName}/steps`, loadAllSteps, { isLive });
 }

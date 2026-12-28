@@ -4,6 +4,7 @@ import { TaskTable } from "@/environments/TaskTable.tsx";
 import { HOME_HREF, environmentHref } from "@/lib/route.ts";
 import { useDocumentTitle } from "@/lib/useDocumentTitle.ts";
 import { useRequest } from "@/lib/useRequest.ts";
+import { LiveRollouts } from "@/rollouts/LiveRollouts.tsx";
 import { ListPage } from "@/shared/ListPage.tsx";
 import { EmptyState, RequestNotice } from "@/shared/Notices.tsx";
 
@@ -17,7 +18,9 @@ export function EnvironmentsPage({ environmentName }: EnvironmentsPageProps) {
     body: environments,
     problem,
     reload,
-  } = useRequest("environments", () => listEnvironments());
+  } = useRequest("environments", () => listEnvironments(), {
+    isLive: true,
+  });
   const title = environmentName ?? "Environments";
   useDocumentTitle(title);
   const shownEnvironments = (environments ?? []).filter(
@@ -46,6 +49,7 @@ export function EnvironmentsPage({ environmentName }: EnvironmentsPageProps) {
             : "This environment has no rollouts."}
         </EmptyState>
       )}
+      {environmentName === null && <LiveRollouts />}
       {shownEnvironments.map((environment) => (
         <EnvironmentSection
           key={environment.name}

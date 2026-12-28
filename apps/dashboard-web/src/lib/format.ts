@@ -20,9 +20,37 @@ export function formatTotalCost(
 
 export function formatDuration(seconds: number | null): string {
   if (seconds === null) return "–";
+  if (seconds < 1) return `${Math.round(seconds * 1000)} ms`;
   if (seconds < 60) return `${seconds.toFixed(1)} s`;
   const wholeSeconds = Math.round(seconds);
   return `${Math.floor(wholeSeconds / 60)} min ${wholeSeconds % 60} s`;
+}
+
+const SIZE_UNITS = ["B", "KB", "MB", "GB"];
+
+export function formatBytes(bytes: number): string {
+  const unit = Math.min(
+    Math.floor(Math.log10(Math.max(bytes, 1)) / 3),
+    SIZE_UNITS.length - 1,
+  );
+  const size = bytes / 1000 ** unit;
+  return `${size.toFixed(size < 10 && unit > 1 ? 1 : 0)} ${SIZE_UNITS[unit]}`;
+}
+
+/** Short enough for a table: 1,284,697 becomes 1.3M. */
+export function formatCount(count: number): string {
+  return new Intl.NumberFormat("en", {
+    notation: "compact",
+    maximumFractionDigits: 1,
+  }).format(count);
+}
+
+export function formatShare(share: number): string {
+  return `${Math.round(share * 100)}%`;
+}
+
+export function countOf(count: number, noun: string): string {
+  return `${count} ${noun}${count === 1 ? "" : "s"}`;
 }
 
 export function formatTime(time: string | null): string {

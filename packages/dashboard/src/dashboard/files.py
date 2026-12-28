@@ -86,6 +86,23 @@ def read_json_object(path: Path) -> dict[str, Any] | None:
     return document if isinstance(document, dict) else None
 
 
+def read_json_lines(path: Path) -> list[dict[str, Any]]:
+    """The JSON objects in a file with one per line; the last may be half written."""
+    try:
+        lines = path.read_bytes().splitlines()
+    except OSError:
+        return []
+    documents = []
+    for line in lines:
+        try:
+            document = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(document, dict):
+            documents.append(document)
+    return documents
+
+
 def safe_media_type(path: Path) -> str:
     """Images and plain text only; nothing a browser would run or render as a page."""
     suffix = path.suffix.lower()

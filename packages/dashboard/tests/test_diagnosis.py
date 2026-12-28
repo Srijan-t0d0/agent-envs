@@ -11,6 +11,7 @@ from dashboard.diagnosis import diagnose
 from dashboard.files import find_file_inside, list_files_except_images
 from dashboard.health_checks import UNRESPONSIVE_COUNT
 from dashboard.models import (
+    CheckState,
     ScreenAction,
     Step,
     StepOutcome,
@@ -236,3 +237,10 @@ def test_hidden_files_are_not_listed_or_served(tmp_path: Path) -> None:
     assert "password" not in str(list_files_except_images(tmp_path))
     assert find_file_inside(tmp_path, ".observer-password") is None
     assert find_file_inside(tmp_path, "log.txt") is not None
+
+
+def test_a_running_trial_is_not_blamed_for_having_no_grade() -> None:
+    running = make_trial(TrialStatus.RUNNING)
+    checks = diagnose(RunRecord(running, [make_step()], None)).checks
+    grader = next(check for check in checks if check.name == "Grader finished")
+    assert grader.state is CheckState.NOT_RECORDED

@@ -1,6 +1,7 @@
 import { Code, Wrench } from "lucide-react";
 
 import type { ToolCall } from "@/client/types.gen.ts";
+import { formatDuration } from "@/lib/format.ts";
 import { Disclosure } from "@/shared/Disclosure.tsx";
 import { SectionLabel } from "@/shared/Labels.tsx";
 
@@ -26,6 +27,13 @@ export function ToolCallBlock({ toolCall, isOpenAtFirst }: ToolCallBlockProps) {
       Icon={code === null ? Wrench : Code}
       summary={
         <span className="font-mono">{previewJson(code ?? toolArguments)}</span>
+      }
+      aside={
+        toolCall.seconds === null ? undefined : (
+          <span className="tabular-nums">
+            {formatDuration(toolCall.seconds)}
+          </span>
+        )
       }
       isOpenAtFirst={isOpenAtFirst}
     >

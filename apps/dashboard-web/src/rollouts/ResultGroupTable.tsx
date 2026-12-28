@@ -7,7 +7,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { formatTotalCost } from "@/lib/format.ts";
+import { formatDuration, formatTotalCost } from "@/lib/format.ts";
 import { PassCount } from "@/shared/StatusBadges.tsx";
 
 export function ResultGroupTable({ groups }: { groups: ResultGroup[] }) {
@@ -20,6 +20,8 @@ export function ResultGroupTable({ groups }: { groups: ResultGroup[] }) {
             <TableHead>Agent</TableHead>
             <TableHead>Model</TableHead>
             <TableHead>Passed</TableHead>
+            <TableHead>Median turns</TableHead>
+            <TableHead>Median time</TableHead>
             <TableHead>Cost</TableHead>
           </TableRow>
         </TableHeader>
@@ -33,6 +35,12 @@ export function ResultGroupTable({ groups }: { groups: ResultGroup[] }) {
               <TableCell>{group.model ?? "–"}</TableCell>
               <TableCell>
                 <PassCount counts={group.counts} />
+              </TableCell>
+              <TableCell className="text-muted-foreground tabular-nums">
+                {group.median_turns ?? "–"}
+              </TableCell>
+              <TableCell className="text-muted-foreground tabular-nums">
+                {formatDuration(group.median_duration_seconds)}
               </TableCell>
               <TableCell className="text-muted-foreground tabular-nums">
                 {formatTotalCost(group.cost, group.counts.trials)}

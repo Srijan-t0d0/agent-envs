@@ -76,6 +76,38 @@ Copying and moving the text cursor are not judged, because they show nothing.
 "Unlike every passing run" counts the rows each run added to the app's database, and
 compares them with passing trials of the same task in the same job.
 
+## Watching a run
+
+The first page lists what is "Running now", with each rollout's stage, turns, tokens
+and cost so far. Open one and its transcript grows as the agent works. If you are at
+the newest step it moves on with the run; if you are reading an earlier one it stays.
+
+The MCP agent's steps arrive every two seconds. The desktop and Chatter agents save
+theirs at the end, so until then only their stage shows.
+
+## Performance
+
+The "Performance" tab says what ran (model, provider, harness and its settings) and
+what it took:
+
+- **Time**: each stage, with the agent's time split into waiting for the model and
+  running tools. Tool calls in one step overlap, so a step counts its real time once.
+- **Tools**: calls, median, slowest and total for each tool.
+- **Tokens and price**: input, how much of it was cached, output and reasoning.
+- **CPU and memory**: two graphs over the run, divided into the agent's steps, and a
+  table of what each step used.
+
+CPU and memory need Harbor's plugin option when the job runs:
+
+```sh
+PYTHONPATH=evals .venv/bin/harbor run -c evals/jobs/gitea-qwen.yaml \
+  --plugin run_recorder:RunRecorder
+```
+
+It samples the run's containers on the local Docker once a second, so numbers for a
+step shorter than that are estimates. A browser running outside those containers is
+not measured. Memory leaves out file cache the kernel can drop, like `docker stats`.
+
 ## What the numbers mean
 
 | Status | Meaning |
@@ -131,6 +163,10 @@ Python, in `src/dashboard/`:
 | `diagnosis.py` | Decides where to look first, and what the grader left unsaid. |
 | `health_checks.py` | Checks the parts around the agent. |
 | `leads.py` | Lists what is worth a look, with its steps. |
+| `performance.py` | Adds up what a run took. |
+| `resources.py` | Reads CPU and memory samples and shares them out over the steps. |
+| `progress.py` | Reads which stage a running trial is in. |
+| `live.py` | Describes a rollout from the steps saved so far. |
 | `status.py` | Decides job states and trial statuses. |
 | `totals.py` | Adds up counts, costs and comparison groups. |
 | `job_feed.py` | Numbers status changes so a client can resume. |
@@ -149,6 +185,7 @@ TypeScript, in `apps/dashboard-web/src/`:
 | `environments/` | The table of tasks. |
 | `rollouts/` | Lists of rollouts: table, filter, results by model, likely cause. |
 | `rollout/` | One rollout: diagnosis, transcript, evidence tabs, timeline. |
+| `performance/` | The Performance tab: time, tools, tokens, and the usage graphs. |
 | `entities/` | One component for each thing a run records: message, reasoning, tool call, screen action, error, JSON, code. |
 | `shared/` | Badges, labels, notices and `Disclosure`, the one way detail folds. |
 | `lib/` | Addresses, requests, live updates, formatting and the colour theme. |

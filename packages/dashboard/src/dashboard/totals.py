@@ -2,6 +2,7 @@
 
 from collections import Counter
 from collections.abc import Iterable
+from statistics import median
 
 from dashboard.models import (
     RecordedCost,
@@ -47,6 +48,15 @@ def group_results(trials: Iterable[TrialSummary]) -> list[ResultGroup]:
             model=model or None,
             counts=count_statuses(group_trials),
             cost=add_recorded_costs(group_trials),
+            median_duration_seconds=_median(
+                trial.duration_seconds for trial in group_trials
+            ),
+            median_turns=_median(trial.turns for trial in group_trials),
         )
         for (task, agent, model), group_trials in sorted(trials_by_key.items())
     ]
+
+
+def _median(values: Iterable[float | None]) -> float | None:
+    recorded = [value for value in values if value is not None]
+    return median(recorded) if recorded else None

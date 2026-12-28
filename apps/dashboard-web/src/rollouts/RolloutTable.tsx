@@ -8,7 +8,12 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { formatCost, formatDuration } from "@/lib/format.ts";
+import {
+  countOf,
+  formatCost,
+  formatCount,
+  formatDuration,
+} from "@/lib/format.ts";
 import { type RolloutFilter, jobHref, rolloutHref } from "@/lib/route.ts";
 import { TrialStatusBadge } from "@/shared/StatusBadges.tsx";
 
@@ -60,16 +65,30 @@ export function RolloutTable({ rollouts, filter }: RolloutTableProps) {
                 </div>
               </TableCell>
               <TableCell>
-                <TrialStatusBadge status={rollout.status} />
+                <TrialStatusBadge
+                  status={rollout.status}
+                  stage={rollout.stage}
+                />
               </TableCell>
               <TableCell>
                 <Finding rollout={rollout} />
               </TableCell>
               <TableCell className="text-muted-foreground tabular-nums">
                 {rollout.cost_usd === null ? "–" : formatCost(rollout.cost_usd)}
+                {rollout.tokens && (
+                  <div className="text-xs">
+                    {formatCount(rollout.tokens.input + rollout.tokens.output)}{" "}
+                    tokens
+                  </div>
+                )}
               </TableCell>
               <TableCell className="text-muted-foreground tabular-nums">
                 {formatDuration(rollout.duration_seconds)}
+                {rollout.turns !== null && (
+                  <div className="text-xs">
+                    {countOf(rollout.turns, "turn")}
+                  </div>
+                )}
               </TableCell>
             </TableRow>
           ))}

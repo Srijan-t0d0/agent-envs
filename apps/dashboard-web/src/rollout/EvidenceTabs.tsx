@@ -1,7 +1,13 @@
 import type { ReactNode } from "react";
 
-import type { Diagnosis, Step, TrialDetail } from "@/client/types.gen.ts";
+import type {
+  Diagnosis,
+  Performance,
+  Step,
+  TrialDetail,
+} from "@/client/types.gen.ts";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { PerformanceReport } from "@/performance/PerformanceReport.tsx";
 import { EmptyState, Notice } from "@/shared/Notices.tsx";
 
 import { GradeReport } from "./GradeReport.tsx";
@@ -13,16 +19,20 @@ import { WorldChangeList } from "./WorldChangeList.tsx";
 type EvidenceTabsProps = {
   trial: TrialDetail;
   diagnosis: Diagnosis | undefined;
+  performance: Performance | undefined;
   steps: Step[];
   step: Step | undefined;
+  onSelectStep: (stepNumber: number) => void;
 };
 
 /** The first two tabs follow the selected step; the others are about the whole run. */
 export function EvidenceTabs({
   trial,
   diagnosis,
+  performance,
   steps,
   step,
+  onSelectStep,
 }: EvidenceTabsProps) {
   const hasScreens = trial.screenshots !== "none";
   const changeCount = diagnosis?.world_changes?.length;
@@ -33,7 +43,7 @@ export function EvidenceTabs({
     >
       <TabsList
         variant="line"
-        className="w-full justify-start border-b px-2 *:flex-none"
+        className="w-full justify-start overflow-x-auto overflow-y-hidden border-b px-2 *:flex-none"
       >
         {hasScreens && <TabsTrigger value="screen">Screen</TabsTrigger>}
         <TabsTrigger value="step">Step detail</TabsTrigger>
@@ -41,6 +51,7 @@ export function EvidenceTabs({
           World changes{changeCount === undefined ? "" : ` ${changeCount}`}
         </TabsTrigger>
         <TabsTrigger value="grade">Grade</TabsTrigger>
+        <TabsTrigger value="performance">Performance</TabsTrigger>
         <TabsTrigger value="files">Files {trial.files.length}</TabsTrigger>
       </TabsList>
       {hasScreens && (
@@ -79,6 +90,16 @@ export function EvidenceTabs({
           differences={diagnosis?.grade_differences ?? []}
           gradeGap={diagnosis?.grade_gap ?? null}
         />
+      </EvidenceTab>
+      <EvidenceTab name="performance">
+        {performance && (
+          <PerformanceReport
+            performance={performance}
+            steps={steps}
+            selectedStep={step?.number}
+            onSelectStep={onSelectStep}
+          />
+        )}
       </EvidenceTab>
       <EvidenceTab name="files">
         <RolloutFileList trial={trial} />

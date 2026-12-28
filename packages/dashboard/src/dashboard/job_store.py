@@ -16,12 +16,15 @@ from dashboard.files import (
 )
 from dashboard.grade_differences import read_agent_summary, read_grade_differences
 from dashboard.json_values import nested_value, number_or_none, time_or_none
+from dashboard.live import describe_live_rollout
 from dashboard.models import (
     Diagnosis,
     EnvironmentSummary,
     JobDetail,
     JobState,
     JobSummary,
+    LiveRollout,
+    Performance,
     Rollout,
     Step,
     StepPage,
@@ -32,6 +35,7 @@ from dashboard.models import (
     TrialSummary,
     WorldChange,
 )
+from dashboard.performance import read_performance
 from dashboard.run_record import RunRecord
 from dashboard.screen_changes import add_screen_changes
 from dashboard.status import classify_job
@@ -178,6 +182,36 @@ class JobStore:
             _read_job_folder(job_id, job_folder)
             for job_id, job_folder in self._job_folders_by_id().items()
         ]
+
+    def list_running(self) -> list[LiveRollout]:
+        """Rollouts in progress, the oldest first."""
+        running = [
+            rollout
+            for rollout in self._read_all_rollouts()
+            if rollout.status is TrialStatus.RUNNING
+        ]
+        running.sort(key=lambda rollout: rollout.started_at or datetime.now(UTC))
+        return [
+            describe_live_rollout(
+                rollout,
+                self._read_evidence(rollout.job_id, rollout.name).trajectory.steps,
+            )
+            for rollout in running
+        ]
+
+    def read_performance(self, job_id: str, trial_name: str) -> Performance:
+        trial_folder = self._find_trial_folder(job_id, trial_name)
+        trajectory = self._read_evidence(job_id, trial_name).trajectory
+        return read_performance(
+            trial_folder,
+            read_trial_summary(trial_folder, _read_job_state(trial_folder.parent)),
+            trajectory.steps,
+            trajectory.reasoning_tokens,
+        )
+
+    def _read_evidence(self, job_id: str, trial_name: str) -> Evidence:
+        trial_folder = self._find_trial_folder(job_id, trial_name)
+        return read_evidence(trial_folder, self.attempts_folders)
 
     def _job_folders_by_id(self) -> dict[str, Path]:
         """Ids start with the position of the folder given, since job names can repeat."""

@@ -19,6 +19,8 @@ from dashboard.models import (
     JobDetail,
     JobEvent,
     JobSummary,
+    LiveRollout,
+    Performance,
     StepPage,
     TaskDetail,
     TrialDetail,
@@ -49,6 +51,10 @@ def create_app(store: JobStore, web_folder: Path | None = None) -> FastAPI:
     def get_task(environment: str, task_name: str) -> TaskDetail:
         return store.read_task(environment, task_name)
 
+    @app.get("/api/running")
+    def list_running() -> list[LiveRollout]:
+        return store.list_running()
+
     @app.get("/api/jobs")
     def list_jobs() -> list[JobSummary]:
         return store.list_jobs()
@@ -64,6 +70,10 @@ def create_app(store: JobStore, web_folder: Path | None = None) -> FastAPI:
     @app.get("/api/jobs/{job_id}/trials/{trial_name}/diagnosis")
     def get_diagnosis(job_id: str, trial_name: str) -> Diagnosis:
         return store.read_diagnosis(job_id, trial_name)
+
+    @app.get("/api/jobs/{job_id}/trials/{trial_name}/performance")
+    def get_performance(job_id: str, trial_name: str) -> Performance:
+        return store.read_performance(job_id, trial_name)
 
     @app.get("/api/jobs/{job_id}/trials/{trial_name}/steps")
     def list_steps(

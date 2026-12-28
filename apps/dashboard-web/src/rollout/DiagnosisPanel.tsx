@@ -40,7 +40,7 @@ export function DiagnosisPanel({
   const [isCollapsed, setIsCollapsed] = usePanelCollapse();
   const summary = (
     <>
-      <TrialStatusBadge status={trial.status} />
+      <TrialStatusBadge status={trial.status} stage={trial.stage} />
       <SuspectBadge suspect={diagnosis.suspect} />
     </>
   );

@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, ServerSentEventsResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { GetDiagnosisData, GetDiagnosisErrors, GetDiagnosisResponses, GetJobData, GetJobErrors, GetJobResponses, GetTaskData, GetTaskErrors, GetTaskResponses, GetTrialData, GetTrialErrors, GetTrialFileData, GetTrialFileErrors, GetTrialFileResponses, GetTrialResponses, ListEnvironmentsData, ListEnvironmentsResponses, ListJobsData, ListJobsResponses, ListStepsData, ListStepsErrors, ListStepsResponses, StreamJobEventsData, StreamJobEventsErrors, StreamJobEventsResponses } from './types.gen';
+import type { GetDiagnosisData, GetDiagnosisErrors, GetDiagnosisResponses, GetJobData, GetJobErrors, GetJobResponses, GetPerformanceData, GetPerformanceErrors, GetPerformanceResponses, GetTaskData, GetTaskErrors, GetTaskResponses, GetTrialData, GetTrialErrors, GetTrialFileData, GetTrialFileErrors, GetTrialFileResponses, GetTrialResponses, ListEnvironmentsData, ListEnvironmentsResponses, ListJobsData, ListJobsResponses, ListRunningData, ListRunningResponses, ListStepsData, ListStepsErrors, ListStepsResponses, StreamJobEventsData, StreamJobEventsErrors, StreamJobEventsResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -29,6 +29,11 @@ export const listEnvironments = <ThrowOnError extends boolean = false>(options?:
 export const getTask = <ThrowOnError extends boolean = false>(options: Options<GetTaskData, ThrowOnError>): RequestResult<GetTaskResponses, GetTaskErrors, ThrowOnError> => (options.client ?? client).get<GetTaskResponses, GetTaskErrors, ThrowOnError>({ url: '/api/environments/{environment}/tasks/{task_name}', ...options });
 
 /**
+ * List Running
+ */
+export const listRunning = <ThrowOnError extends boolean = false>(options?: Options<ListRunningData, ThrowOnError>): RequestResult<ListRunningResponses, unknown, ThrowOnError> => (options?.client ?? client).get<ListRunningResponses, unknown, ThrowOnError>({ url: '/api/running', ...options });
+
+/**
  * List Jobs
  */
 export const listJobs = <ThrowOnError extends boolean = false>(options?: Options<ListJobsData, ThrowOnError>): RequestResult<ListJobsResponses, unknown, ThrowOnError> => (options?.client ?? client).get<ListJobsResponses, unknown, ThrowOnError>({ url: '/api/jobs', ...options });
@@ -47,6 +52,11 @@ export const getTrial = <ThrowOnError extends boolean = false>(options: Options<
  * Get Diagnosis
  */
 export const getDiagnosis = <ThrowOnError extends boolean = false>(options: Options<GetDiagnosisData, ThrowOnError>): RequestResult<GetDiagnosisResponses, GetDiagnosisErrors, ThrowOnError> => (options.client ?? client).get<GetDiagnosisResponses, GetDiagnosisErrors, ThrowOnError>({ url: '/api/jobs/{job_id}/trials/{trial_name}/diagnosis', ...options });
+
+/**
+ * Get Performance
+ */
+export const getPerformance = <ThrowOnError extends boolean = false>(options: Options<GetPerformanceData, ThrowOnError>): RequestResult<GetPerformanceResponses, GetPerformanceErrors, ThrowOnError> => (options.client ?? client).get<GetPerformanceResponses, GetPerformanceErrors, ThrowOnError>({ url: '/api/jobs/{job_id}/trials/{trial_name}/performance', ...options });
 
 /**
  * List Steps

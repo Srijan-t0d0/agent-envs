@@ -101,9 +101,11 @@ export function Transcript({
         {visibleSteps.length === 0 && (
           <li>
             <EmptyState>
-              {steps.length === 0
-                ? "This run saved no steps."
-                : "No step matches."}
+              {steps.length > 0
+                ? "No step matches."
+                : trial.status === "running"
+                  ? "Waiting for the first step."
+                  : "This run saved no steps."}
             </EmptyState>
           </li>
         )}
@@ -145,7 +147,7 @@ function TaskText({ instruction }: { instruction: string }) {
 function RunEnd({ trial }: { trial: TrialDetail }) {
   return (
     <li className="flex flex-wrap items-center gap-2 bg-muted/50 px-4 py-3 text-sm">
-      <TrialStatusBadge status={trial.status} />
+      <TrialStatusBadge status={trial.status} stage={trial.stage} />
       {trial.stop_reason && (
         <span>Stopped: {trial.stop_reason.replaceAll("_", " ")}</span>
       )}

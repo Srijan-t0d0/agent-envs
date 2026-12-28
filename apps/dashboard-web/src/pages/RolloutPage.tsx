@@ -1,4 +1,6 @@
-import { getDiagnosis, getTrial } from "@/client/sdk.gen.ts";
+import { useEffect, useState } from "react";
+
+import { getDiagnosis, getPerformance, getTrial } from "@/client/sdk.gen.ts";
 import type { Step } from "@/client/types.gen.ts";
 import {
   ResizableHandle,
@@ -21,6 +23,7 @@ import { EvidenceTabs } from "@/rollout/EvidenceTabs.tsx";
 import { Timeline } from "@/rollout/Timeline.tsx";
 import { Transcript } from "@/rollout/Transcript.tsx";
 import { RolloutSwitcher } from "@/rollout/RolloutSwitcher.tsx";
+import { useFollowLatestStep } from "@/rollout/useFollowLatestStep.ts";
 import { useAllSteps } from "@/rollout/useAllSteps.ts";
 import { useStepNavigation } from "@/rollout/useStepNavigation.ts";
 
@@ -42,13 +45,26 @@ export function RolloutPage({
   useDocumentTitle(trialName);
   const isWide = useMediaQuery("(min-width: 1024px)");
   const path = { job_id: jobId, trial_name: trialName };
-  const trialRequest = useRequest("trial", () => getTrial({ path }));
-  const diagnosisRequest = useRequest("diagnosis", () =>
-    getDiagnosis({ path }),
+  const [isRunning, setIsRunning] = useState(false);
+  const trialRequest = useRequest("trial", () => getTrial({ path }), {
+    isLive: isRunning,
+  });
+  const status = trialRequest.body?.status;
+  useEffect(() => setIsRunning(status === "running"), [status]);
+  const diagnosisRequest = useRequest(
+    "diagnosis",
+    () => getDiagnosis({ path }),
+    { isLive: isRunning },
   );
-  const stepsRequest = useAllSteps(jobId, trialName);
+  const performanceRequest = useRequest(
+    "performance",
+    () => getPerformance({ path }),
+    { isLive: isRunning },
+  );
+  const stepsRequest = useAllSteps(jobId, trialName, isRunning);
   const steps = stepsRequest.body?.steps ?? NO_STEPS;
   const navigation = useStepNavigation(steps);
+  useFollowLatestStep(isRunning, steps.length, requestedStep, navigation);
 
   const trial = trialRequest.body;
   const task = splitTaskName(trial?.task);
@@ -71,8 +87,10 @@ export function RolloutPage({
         <EvidenceTabs
           trial={trial}
           diagnosis={diagnosis}
+          performance={performanceRequest.body}
           steps={steps}
           step={steps[selectedStep - 1]}
+          onSelectStep={navigation.selectStep}
         />
       </div>
       {steps.length > 0 && (
@@ -120,6 +138,7 @@ export function RolloutPage({
         { subject: "rollout", request: trialRequest },
         { subject: "diagnosis", request: diagnosisRequest },
         { subject: "steps", request: stepsRequest },
+        { subject: "performance", request: performanceRequest },
       ].map(({ subject, request }) => (
         <RequestNotice
           key={subject}

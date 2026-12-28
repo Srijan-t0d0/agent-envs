@@ -1,7 +1,7 @@
 """Checks that the parts around the agent worked, from what the run recorded."""
 
 from dashboard.json_values import nested_value, text_or_none
-from dashboard.models import CheckState, HealthCheck, StepOutcome
+from dashboard.models import CheckState, HealthCheck, StepOutcome, TrialStatus
 from dashboard.run_record import RunRecord
 from dashboard.screen_changes import was_effect_judged
 
@@ -141,6 +141,10 @@ def _check_grader(run: RunRecord) -> HealthCheck:
     if run.trial.reward is not None:
         return HealthCheck(
             name=name, state=CheckState.OK, detail=f"Reward {run.trial.reward:g}."
+        )
+    if run.trial.status is TrialStatus.RUNNING:
+        return HealthCheck(
+            name=name, state=CheckState.NOT_RECORDED, detail="It has not graded yet."
         )
     refusal = run.grader_refusal
     if refusal is not None:

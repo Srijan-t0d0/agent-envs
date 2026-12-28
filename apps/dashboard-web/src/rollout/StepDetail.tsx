@@ -1,5 +1,5 @@
 import type { Step } from "@/client/types.gen.ts";
-import { formatCost, formatDuration } from "@/lib/format.ts";
+import { formatCost, formatCount, formatDuration } from "@/lib/format.ts";
 import { Muted } from "@/shared/Labels.tsx";
 
 import { StepEntities } from "./StepEntities.tsx";
@@ -11,6 +11,12 @@ export function StepDetail({ step }: { step: Step }) {
       `took ${formatDuration(step.duration_seconds)}`,
     step.provider_seconds !== null &&
       `model replied in ${formatDuration(step.provider_seconds)}`,
+    step.tool_calls.length > 0 &&
+      step.tool_seconds !== null &&
+      `tools ran for ${formatDuration(step.tool_seconds)}`,
+    step.tokens &&
+      `${formatCount(step.tokens.input)} tokens in (${formatCount(step.tokens.cached)} cached), ${formatCount(step.tokens.output)} out`,
+    step.provider && `served by ${step.provider}`,
     step.cost_usd !== null && `cost ${formatCost(step.cost_usd)}`,
   ].filter(Boolean);
   return (

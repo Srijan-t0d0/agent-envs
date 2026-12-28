@@ -18,8 +18,9 @@ from dashboard.json_values import (
     readable_text,
     shorten_texts,
     text_or_none,
+    time_or_none,
 )
-from dashboard.models import Step, ToolCall, TrialFile
+from dashboard.models import Step, TokenUsage, ToolCall, TrialFile
 from dashboard.step_outcome import read_outcome, read_screen_action
 
 START_EVENTS = {"attempt", "agent_attempt"}
@@ -35,6 +36,7 @@ class Trajectory:
     attempt_id: str | None = None
     mentions_screenshots: bool = False
     has_unreadable_lines: bool = False
+    reasoning_tokens: int | None = None
 
 
 def read_trajectory(path: Path, find_screenshot: FindScreenshot) -> Trajectory:
@@ -53,6 +55,17 @@ def read_trajectory(path: Path, find_screenshot: FindScreenshot) -> Trajectory:
             before, after = screenshots.around_decision(event)
             step_number = len(trajectory.steps) + 1
             trajectory.steps.append(_build_step(event, step_number, before, after))
+            reasoning_tokens = number_or_none(
+                nested_value(
+                    event,
+                    *("provider_call", "usage", "completion_tokens_details"),
+                    "reasoning_tokens",
+                )
+            )
+            if reasoning_tokens is not None:
+                trajectory.reasoning_tokens = (trajectory.reasoning_tokens or 0) + int(
+                    reasoning_tokens
+                )
     trajectory.mentions_screenshots = bool(screenshots.file_names)
     return trajectory
 
@@ -119,12 +132,16 @@ def _build_step(
     outcome, problem = read_outcome(event)
     return Step(
         number=step_number,
+        started_at=time_or_none(event.get("started_at")),
         action=read_screen_action(event),
         outcome=outcome,
         problem=problem,
         screen_change=None,
         had_no_effect=False,
         provider_seconds=number_or_none(event.get("provider_seconds")),
+        tool_seconds=_read_tool_seconds(event),
+        provider=text_or_none(nested_value(event, "provider_call", "provider")),
+        tokens=_read_tokens(event),
         message=text_or_none(nested_value(event, "reply", "content")),
         reasoning=text_or_none(nested_value(event, "reply", "reasoning")),
         tool_calls=_read_tool_calls(event),
@@ -143,6 +160,10 @@ def _read_tool_calls(event: dict[str, Any]) -> list[ToolCall]:
     if not isinstance(requested_calls, list):
         return []
     results = _read_tool_results(event)
+    call_seconds = event.get("tool_seconds")
+    if not isinstance(call_seconds, list):
+        # Without a time for each call, only a call on its own can be timed.
+        call_seconds = [_read_tool_seconds(event)] if len(requested_calls) == 1 else []
     return [
         ToolCall(
             tool_name=text_or_none(nested_value(call, "function", "name"))
@@ -152,9 +173,38 @@ def _read_tool_calls(event: dict[str, Any]) -> list[ToolCall]:
             result=_read_payload(results[call_index])
             if call_index < len(results)
             else None,
+            seconds=number_or_none(call_seconds[call_index])
+            if call_index < len(call_seconds)
+            else None,
         )
         for call_index, call in enumerate(requested_calls)
     ]
+
+
+def _read_tool_seconds(event: dict[str, Any]) -> float | None:
+    """The desktop agent only saves the whole step and the model's part of it."""
+    execution_seconds = number_or_none(event.get("execution_seconds"))
+    if execution_seconds is not None:
+        return execution_seconds
+    whole_step = number_or_none(event.get("duration_seconds"))
+    model_part = number_or_none(event.get("provider_seconds"))
+    if whole_step is None or model_part is None:
+        return None
+    return max(0, whole_step - model_part)
+
+
+def _read_tokens(event: dict[str, Any]) -> TokenUsage | None:
+    usage = nested_value(event, "provider_call", "usage")
+    input_tokens = number_or_none(nested_value(usage, "prompt_tokens"))
+    output_tokens = number_or_none(nested_value(usage, "completion_tokens"))
+    if input_tokens is None or output_tokens is None:
+        return None
+    cached = nested_value(usage, "prompt_tokens_details", "cached_tokens")
+    return TokenUsage(
+        input=int(input_tokens),
+        cached=int(number_or_none(cached) or 0),
+        output=int(output_tokens),
+    )
 
 
 def _read_payload(value: Any) -> Any:

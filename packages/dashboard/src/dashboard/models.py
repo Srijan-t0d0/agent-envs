@@ -44,6 +44,22 @@ class ResultGroup(BaseModel):
     model: str | None
     counts: StatusCounts
     cost: RecordedCost
+    median_duration_seconds: float | None
+    median_turns: float | None
+
+
+class Stage(StrEnum):
+    """What a running trial is busy with, in order."""
+
+    STARTING = "starting"
+    AGENT = "agent"
+    GRADING = "grading"
+
+
+class TokenUsage(BaseModel):
+    input: int
+    cached: int  # part of the input, billed at a lower price
+    output: int
 
 
 class TrialSummary(BaseModel):
@@ -58,7 +74,10 @@ class TrialSummary(BaseModel):
     reward: float | None
     cost_usd: float | None
     started_at: datetime | None
-    duration_seconds: float | None
+    duration_seconds: float | None  # from starting the environment to the grade
+    turns: int | None
+    tokens: TokenUsage | None
+    stage: Stage | None  # null unless it is running and its progress was recorded
 
 
 class Rollout(TrialSummary):
@@ -66,6 +85,12 @@ class Rollout(TrialSummary):
 
     job_id: str
     job_name: str
+
+
+class LiveRollout(Rollout):
+    """A rollout in progress. Turns, tokens and cost are what it has used so far."""
+
+    latest_message: str | None  # what the agent last said, or the tool it last used
 
 
 class CheckCounts(BaseModel):
@@ -143,6 +168,7 @@ class ToolCall(BaseModel):
     arguments: JsonValue
     has_result: bool  # false when no result was saved; a result can itself be null
     result: JsonValue
+    seconds: float | None
 
 
 class ScreenAction(BaseModel):
@@ -184,12 +210,16 @@ class StepOutcome(StrEnum):
 
 class Step(BaseModel):
     number: int
+    started_at: datetime | None
     action: ScreenAction | None
     outcome: StepOutcome
     problem: str | None  # the error text of a rejected or failed step
     screen_change: ScreenChange | None  # null when there is no pair of screenshots
     had_no_effect: bool  # input was sent, and nothing visible changed
-    provider_seconds: float | None
+    provider_seconds: float | None  # waiting for the model
+    tool_seconds: float | None  # running its tool calls, which may overlap
+    provider: str | None
+    tokens: TokenUsage | None
     message: str | None
     reasoning: str | None
     tool_calls: list[ToolCall]
@@ -198,6 +228,80 @@ class Step(BaseModel):
     duration_seconds: float | None
     cost_usd: float | None
     terminal_error: str | None
+
+
+class StageTime(BaseModel):
+    name: str
+    seconds: float
+
+
+class Latency(BaseModel):
+    count: int
+    total_seconds: float
+    median_seconds: float
+    slowest_seconds: float
+
+
+class ToolLatency(Latency):
+    tool_name: str
+
+
+class ContainerUsage(BaseModel):
+    name: str
+    cpu_seconds: float  # processor time used; two busy cores use 2 in a second
+    peak_memory_bytes: int
+
+
+class ResourceSample(BaseModel):
+    """All of a trial's containers together, at one moment."""
+
+    seconds: float  # since the trial's first sample
+    cpu_cores: float  # average number of busy cores since the sample before
+    memory_bytes: int
+
+
+class StepUsage(BaseModel):
+    """What the containers used during one step. Samples are a second apart, so for
+    a shorter step this is an estimate."""
+
+    step: int
+    start_seconds: float  # on the same clock as the samples
+    end_seconds: float
+    cpu_seconds: float
+    peak_memory_bytes: int
+
+
+class ResourceUsage(BaseModel):
+    peak_memory_bytes: int  # of all containers at the same moment
+    cpu_seconds: float
+    containers: list[ContainerUsage]
+    samples: list[ResourceSample]
+    steps: list[StepUsage]  # empty when the run did not save when its steps started
+
+
+class RunSetup(BaseModel):
+    """What was run, so that two runs can be compared fairly."""
+
+    agent: str
+    agent_version: str | None
+    model: str | None
+    providers: dict[str, int]  # who served the model, and how many replies each
+    settings: dict[str, JsonValue]  # such as the turn limit
+    task_checksum: str | None  # changes whenever the task's files do
+
+
+class Performance(BaseModel):
+    """What a run took. Anything it did not record is null or left out."""
+
+    setup: RunSetup
+    stages: list[StageTime]
+    model_latency: Latency | None
+    tool_latency: Latency | None  # one entry for each step that used tools
+    tools: list[ToolLatency]
+    tokens: TokenUsage | None
+    reasoning_tokens: int | None  # part of the output
+    cost_usd: float | None
+    resources: ResourceUsage | None
 
 
 class Suspect(StrEnum):

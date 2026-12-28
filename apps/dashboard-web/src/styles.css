@@ -56,6 +56,7 @@
   --color-warn: var(--warn);
   --color-bad: var(--bad);
   --color-focus: var(--focus);
+  --color-series: var(--series);
   --color-code: var(--code);
   --color-syntax-name: var(--syntax-name);
   --color-syntax-string: var(--syntax-string);
@@ -73,6 +74,8 @@
   --warn: oklch(0.48 0.11 65);
   --bad: oklch(0.5 0.19 27);
   --focus: oklch(0.5 0.19 255);
+  /* A measured amount in a chart or bar, with no good or bad to it. */
+  --series: #257de0;
   /* Code and JSON. Each is readable on the code background and on a card. */
   --code: oklch(0.975 0 0);
   --syntax-name: oklch(0.45 0.14 255);
@@ -123,6 +126,7 @@
   --warn: oklch(0.82 0.15 80);
   --bad: oklch(0.72 0.18 22);
   --focus: oklch(0.72 0.14 250);
+  --series: #338ced;
   --code: oklch(0.18 0 0);
   --syntax-name: oklch(0.78 0.11 250);
   --syntax-string: oklch(0.8 0.12 150);
