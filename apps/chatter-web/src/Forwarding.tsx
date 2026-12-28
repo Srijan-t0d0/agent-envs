@@ -273,7 +273,7 @@ export function Forwarding({
       setError("Original conversation is unavailable.");
       return;
     }
-    // MS8: the same workspace permalink as the message's Copy link.
+    // The same workspace permalink as the message's Copy link.
     try {
       await navigator.clipboard.writeText(
         await getPermalink(sourceChannel, sourceTs),
@@ -298,7 +298,7 @@ export function Forwarding({
         .join(", ") + (members.length ? "" : " (you)")
     );
   };
-  // MS7: the listbox is open before typing, with your own DM ("<you> (you)") first.
+  // The listbox is open before typing, with your own DM ("<you> (you)") first.
   const isSelf = (c: Channel) =>
     Boolean(c.is_im && !(c.members ?? []).some((id) => id !== currentUserId));
   const matches = channels

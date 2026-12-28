@@ -42,7 +42,7 @@ const SNIPPET_TYPES: [string, string][] = [
   ["SQL", "sql"],
   ["YAML", "yaml"],
 ];
-/** B6 (CO5): the "Attach a file" dialog's categories. */
+/** The "Attach a file" dialog's categories. */
 const FILE_CATEGORIES: [string, (file: HostedFile) => boolean][] = [
   ["All Files", () => true],
   ["Canvases", () => false],
@@ -300,7 +300,7 @@ export function AttachButton({
   );
 }
 
-/** B6 (CO3): Slack's "Create snippet" dialog; the snippet is shared at once. */
+/** Slack's "Create snippet" dialog; the snippet is shared at once. */
 function SnippetForm({
   channels,
   channelId,
@@ -475,7 +475,7 @@ const dateFormat = {
     formatDateTime(date, { month: "short", day: "numeric", year: "numeric" }),
 };
 
-/** B6 (CO5): Slack's "Attach a file" dialog over the files you can see. */
+/** Slack's "Attach a file" dialog over the files you can see. */
 function FilePicker({
   currentUserId,
   onClose,

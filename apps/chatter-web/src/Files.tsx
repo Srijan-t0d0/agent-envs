@@ -1,5 +1,5 @@
 import { formatDateTime } from "./identity-display";
-// Parity batch 6 (H2): the Files rail view. Left list of categories, search,
+// The Files rail view. Left list of categories, search,
 // type / person filters, sort and per-row More actions. Starred and Recently
 // viewed are personal and kept in this browser (files have no star API).
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -172,7 +172,7 @@ function MoreMenu({
   );
 }
 
-// B7 (SF4): Slack's Filter menu (All / Created by you / Shared with you).
+// Slack's Filter menu (All / Created by you / Shared with you).
 type Owner = "all" | "mine" | "shared";
 const owners: [Owner, string][] = [
   ["all", "All"],
@@ -239,7 +239,7 @@ function OwnerFilter({
   );
 }
 
-/** B7 (SF4): the file viewer (row click) and File details (More actions). */
+/** The file viewer (row click) and File details (More actions). */
 function FileViewer({
   file,
   details,

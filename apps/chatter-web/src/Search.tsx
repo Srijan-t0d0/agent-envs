@@ -95,7 +95,7 @@ function matchDestinations(workspace: Workspace, query: string) {
   return { channels, people };
 }
 
-/** B7 (SF1): the top-bar search is a button that opens the Search dialog (as in Slack). */
+/** The top-bar search is a button that opens the Search dialog (as in Slack). */
 export function SearchBox({
   workspace,
   initial,
@@ -122,7 +122,7 @@ export function SearchBox({
   );
 }
 
-// Parity batch 6 (G1): result types (Messages, DMs, Files, People, Channels,
+// Result types (Messages, DMs, Files, People, Channels,
 // Canvases), Slack's filter bar (From, In, Includes me, Has a link, Threads
 // only, Date, More ▸) and Sort. Filters become search modifiers appended to
 // the typed query, so search.messages/files stay the single source of truth.
@@ -135,7 +135,7 @@ const tabLabels: [Tab, string][] = [
   ["channels", "Channels"],
   ["canvases", "Canvases"],
 ];
-// B7 (SF2): Slack's results toolbar: From, In, Includes me, Has a link,
+// Slack's results toolbar: From, In, Includes me, Has a link,
 // Threads only and More ▾ (checkboxes plus With people / Message has /
 // Message is / Date submenus).
 type DateRange =
@@ -1014,7 +1014,7 @@ export function SearchResults({
   );
 }
 
-// B7 (SF1/SF3): the unified Search dialog, opened by the top-bar search and ⌘K.
+// The unified Search dialog, opened by the top-bar search and ⌘K.
 // Empty query: chips, Recent places, Show search history. Typing: matching
 // conversations, then "Search for: <q>" (runs the full search).
 const HISTORY_LIMIT = 20;

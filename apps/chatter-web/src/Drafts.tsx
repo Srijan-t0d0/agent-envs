@@ -157,7 +157,7 @@ export function Drafts({
       "You"
     );
   }
-  // Batch 7: Slack's Drafts & sent tabs (role=tab), arrow keys move between them.
+  // Slack's Drafts & sent tabs (role=tab), arrow keys move between them.
   const tabEntries: [OutgoingTab, string][] = [
     ["drafts", draftLabel],
     [

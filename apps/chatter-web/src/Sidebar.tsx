@@ -1,4 +1,4 @@
-// Batch 1: the channel sidebar, extracted from App.tsx. Slack parity for
+// The channel sidebar. Slack parity for
 // selection (exactly one current item), nav items, the Channels / Direct
 // messages sections, their context menus and "Manage my sidebar".
 import {
@@ -275,7 +275,7 @@ function MutedIcon() {
   );
 }
 
-/** Integration: batch 4 stars and notification prefs, as the sidebar sees them. */
+/** Stars and notification prefs, as the sidebar sees them. */
 type SidebarPrefs = {
   starred: string[];
   muted: string[];
@@ -293,7 +293,7 @@ export function Sidebar(props: Props) {
   const { workspace, error, unreads, selected, current, dmName } = props;
   const [menu, setMenu] = useState<Opened>();
   const [notice, setNotice] = useState("");
-  const [inviting, setInviting] = useState(false); // B5: Invite people dialog
+  const [inviting, setInviting] = useState(false); // Invite people dialog
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [sort, setSort] = useState<SortOrder>(() =>
     localStorage.getItem("chatter.sidebar.sort") === "recent"
@@ -436,7 +436,7 @@ export function Sidebar(props: Props) {
       .then(() => setNotice(done))
       .catch(() => setNotice("Could not copy to the clipboard."));
   }
-  // B3 MS8: the same workspace host as message permalinks (team.info url).
+  // The same workspace host as message permalinks (team.info url).
   const copyLink = (channel: Channel) =>
     void conversationLink(channel.id).then(
       (url) => copy(url, "Link copied."),
@@ -830,7 +830,7 @@ export function Sidebar(props: Props) {
       </a>
     );
   };
-  // Batch 8 (A5): the workspace name menu.
+  // The workspace name menu.
   const team = workspace?.team ?? "Chatter";
   const workspaceMenu = (): MenuItem[] => [
     { label: "Invite people", onSelect: () => setInviting(true) },
@@ -977,7 +977,7 @@ export function Sidebar(props: Props) {
           {!collapsed.dms ? (
             <>
               <button onClick={props.onCompose}>New direct message</button>
-              {/* B5 (ID9): Invite people opens the same dialog as Directories › Invite People. */}
+              {/* Invite people opens the same dialog as Directories › Invite People. */}
               <button
                 className="sidebar-invite"
                 onClick={() => setInviting(true)}

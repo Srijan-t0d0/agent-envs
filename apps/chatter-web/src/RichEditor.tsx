@@ -85,11 +85,11 @@ type Props = {
   messageLink?: MessageLink | null;
   onRemoveLinkPreview?(): void;
   /** The conversation this composer posts to: enables slash commands and
-   * "Not in channel" mention annotations (batch 5, E3/E6). */
+   * "Not in channel" mention annotations. */
   conversation?: Channel;
-  /** B6 (CO1): ↑ in an empty composer edits your last message; true when handled. */
+  /** ↑ in an empty composer edits your last message; true when handled. */
   onEditLast?(): boolean;
-  /** B6 (CO4): show "Manage drafts" (Save as draft) while the composer has text. */
+  /** Show "Manage drafts" (Save as draft) while the composer has text. */
   manageDrafts?: boolean;
 };
 const esc = (s: string) =>
@@ -836,7 +836,7 @@ export function RichEditor({
   } | null>(null);
   const [typeaheadIndex, setTypeaheadIndex] = useState(0);
   useEffect(() => setTypeaheadIndex(0), [typeahead?.trigger, typeahead?.query]);
-  // E3: channel membership for "Not in channel" annotations, loaded when the
+  // Channel membership for "Not in channel" annotations, loaded when the
   // @ list first opens in a channel (DMs are not annotated).
   const [members, setMembers] = useState<{
     key: string;
@@ -859,7 +859,7 @@ export function RichEditor({
       .catch(() => {});
     return () => controller.abort();
   }, [wantMembers, memberKey]);
-  // E6: slash command feedback, "Only visible to you" as in Slack.
+  // Slash command feedback, "Only visible to you" as in Slack.
   const [slashNotice, setSlashNotice] = useState<{
     text: string;
     error: boolean;
@@ -925,7 +925,7 @@ export function RichEditor({
         if (event.isComposing || event.keyCode === 229) return false;
         if (typeaheadKey.current(event)) return true;
         if (shortcut.current(event)) return true;
-        // B6 (CO7): ⇧⌘Enter creates a text snippet, ⌘O adds a file.
+        // ⇧⌘Enter creates a text snippet, ⌘O adds a file.
         if (
           (event.metaKey || event.ctrlKey) &&
           !event.altKey &&
@@ -941,7 +941,7 @@ export function RichEditor({
           );
           return true;
         }
-        // B6 (CO1): ↑ in an empty composer edits your last message.
+        // ↑ in an empty composer edits your last message.
         if (
           event.key === "ArrowUp" &&
           !event.shiftKey &&
@@ -955,7 +955,7 @@ export function RichEditor({
           event.preventDefault();
           return true;
         }
-        // Integration: Preferences › Advanced "enter_behavior". Default: Enter
+        // Preferences › Advanced "enter_behavior". Default: Enter
         // sends, Shift+Enter adds a line. "newline": Enter adds a line and
         // Cmd/Ctrl+Enter sends. Only composers that send are affected.
         const enterAction =
@@ -1520,7 +1520,7 @@ export function RichEditor({
     typeaheadIndex,
     Math.max(0, typeaheadItems.length - 1),
   );
-  // E6: runs a "/command" instead of sending it. Returns true when handled.
+  // Runs a "/command" instead of sending it. Returns true when handled.
   slashRun.current = () => {
     if (!editor || !conversation || disabled) return false;
     const source = commandSource(last.current.text, last.current.blocks);
@@ -1610,7 +1610,7 @@ export function RichEditor({
     }
     return false;
   };
-  // E4: "@" (and "/") insert the trigger and open the inline listbox, as in Slack.
+  // "@" (and "/") insert the trigger and open the inline listbox, as in Slack.
   const startTrigger = (trigger: "@" | "/") => {
     if (!editor || disabled) return;
     restore();

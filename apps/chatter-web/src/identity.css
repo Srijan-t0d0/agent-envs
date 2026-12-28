@@ -1,4 +1,4 @@
-/* V7 lean: avatar menu, identity dialogs, status/presence marks and the light theme. */
+/* Avatar menu, identity dialogs, status/presence marks and the light theme. */
 .self-menu {
   position: relative;
 }
@@ -249,7 +249,7 @@
   color: #616061;
 }
 
-/* Batch 7: Notifications submenu, sign-out screen, sectioned Preferences,
+/* Notifications submenu, sign-out screen, sectioned Preferences,
    own Profile panel, profile edit links / More menu, directory tabs, invitations. */
 .self-submenu-anchor {
   position: relative;
@@ -468,7 +468,7 @@
   align-items: baseline;
   gap: 4px;
 }
-/* Parity2 B5: preference hints, panel scrolling, status custom end, time selects. */
+/* Preference hints, panel scrolling, status custom end, time selects. */
 .preferences-hint {
   margin: 2px 0 6px;
   color: var(--muted);

@@ -211,7 +211,7 @@ export function RecipientPicker({
           ) : null}
         </div>
       </div>
-      {/* B6 (CO8): Slack has no naming field for new group DMs. */}
+      {/* Slack has no naming field for new group DMs. */}
       {expanded && (!selected || selectedDm) && !busy && ids.length < 8 ? (
         <div
           id="recipient-suggestions"

@@ -32,7 +32,7 @@ export function DirectMessages({
   onNew(): void;
 }) {
   const [filter, setFilter] = useState("");
-  // Batch 6 (H1): Slack's "Unreads" toggle shows only DMs with unread messages.
+  // Slack's "Unreads" toggle shows only DMs with unread messages.
   const [unreadsOnly, setUnreadsOnly] = useState(false);
   const [latest, setLatest] = useState<Record<string, Message | null>>({});
   const dms = workspace.channels.filter(
@@ -175,7 +175,7 @@ export function DirectMessages({
   );
 }
 
-/** Placeholder for the "Agents & tools" rail item (not part of this slice). */
+/** Placeholder for the "Agents & tools" rail item. */
 export function AgentsAndTools() {
   return (
     <div className="people-view dms-view">

@@ -1,4 +1,4 @@
-// Parity batch 4: conversation star toggle and per-conversation notification
+// Conversation star toggle and per-conversation notification
 // menu, shared by the channel header, its "More channel actions" menu and the
 // Details dialog. Changes are broadcast on window as
 // "chatter:channel-prefs-changed" (detail: ChannelPrefs) so other surfaces
@@ -70,7 +70,7 @@ export function useChannelPrefs(channel: string) {
             : { notifications: choice, muted: false },
         ),
       ),
-    // B1 (CH4/CH5): direct mute toggle, "Temporarily mute…", Advanced settings.
+    // Direct mute toggle, "Temporarily mute…", Advanced settings.
     setMuted: (muted: boolean) =>
       run(() => saveChannelPrefs(channel, { muted })),
     muteFor: (period: "1h" | "tomorrow") =>
@@ -396,7 +396,7 @@ export async function copyText(text: string): Promise<boolean> {
   }
 }
 
-/** B1 (CH4): the bell's More options › Advanced settings dialog (changes apply live). */
+/** The bell's More options › Advanced settings dialog (changes apply live). */
 function AdvancedSettings({
   control,
   label,

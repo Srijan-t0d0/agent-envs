@@ -431,7 +431,7 @@
   cursor: default;
 }
 
-/* Parity batch 4: header star/bell/search/actions, tab menu, notification prefs. */
+/* Header star/bell/search/actions, tab menu, notification prefs. */
 .channel-header .star-toggle,
 .header-icon-button {
   display: grid;
@@ -645,7 +645,7 @@
   font-size: 12px;
 }
 
-/* --- B1: channel & conversation management (parity 2) --- */
+/* --- Channel & conversation management --- */
 .channel-popup-hint {
   display: block;
   font-size: 12px;

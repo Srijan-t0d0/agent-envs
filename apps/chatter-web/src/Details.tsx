@@ -31,7 +31,7 @@ type Props = {
   onManage(method: string, args: Record<string, unknown>): Promise<boolean>;
   managementError: string;
   managementUnknown: boolean;
-  /** Batch 4: open on this tab (overrides initialMembers). */
+  /** Open on this tab (overrides initialMembers). */
   initialTab?: "about" | "members" | "settings" | "tabs";
   notificationDefault?: ChannelNotificationLevel;
 };
@@ -63,7 +63,7 @@ export function Details({
     archiveButton.current?.focus();
   }
   const [confirmArchive, setConfirmArchive] = useState(false);
-  // B1 (CH2, CH3): "Delete channel?" / "Change to a private channel?" dialogs.
+  // "Delete channel?" / "Change to a private channel?" dialogs.
   const [danger, setDanger] = useState<"delete" | "private">();
   const [deleteChecked, setDeleteChecked] = useState(false);
   const [tab, setTab] = useState<
@@ -101,7 +101,7 @@ export function Details({
     isChannel || channel.is_mpim
       ? (["about", "members", "apps", "tabs", "settings"] as const)
       : (["about", "tabs"] as const);
-  // B1 (CH6/CH7): 1:1 DM About shows the other person; "Add people to this
+  // 1:1 DM About shows the other person; "Add people to this
   // conversation" opens a new group DM.
   const imOther = channel.is_im
     ? ((channel.members ?? []).find((id) => id !== currentUserId) ??
@@ -941,7 +941,7 @@ export function Details({
   );
 }
 
-/** B1: a small modal confirm used by Delete channel / Change to private. */
+/** A small modal confirm used by Delete channel / Change to private. */
 function ConfirmDialog({
   title,
   children,
@@ -1003,7 +1003,7 @@ function ConfirmDialog({
   );
 }
 
-/** B1 (CH7): "Add people to this conversation" — picks people and opens a new
+/** "Add people to this conversation" — picks people and opens a new
  * group DM with everyone (the original DM stays). */
 function AddToConversation({
   users,

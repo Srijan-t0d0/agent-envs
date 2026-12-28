@@ -1,4 +1,4 @@
-// Parity2 B2 (KB1–KB5): Slack's global keyboard shortcuts and the rows the
+// Slack's global keyboard shortcuts and the rows the
 // ⌘/ "Keyboard Shortcuts" panel lists. Message-level keys live in ChannelView.
 import { useEffect, useRef } from "react";
 

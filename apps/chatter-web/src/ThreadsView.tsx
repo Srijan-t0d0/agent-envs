@@ -1,4 +1,4 @@
-// Parity batch 3 (F1): Slack's "Threads" view. Lists the threads the user
+// Slack's "Threads" view. Lists the threads the user
 // follows (newest reply first) with unread state, "Open in channel" links and
 // an inline reply composer per thread.
 import { useEffect, useState } from "react";

@@ -1,4 +1,4 @@
-/* V6 lean: Later view, pins and saved/pinned message markers. */
+/* Later view, pins and saved/pinned message markers. */
 .later-row {
   border-bottom: 1px solid #ffffff14;
   padding-bottom: 6px;
@@ -72,7 +72,7 @@
   opacity: 0.8;
   margin: 2px 0;
 }
-/* Batch 6: To-dos and Saved views (header actions, filters, menus). */
+/* To-dos and Saved views (header actions, filters, menus). */
 .later-header {
   display: flex;
   align-items: center;
@@ -175,7 +175,7 @@
   font-size: 16px;
   margin: 12px 0 4px;
 }
-/* B4 (AT1/AT4/AT5): Add To-do dialog, submenus, due labels. */
+/* Add To-do dialog, submenus, due labels. */
 .later-toolbar-actions {
   display: flex;
   gap: 8px;

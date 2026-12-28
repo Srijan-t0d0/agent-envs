@@ -1,6 +1,6 @@
-// Parity batch 8: the workspace rail and top-bar chrome, extracted from App.tsx.
-// A2 rail tabs (role=tab), A3 "+" Create new menu, A6 Back / Forward / History,
-// A8 Help panel, A9 focus mode and A10 the rail tab context menu.
+// The workspace rail and top-bar chrome.
+// Rail tabs (role=tab), "+" Create new menu, Back / Forward / History,
+// Help panel, focus mode and the rail tab context menu.
 import {
   useEffect,
   useRef,
@@ -426,7 +426,7 @@ function CustomizeTabs({
   );
 }
 
-// A6: Back / Forward / History. Same-document entries come from the Navigation
+// Back / Forward / History. Same-document entries come from the Navigation
 // API where the browser has it; traversals fire popstate, which App handles.
 type NavEntry = { key: string; url: string | null; index: number };
 type NavigationLike = {
@@ -563,7 +563,7 @@ export function HistoryControls({ describe }: { describe(url: URL): string }) {
   );
 }
 
-// A8: the Help panel (a flyout from the top bar's help button).
+// The Help panel (a flyout from the top bar's help button).
 const HELP_TOPICS: { title: string; body: string }[] = [
   {
     title: "Send a message",
@@ -622,7 +622,7 @@ function ShortcutList() {
   );
 }
 
-// KB5: ⌘/ toggles Slack's right-side "Keyboard Shortcuts" panel (not modal).
+// ⌘/ toggles Slack's right-side "Keyboard Shortcuts" panel (not modal).
 function ShortcutsPanel({ onClose }: { onClose(): void }) {
   return (
     <aside

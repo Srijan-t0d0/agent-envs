@@ -468,7 +468,7 @@ button.rich-mention {
   background: var(--accent, #1164a3);
   color: #fff;
 }
-/* Batch 5: slash command list, command feedback, mention annotations. */
+/* Slash command list, command feedback, mention annotations. */
 .rich-typeahead-description {
   display: block;
   font-size: 12px;
@@ -585,7 +585,7 @@ button.rich-mention {
   gap: 8px;
 }
 
-/* B6 (CO4): composer "Manage drafts" menu, opening upward. */
+/* Composer "Manage drafts" menu, opening upward. */
 .manage-drafts {
   position: relative;
   display: inline-flex;
@@ -602,7 +602,7 @@ button.rich-mention {
   white-space: nowrap;
 }
 
-/* B6 (CO3/CO5): Create snippet and Attach a file dialogs. */
+/* Create snippet and Attach a file dialogs. */
 .snippet-dialog .snippet-check input,
 .snippet-dialog .attach-files-owner input {
   width: auto;

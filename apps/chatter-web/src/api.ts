@@ -13,7 +13,7 @@ export type Channel = {
   is_member: boolean;
   num_members: number;
   created?: number;
-  /** B1 (CH9): creator id for the channel intro. */
+  /** Creator id for the channel intro. */
   creator?: string;
   is_im?: boolean;
   is_mpim?: boolean;
@@ -65,11 +65,11 @@ export type LiveMessage = {
   files?: ChatFile[];
   pinned_by?: string;
   is_starred?: boolean;
-  /** Parity batch 3: a thread reply also sent to the channel (subtype thread_broadcast). */
+  /** A thread reply also sent to the channel (subtype thread_broadcast). */
   broadcast?: boolean;
-  /** Parity batch 3: thread roots only — whether the viewer follows the thread. */
+  /** Thread roots only — whether the viewer follows the thread. */
   subscribed?: boolean;
-  /** B3 TH6: thread roots — ts of the newest reply. */
+  /** Thread roots — ts of the newest reply. */
   latest_reply?: string;
 } & (
   | { subtype?: undefined }
@@ -161,7 +161,7 @@ export type Preferences = {
   enter_behavior: "send" | "newline";
   vip_users: string[];
   timezone: string;
-  // B5 (parity2): Notifications, Availability, Home, Language & region, Advanced.
+  // Notifications, Availability, Home, Language & region, Advanced.
   thread_replies?: boolean;
   vip_override?: boolean;
   activity_dms?: boolean;
@@ -200,7 +200,7 @@ export type Workspace = {
   emojiNames: string[];
   recentChannels: string[];
   preferences: Preferences;
-  /** Batch 4: conversation stars and notification prefs (bootstrap). */
+  /** Conversation stars and notification prefs (bootstrap). */
   starredChannels?: string[];
   mutedChannels?: string[];
   channelNotifications?: Record<string, ChannelNotificationLevel>;
@@ -1215,7 +1215,7 @@ export async function manageChannel(
   method: string,
   args: Record<string, unknown>,
 ): Promise<string | undefined> {
-  // B1 (CH2, CH3): Slack's admin-only channel actions live on /ui routes.
+  // Slack's admin-only channel actions live on /ui routes.
   if (method === "delete" || method === "convertToPrivate") {
     await jsonPost(
       method === "delete"
@@ -1623,7 +1623,7 @@ export async function postMessage(
   draft?: SavedDraft,
   fileIds: string[] = [],
 ): Promise<LiveMessage> {
-  // Parity batch 3 (F5): the thread composer's "Also send to #channel".
+  // The thread composer's "Also send to #channel".
   const broadcast = Boolean(
     threadTs && replyBroadcast.has(`${channel}:${threadTs}`),
   );
@@ -1690,7 +1690,7 @@ export type ActivityItem = {
   user: string;
   text: string;
   unread: boolean;
-  /** Batch 6: reaction entries only. */
+  /** Reaction entries only. */
   reaction?: string;
   reaction_id?: number;
 };
@@ -1700,7 +1700,7 @@ export type ActivityFilter =
   | "mentions"
   | "threads"
   | "reactions";
-/** Batch 6: per-row mark read/unread, or every unread entry of a tab. */
+/** Per-row mark read/unread, or every unread entry of a tab. */
 export async function markActivity(items: ActivityItem[], read: boolean) {
   await request("/ui/activity-mark", {
     method: "POST",
@@ -1749,7 +1749,7 @@ export function tsBefore(ts: string): string {
   return `${value / 1_000_000n}.${(value % 1_000_000n).toString().padStart(6, "0")}`;
 }
 
-// V5 lean: Slack-shaped search over the caller's conversations.
+// Slack-shaped search over the caller's conversations.
 export type SearchMatch = {
   channel: string;
   ts: string;
@@ -1773,7 +1773,7 @@ export async function searchMessages(
     page: String(page),
     count: String(count),
   });
-  // Batch 6: Most relevant / Newest / Oldest.
+  // Most relevant / Newest / Oldest.
   if (sort === "score") params.set("sort", "score");
   if (sort === "oldest") params.set("sort_dir", "asc");
   const body = await request(`/api/search.messages?${params}`, { signal });
@@ -1810,7 +1810,7 @@ export async function searchFiles(
     .filter((file): file is HostedFile => file.mode === "hosted");
 }
 
-// V6 lean: saved items (stars), pins and reminders.
+// Saved items (stars), pins and reminders.
 function jsonPost(path: string, body: Record<string, unknown>) {
   return request(path, {
     method: "POST",
@@ -1850,7 +1850,7 @@ export async function setSavedCompleted(
     ...(todo === undefined ? {} : { todo }),
   });
 }
-/** Batch 6: move a saved item between the To-dos (todo) and Saved views. */
+/** Move a saved item between the To-dos (todo) and Saved views. */
 export async function setTodoKind(
   channel: string,
   timestamp: string,
@@ -1858,7 +1858,7 @@ export async function setTodoKind(
 ) {
   await jsonPost("/ui/saved-state", { channel, timestamp, todo });
 }
-/** Batch 6: "todo" = To-dos view, "saved" = Saved view, "all" = both (legacy Later). */
+/** "todo" = To-dos view, "saved" = Saved view, "all" = both (legacy Later). */
 export type SavedKind = "all" | "todo" | "saved";
 export type SavedState = "in_progress" | "completed";
 export type SavedEntry = {
@@ -1999,7 +1999,7 @@ export async function rescheduleReminder(id: string, time: string) {
   );
 }
 
-// V7 lean: identity and preferences.
+// Identity and preferences.
 export type ProfileFields = Partial<{
   real_name: string;
   display_name: string;
@@ -2013,7 +2013,7 @@ export type ProfileFields = Partial<{
   about_me: string;
   start_date: string;
 }>;
-// Batch 7: Invite People to the workspace; each address becomes a pending member.
+// Invite People to the workspace; each address becomes a pending member.
 export async function inviteToWorkspace(emails: string[]): Promise<User[]> {
   const body = await jsonPost("/ui/invite", { emails });
   return Array.isArray(body.invited) ? (body.invited as User[]) : [];
@@ -2040,7 +2040,7 @@ export async function savePreferences(
   };
 }
 
-// Parity batch 2 (D8): More actions › Copy link.
+// More actions › Copy link.
 export async function getPermalink(
   channel: string,
   ts: string,
@@ -2050,7 +2050,7 @@ export async function getPermalink(
   return string(body.permalink);
 }
 
-// Batch 1: sidebar state (closed DMs). Returns the DMs currently hidden.
+// Sidebar state (closed DMs). Returns the DMs currently hidden.
 export async function loadClosedConversations(
   signal?: AbortSignal,
 ): Promise<string[]> {
@@ -2069,7 +2069,7 @@ export async function setConversationClosed(
   return array(body.closed).map(string);
 }
 
-// Parity batch 4: conversation stars (stars.add with only `channel`) and
+// Conversation stars (stars.add with only `channel`) and
 // per-conversation notification prefs (private /ui/channel-prefs).
 export type ChannelNotificationLevel =
   | "default"
@@ -2081,7 +2081,7 @@ export type ChannelPrefs = {
   starred: boolean;
   notifications: ChannelNotificationLevel;
   muted: boolean;
-  // B1 (CH4): temporary mute end (seconds) and Advanced settings flags.
+  // Temporary mute end (seconds) and Advanced settings flags.
   muted_until?: number | null;
   desktop?: boolean;
   mobile?: boolean;
@@ -2139,7 +2139,7 @@ export async function conversationLink(channel: string): Promise<string> {
   return `${url.replace(/\/?$/, "/")}archives/${channel}`;
 }
 
-// --- Parity batch 3: thread follow state, Threads view, reply_broadcast ---
+// --- Thread follow state, Threads view, reply_broadcast ---
 const replyBroadcast = new Set<string>();
 /** The thread composer's "Also send to #channel" state, read by postMessage. */
 export function setReplyBroadcast(
@@ -2230,7 +2230,7 @@ export async function postThreadReply(
   return posted;
 }
 
-// B4 (AT1–AT6): To-dos (free-text to-dos, due dates, Clean up) and Activity Clear.
+// To-dos (free-text to-dos, due dates, Clean up) and Activity Clear.
 export type TodoEntry = SavedEntry & {
   /** Free-text to-dos only (Add To-do dialog); message to-dos have none. */
   id?: string;
@@ -2344,7 +2344,7 @@ export async function clearActivityBefore(ts: string) {
   await jsonPost("/ui/activity-clear", { before: ts });
 }
 
-// --- B6 (composer & threads): reply channel copy (TH1) ---
+// --- Reply channel copy ---
 /** "Send reply to this channel" (true) / "Remove reply from channel…" (false) for an own thread reply. */
 export async function setReplyChannelCopy(
   channel: string,
@@ -2360,7 +2360,7 @@ export async function setReplyChannelCopy(
   if (updated.deleted) throw new Error("Unconfirmed message response.");
   return updated;
 }
-/** B4 (AT6): reminders with the reminded message's text and author. */
+/** Reminders with the reminded message's text and author. */
 export type ReminderRow = ReminderEntry & {
   message?: { user: string; text: string; unavailable: boolean };
 };
@@ -2394,7 +2394,7 @@ export async function loadReminderRows(
     };
   });
 }
-/** B6 (CO3): upload a snippet and, optionally, share it with a comment (files.upload channels/initial_comment). */
+/** Upload a snippet and, optionally, share it with a comment (files.upload channels/initial_comment). */
 export async function uploadSnippet(
   file: File,
   title: string,

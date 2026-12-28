@@ -85,7 +85,7 @@ type Props = {
   scheduleAction?: ReactNode;
   onClose(): void;
   onParent(message: Message): void;
-  /** B6 (TH1): a reply's channel copy was added or removed. */
+  /** A reply's channel copy was added or removed. */
   onBroadcastChange?(message: LiveMessage): void;
 };
 
@@ -131,7 +131,7 @@ export function ThreadView({
 }: Props) {
   const sourceChannel = channels.find((item) => item.id === channel);
   const [messages, setMessages] = useState<Message[]>();
-  // Parity batch 3: follow state (D7/F4), "Also send to #channel" (F5).
+  // Follow state, "Also send to #channel".
   const [followOverride, setFollowOverride] = useState<boolean>();
   const [broadcast, setBroadcast] = useState(false);
   const [notice, setNotice] = useState("");
@@ -282,7 +282,7 @@ export function ThreadView({
       });
   };
   const replyNotifications = { following, toggle: toggleFollowing };
-  // B6 (TH1): "Send reply to this channel" / "Remove reply from channel…".
+  // "Send reply to this channel" / "Remove reply from channel…".
   const [removing, setRemoving] = useState<LiveMessage | null>(null);
   const changeChannelCopy = (message: LiveMessage, on: boolean) =>
     setReplyChannelCopy(channel, message.ts, on).then(
@@ -647,7 +647,7 @@ export function ThreadView({
 }
 
 /**
- * B6 (CO1): ↑ in an empty composer edits your last message, via the
+ * ↑ in an empty composer edits your last message, via the
  * message row's own "E" shortcut. Returns false when there is none.
  */
 export function editLastMessage(
@@ -684,7 +684,7 @@ function editLastReply(
   return editLastMessage(list, "[data-thread-ts]", own?.ts);
 }
 
-/** B6 (TH1): Slack's "Remove from channel" confirmation for a reply's channel copy. */
+/** Slack's "Remove from channel" confirmation for a reply's channel copy. */
 export function RemoveFromChannelDialog({
   message,
   users,

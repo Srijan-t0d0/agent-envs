@@ -44,7 +44,7 @@ import { AttachButton, PendingChips, type PendingFile } from "./Attachments";
 import { hasRichContent, type RichBlocks } from "./rich-text";
 
 type Props = {
-  /** Batch 7: the self-DM intro's "Edit Profile" opens the profile editor. */
+  /** The self-DM intro's "Edit Profile" opens the profile editor. */
   onEditProfile?(): void;
   initialThread?: string;
   messageTarget: string | null;
@@ -81,14 +81,14 @@ type Props = {
   forwardRows: Message[];
   onForwardRowsApplied(rows: Message[]): void;
   onMessageChannel(id: string, ts?: string): void;
-  /** V6: jump to a message (optionally in its thread) in this channel. */
+  /** Jump to a message (optionally in its thread) in this channel. */
   onOpenMessage?(thread: string | undefined, ts: string): void;
   messageEpoch: number;
   metadataEpoch: number;
   onMessagePerson(id: string): void;
   existingDm: ExistingDm;
   onDetails(members: boolean): void;
-  /** Batch 4: open Details on a given tab, run header channel actions. */
+  /** Open Details on a given tab, run header channel actions. */
   onDetailsTab?(tab: import("./ChannelHeader").DetailsTab): void;
   onManage?(method: string, args: Record<string, unknown>): Promise<boolean>;
   notificationDefault?: import("./api").ChannelNotificationLevel;
@@ -131,7 +131,7 @@ const dayFormat = {
 function dateOf(ts: string): Date {
   return new Date(Number(ts.split(".")[0]) * 1000);
 }
-// B3 TH6: "Last reply today at 3:45 PM" (yesterday / on <date> otherwise).
+// "Last reply today at 3:45 PM" (yesterday / on <date> otherwise).
 function lastReplyLabel(ts: string, worldTime: number): string {
   const date = dateOf(ts);
   const day = dayFormat.format(date);
@@ -144,7 +144,7 @@ function lastReplyLabel(ts: string, worldTime: number): string {
         : `on ${formatDateTime(date, { month: "long", day: "numeric" })}`;
   return `Last reply ${relative} at ${formatClock(date)}`;
 }
-// B3 MS2: ↑/↓ move focus between messages; ⇧⌘\ reacts to the last message.
+// ↑/↓ move focus between messages; ⇧⌘\ reacts to the last message.
 function messageRows(list: Element): HTMLElement[] {
   return [
     ...list.querySelectorAll<HTMLElement>("article[data-message-ts][tabindex]"),
@@ -241,7 +241,7 @@ export function ChannelView({
   const [profile, setProfile] = useState<User>();
   const [profileError, setProfileError] = useState("");
   const profileOpener = useRef<HTMLButtonElement>(null);
-  // Parity batch 3 (D7): "Turn off notifications for replies" on thread roots.
+  // "Turn off notifications for replies" on thread roots.
   const [followOverrides, setFollowOverrides] = useState<
     Record<string, boolean>
   >({});
@@ -318,7 +318,7 @@ export function ChannelView({
   ]);
   const timeline = useRef<HTMLElement>(null);
   const editor = useRef<HTMLDivElement>(null);
-  // B6 (TH1): a reply's channel copy, added from the thread or removed here.
+  // A reply's channel copy, added from the thread or removed here.
   const [removingCopy, setRemovingCopy] = useState<LiveMessage | null>(null);
   const [copyEpoch, setCopyEpoch] = useState(0);
   const applyChannelCopy = (updated: LiveMessage, reloadThread = false) => {
@@ -336,7 +336,7 @@ export function ChannelView({
         },
     );
   };
-  // B3 MS2: ⇧⌘\ opens the reaction picker on the latest message.
+  // ⇧⌘\ opens the reaction picker on the latest message.
   useEffect(() => {
     if (embedded) return;
     const onKey = (event: KeyboardEvent) => {
@@ -742,7 +742,7 @@ export function ChannelView({
     <>
       {!embedded ? (
         <>
-          {/* Parity batch 4: header, notifications, search, actions, tabs. */}
+          {/* Header, notifications, search, actions, tabs. */}
           <ChannelHeader
             channel={channel}
             users={users}
@@ -896,7 +896,7 @@ export function ChannelView({
                           "This is the beginning of your direct message history."
                         )
                       ) : (
-                        // B1 (CH9): Slack's channel intro.
+                        // Slack's channel intro.
                         <>
                           {channel.creator === currentUserId
                             ? "You"

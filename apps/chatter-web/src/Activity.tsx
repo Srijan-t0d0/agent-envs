@@ -19,9 +19,9 @@ import { ChoiceMenu, MenuButton } from "./Later";
 import { reminderPresets, writeClipboard } from "./MessageMenu";
 import "./activity.css";
 
-// Parity batch 6 (G3): All / DMs / Mentions / Threads tabs plus tabs added
+// All / DMs / Mentions / Threads tabs plus tabs added
 // from "+" (Reactions); Unreads toggle, search, Detailed/Dense.
-// B4 (AT2/AT3): row Clear / More actions, Select all + Select options with
+// Row Clear / More actions, Select all + Select options with
 // "Mark selected as read" / "Clear selected", Settings and the Filters dialog.
 const baseFilters: [ActivityFilter, string][] = [
   ["all", "All"],
@@ -100,7 +100,7 @@ function storedShow(): Show {
 const keyOf = (item: ActivityItem) =>
   `${item.kind}:${item.channel}:${item.ts}:${item.reaction_id ?? ""}`;
 
-/** B4 (AT3): Filters → dialog "Filter by"; choices apply to the list at once. */
+/** Filters → dialog "Filter by"; choices apply to the list at once. */
 function FilterDialog({
   chosen,
   cleared,

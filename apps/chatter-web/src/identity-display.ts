@@ -1,4 +1,4 @@
-// V7 lean: the signed-in user's preferences plus shared name/time/status helpers.
+// The signed-in user's preferences plus shared name/time/status helpers.
 // App owns the preference state and calls applyPreferences before rendering,
 // so plain render-time reads here always see the current values.
 import { defaultPreferences, type Preferences, type User } from "./api";
@@ -20,7 +20,7 @@ export function preferences() {
   return current;
 }
 
-// Batch 7: components outside the Preferences dialog (the VIP toggle on a
+// Components outside the Preferences dialog (the VIP toggle on a
 // profile) save preferences too; App registers the sink that stores them.
 let sink: ((preferences: Preferences) => void) | undefined;
 export function setPreferencesSink(

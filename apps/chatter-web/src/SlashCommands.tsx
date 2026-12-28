@@ -1,5 +1,5 @@
 import { formatDateTime } from "./identity-display";
-// Slack-style built-in slash commands for the message composer (batch 5, E6).
+// Slack-style built-in slash commands for the message composer.
 // Every command is wired to an existing backend method; nothing here invents
 // server state.
 import {
@@ -101,7 +101,7 @@ export const SLASH_COMMANDS: SlashCommand[] = [
   },
 ];
 
-/** B6 (CO2): built-in shortcut rows listed after the "/" commands, as in Slack. */
+/** Built-in shortcut rows listed after the "/" commands, as in Slack. */
 export type SlashShortcut = {
   id: string;
   label: string;

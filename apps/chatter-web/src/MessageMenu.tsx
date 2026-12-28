@@ -1,4 +1,4 @@
-// Parity batch 2: Slack's message hover toolbar actions and the More actions
+// Slack's message hover toolbar actions and the More actions
 // menu. Reusable by any message surface (channel list, thread pane).
 import {
   useEffect,
@@ -55,7 +55,7 @@ export async function writeClipboard(text: string) {
 
 function openSavedView(view: "todos" | "saved" = "todos") {
   const url = new URL(window.location.href);
-  // Batch 6: Add to-do lands in To-dos (?view=todos), Add to saved in Saved (?view=saved).
+  // Add to-do lands in To-dos (?view=todos), Add to saved in Saved (?view=saved).
   url.searchParams.set("view", view);
   url.searchParams.delete("message");
   url.searchParams.delete("thread");
@@ -64,7 +64,7 @@ function openSavedView(view: "todos" | "saved" = "todos") {
   window.dispatchEvent(new PopStateEvent("popstate"));
 }
 
-// Messages only carry is_starred, so to-dos (batch 6: a kind of saved item)
+// Messages only carry is_starred, so to-dos (a kind of saved item)
 // are looked up once per page (shared by every message) to label the toolbar.
 let completedTodos: Promise<Map<string, boolean>> | null = null;
 function todoState(channel: string, ts: string) {
@@ -369,7 +369,7 @@ function clockLabel(minutes: number) {
   return `${hour % 12 || 12}:${String(minutes % 60).padStart(2, "0")} ${hour < 12 ? "AM" : "PM"}`;
 }
 
-/** MS1: Slack's `Custom…` reminder dialog — When (date) + Time (quarter hours), in the user's zone. */
+/** Slack's `Custom…` reminder dialog — When (date) + Time (quarter hours), in the user's zone. */
 export function ReminderDialog({
   onSave,
   onClose,
@@ -785,7 +785,7 @@ export function MessageMenu({
     };
   }, [open]);
 
-  // D13 / MS2: single-key shortcuts on the focused or hovered message.
+  // Single-key shortcuts on the focused or hovered message.
   const shortcut = useRef<(event: KeyboardEvent) => boolean>(() => false);
   shortcut.current = (event) => {
     if (

@@ -1,4 +1,4 @@
-// Parity batch 4: the conversation header (star, name, topic, pins, members,
+// The conversation header (star, name, topic, pins, members,
 // notifications, in-channel search, "More channel actions") and the tab row
 // with its "+" (Add a tab) menu.
 import { useEffect, useState, type ReactNode } from "react";
@@ -78,7 +78,7 @@ export function ChannelHeader({
   const isIm = Boolean(channel.is_im);
   const otherId =
     (channel.members ?? []).find((id) => id !== currentUserId) ?? currentUserId;
-  // B1 (CH13): one member count everywhere — people only, like the Members tab.
+  // One member count everywhere — people only, like the Members tab.
   const [memberCount, setMemberCount] = useState<number>();
   useEffect(() => {
     if (isDm) return;
@@ -95,7 +95,7 @@ export function ChannelHeader({
     return () => controller.abort();
   }, [channel.id, channel.num_members, isDm, users]);
   const shownCount = memberCount ?? channel.num_members;
-  // B1 (CH14): the Pins tab appears once something is pinned.
+  // The Pins tab appears once something is pinned.
   const [pins, setPins] = useState<PinEntry[]>([]);
   const [pinsOpen, setPinsOpen] = useState(false);
   const [pinsRefresh, setPinsRefresh] = useState(0);
@@ -166,7 +166,7 @@ export function ChannelHeader({
             <span>Huddle</span>
           </Unavailable>
           {isIm ? (
-            // B1 (CH5): 1:1 DMs get a direct mute toggle, not the 3-radio menu.
+            // 1:1 DMs get a direct mute toggle, not the 3-radio menu.
             <button
               type="button"
               className="header-icon-button"

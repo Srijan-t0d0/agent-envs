@@ -11,7 +11,7 @@ type Props = {
   error: string;
   onClose(): void;
   onCreate(): void;
-  /** B1 (CH8): names already used, for the inline "already taken" error. */
+  /** Names already used, for the inline "already taken" error. */
   taken?: string[];
 };
 

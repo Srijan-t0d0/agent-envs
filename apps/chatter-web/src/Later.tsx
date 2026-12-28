@@ -54,7 +54,7 @@ function plain(
   );
 }
 
-// Parity batch 6 (F2/F3): "Add to-do" items live in the To-dos rail view
+// "Add to-do" items live in the To-dos rail view
 // (?view=todos; the old ?view=later is an alias) and "Add to saved" items in
 // the sidebar's Saved view (?view=saved). Both are saved items (stars) of a
 // different kind; see /ui/saved?kind=todo|saved.
@@ -154,7 +154,7 @@ export function MenuButton({
 }
 
 type Choice = { label: string; checked: boolean; toggle(): void };
-/** B4 (AT5): a menu of checkboxes or radios that stays open while choosing. */
+/** A menu of checkboxes or radios that stays open while choosing. */
 export function ChoiceMenu({
   label,
   ariaLabel,
@@ -510,7 +510,7 @@ function SavedRows({
 /** The To-do dialog's "Add reminder" choice: a preset/custom time and its label. */
 type ReminderChoice = { time: string; label: string } | null;
 
-/** B4 (AT1): To-dos › Add To-do → dialog "To-do" (free text + optional reminder). */
+/** To-dos › Add To-do → dialog "To-do" (free text + optional reminder). */
 function AddTodoDialog({
   onClose,
   onAdd,
@@ -651,7 +651,7 @@ function matches(item: TodoEntry, filter: TodoFilter) {
   return item.due === 0;
 }
 
-/** Batch 6 (F2) + B4 (AT1/AT4/AT5/AT6): the "To-dos" rail view and its Reminders tab. */
+/** The "To-dos" rail view and its Reminders tab. */
 export function TodosView({
   workspace,
   onOpen,
@@ -1162,7 +1162,7 @@ export function TodosView({
           ) : null}
           <ul className="activity-list" aria-label="Reminders">
             {reminders?.map((item) => {
-              // B4 (AT6): a message reminder shows the message itself, not "this message".
+              // A message reminder shows the message itself, not "this message".
               const message = item.message;
               const label = message
                 ? message.unavailable
@@ -1257,7 +1257,7 @@ export function TodosView({
   );
 }
 
-/** Batch 6 (F3): the sidebar "Saved" view: items from "Add to saved". */
+/** The sidebar "Saved" view: items from "Add to saved". */
 export function SavedView({
   workspace,
   onOpen,

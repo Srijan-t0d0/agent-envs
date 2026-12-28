@@ -1,4 +1,4 @@
-/* Parity batch 6 (H2): Files rail view with a category list. */
+/* Files rail view with a category list. */
 .files-browser {
   display: flex;
   gap: 0;
@@ -173,7 +173,7 @@
   padding: 3px 10px;
   cursor: pointer;
 }
-/* B7 (SF4): Filter menu, file viewer and File details. */
+/* Filter menu, file viewer and File details. */
 .files-owner > button {
   border: 1px solid #ffffff40 !important;
   font-size: 13px !important;

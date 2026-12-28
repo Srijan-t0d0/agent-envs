@@ -784,7 +784,7 @@ button {
   color: #b9a6bf;
   font-size: 11px;
 }
-/* Batch 1: sidebar sections, nav items and context menus. */
+/* Sidebar sections, nav items and context menus. */
 .sidebar-manage,
 .sidebar-header > button[aria-label="New message"] {
   border: 0;
@@ -1872,12 +1872,12 @@ button {
   font-size: 12px;
 }
 
-/* V3 lean: unreads, mark read/unread and Activity. */
+/* Unreads, mark read/unread and Activity. */
 .channel-list a.is-unread {
   color: #fff;
   font-weight: 900;
 }
-/* Integration: muted conversations are dimmed with a muted bell; starred list. */
+/* Muted conversations are dimmed with a muted bell; starred list. */
 .channel-list a.is-muted:not([aria-current="page"]) {
   opacity: 0.5;
 }

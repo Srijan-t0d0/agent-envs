@@ -12,7 +12,7 @@ type Props = {
   onCancel(): void;
   onInvite(ids: string[]): void;
   onReplace(ids: string[]): void;
-  /** B1 (CH1): opened right after Create; the footer offers "Skip for Now". */
+  /** Opened right after Create; the footer offers "Skip for Now". */
   afterCreate?: boolean;
   /** Admins/owners get Slack's "Add all members of <workspace>" choice. */
   team?: string;

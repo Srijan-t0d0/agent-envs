@@ -1,4 +1,4 @@
-// V7 lean: avatar menu, Edit profile, Set a status and Preferences dialogs.
+// Avatar menu, Edit profile, Set a status and Preferences dialogs.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   endSnooze,

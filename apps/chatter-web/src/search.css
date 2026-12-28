@@ -125,7 +125,7 @@
   box-shadow: inset 3px 0 0 #e8a723;
   transition: background 0.5s;
 }
-/* Parity batch 6 (G1): clear button, filter bar and sort. */
+/* Clear button, filter bar and sort. */
 .search-clear {
   border: 0;
   background: none;
@@ -192,7 +192,7 @@
   background: #1164a3;
   color: #fff;
 }
-/* B7 (SF1–SF3): top-bar trigger, Search dialog, results toolbar menus, empty state. */
+/* Top-bar trigger, Search dialog, results toolbar menus, empty state. */
 .search-trigger {
   flex: 1;
   min-width: 0;

@@ -1,4 +1,4 @@
-/* Parity batch 3: thread pane header, hover toolbar and the Threads view. */
+/* Thread pane header, hover toolbar and the Threads view. */
 .thread-message:hover .message-actions,
 .thread-message:focus-within .message-actions {
   display: flex;
@@ -104,7 +104,7 @@
   cursor: pointer;
 }
 
-/* Threads view (F1) */
+/* Threads view */
 .threads-view {
   flex: 1;
   min-width: 0;
@@ -187,7 +187,7 @@
   margin-top: 8px;
 }
 
-/* B6 (TH2): a reply also sent to the channel. */
+/* A reply also sent to the channel. */
 .thread-broadcast-label {
   display: block;
   margin-top: 2px;
@@ -201,7 +201,7 @@
 .thread-broadcast-label:hover {
   text-decoration: underline;
 }
-/* B6 (TH1): "Remove from channel" confirmation. */
+/* "Remove from channel" confirmation. */
 .remove-from-channel-preview {
   margin: 0;
   padding: 8px 12px;

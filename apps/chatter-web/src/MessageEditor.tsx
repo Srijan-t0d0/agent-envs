@@ -63,17 +63,17 @@ export function MessageEditor({
     opener: HTMLButtonElement,
   ): void;
   onMarkUnread?(): void;
-  /** V6: enables saved / to-do / reminder / copy link (and Pin when canPin). */
+  /** Enables saved / to-do / reminder / copy link (and Pin when canPin). */
   channelId?: string;
   canPin?: boolean;
   /**
-   * Parity batch 2: leading hover-toolbar buttons (reaction, reply in thread).
+   * Leading hover-toolbar buttons (reaction, reply in thread).
    * When given, this component renders Slack's full hover toolbar
    * (… Forward, Add to-do, More actions); otherwise only More actions.
    */
   hoverActions?: ReactNode;
   replyNotifications?: { following: boolean; toggle(): void } | null;
-  /** Passed through to MessageMenu's extraItems slot (B6 thread broadcast items). */
+  /** Passed through to MessageMenu's extraItems slot (thread broadcast items). */
   extraItems?: { key: string; label: string; run(): void; danger?: boolean }[];
 }) {
   const [mode, setMode] = useState<"view" | "edit" | "delete">("view");
@@ -400,7 +400,7 @@ export function MessageEditor({
   );
 }
 
-/** MS6: Slack's `Delete message` confirmation with a preview of the message. */
+/** Slack's `Delete message` confirmation with a preview of the message. */
 function DeleteMessageDialog({
   message,
   author,

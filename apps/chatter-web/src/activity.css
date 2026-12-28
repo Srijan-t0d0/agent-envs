@@ -1,4 +1,4 @@
-/* Parity batch 6 (G3): Activity toolbar, "+" tabs and per-row mark read. */
+/* Activity toolbar, "+" tabs and per-row mark read. */
 .activity-tabs-row {
   display: flex;
   align-items: center;
@@ -107,7 +107,7 @@
 .activity-view.is-dense .activity-item {
   padding: 5px 12px;
 }
-/* B4 (AT2/AT3): header Actions, row hover buttons, selection, Filter by dialog. */
+/* Header Actions, row hover buttons, selection, Filter by dialog. */
 .activity-header {
   display: flex;
   align-items: center;

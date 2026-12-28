@@ -1,4 +1,4 @@
-/* Parity batch 8: rail tabs, Create new, focus mode, history and Help panel. */
+/* Rail tabs, Create new, focus mode, history and Help panel. */
 .rail-tabs {
   display: flex;
   flex-direction: column;
@@ -184,7 +184,7 @@
   justify-content: flex-end;
   gap: 8px;
 }
-/* KB5: the ⌘/ Keyboard Shortcuts panel docks on the right, below the top bar. */
+/* The ⌘/ Keyboard Shortcuts panel docks on the right, below the top bar. */
 .shortcuts-panel {
   position: fixed;
   z-index: 54;

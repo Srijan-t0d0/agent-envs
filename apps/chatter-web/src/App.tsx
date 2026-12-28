@@ -201,7 +201,7 @@ function outgoingTabFromUrl(): OutgoingTab {
   const tab = new URLSearchParams(window.location.search).get("tab");
   return tab === "sent" || tab === "scheduled" ? tab : "drafts";
 }
-/** Batch 6: "todos" for ?view=todos (and the legacy ?view=later), "saved" for ?view=saved. */
+/** "todos" for ?view=todos (and the legacy ?view=later), "saved" for ?view=saved. */
 function laterFromUrl(): "todos" | "saved" | null {
   const url = new URL(window.location.href);
   const view = url.searchParams.get("view");
@@ -349,11 +349,11 @@ export function App() {
   const [messageReadError, setMessageReadError] = useState(-1);
   const [messageReadAttempt, setMessageReadAttempt] = useState(0);
   const [workspace, setWorkspace] = useState<Workspace>();
-  // V7: apply the signed-in user's preferences before any child renders.
+  // Apply the signed-in user's preferences before any child renders.
   if (workspace) applyPreferences(workspace.preferences);
   const [identityModal, setIdentityModal] = useState<IdentityModal>();
   const [identityVersion, setIdentityVersion] = useState(0);
-  // Batch 7: preferences saved outside the Preferences dialog (VIP toggles).
+  // Preferences saved outside the Preferences dialog (VIP toggles).
   useEffect(() => {
     setPreferencesSink((preferences) =>
       setWorkspace((old) => (old ? { ...old, preferences } : old)),
@@ -365,7 +365,7 @@ export function App() {
     setIdentityVersion((value) => value + 1);
     void refreshWorkspace(new AbortController().signal).catch(() => undefined);
   }
-  // Batch 5: slash commands (/status, /away, /dnd) change identity outside App.
+  // Slash commands (/status, /away, /dnd) change identity outside App.
   useEffect(() => {
     const onChanged = () => {
       setIdentityVersion((value) => value + 1);
@@ -385,7 +385,7 @@ export function App() {
   );
   const [channelDirectory, setChannelDirectory] = useState(false);
   const [createChannel, setCreateChannel] = useState(false);
-  // B1 (CH1/CH9): the "Add people to channel" dialog after Create / intro card.
+  // The "Add people to channel" dialog after Create / intro card.
   const [addPeopleTo, setAddPeopleTo] = useState<{
     id: string;
     afterCreate: boolean;
@@ -397,7 +397,7 @@ export function App() {
         afterCreate: false,
       });
     const onPrefs = () => setIdentityModal("preferences");
-    // B1 (CH7): Details › "Add people to this conversation" opened a group DM.
+    // Details › "Add people to this conversation" opened a group DM.
     const onOpen = (event: Event) =>
       void openConversationRef.current(String((event as CustomEvent).detail));
     window.addEventListener("chatter:add-people", onAdd);
@@ -578,7 +578,7 @@ export function App() {
     return value;
   }
   const [composers, setComposers] = useState<Record<string, ComposeState>>({});
-  // V4 lean: pending uploads per composer key; a file posts only on send.
+  // Pending uploads per composer key; a file posts only on send.
   const [attachments, setAttachments] = useState<Record<string, PendingFile[]>>(
     {},
   );
@@ -810,7 +810,7 @@ export function App() {
       [id]: (current[id] ?? 0) + 1,
     }));
   }
-  // V3 lean: read state, Activity and cross-client freshness via polling.
+  // Read state, Activity and cross-client freshness via polling.
   const [unreads, setUnreads] = useState<Record<string, ReadState>>({});
   const [activityUnread, setActivityUnread] = useState(0);
   const [activityKey, setActivityKey] = useState(0);
@@ -822,14 +822,14 @@ export function App() {
     () => new URLSearchParams(window.location.search).get("view") === "files",
   );
   const [filesKey, setFilesKey] = useState(0);
-  // Batch 6: To-dos rail view (?view=todos; ?view=later is an alias) and the
+  // To-dos rail view (?view=todos; ?view=later is an alias) and the
   // sidebar Saved view (?view=saved) share showLater; laterKind picks one.
   const [showLater, setShowLater] = useState(() => laterFromUrl() !== null);
   const [laterKind, setLaterKind] = useState<"todos" | "saved">(
     () => laterFromUrl() ?? "todos",
   );
   const [laterKey, setLaterKey] = useState(0);
-  // Parity batch 3 (F1): Threads view (?view=threads). Other navigations
+  // Threads view (?view=threads). Other navigations
   // rewrite ?view=, so the URL decides whether it shows (like search).
   const [showThreads, setShowThreads] = useState(
     () => new URLSearchParams(window.location.search).get("view") === "threads",
@@ -859,7 +859,7 @@ export function App() {
   const [showAgents, setShowAgents] = useState(
     () => new URLSearchParams(window.location.search).get("view") === "agents",
   );
-  // V5 lean: search results view (?view=search&q=) and the Cmd/Ctrl+K switcher.
+  // Search results view (?view=search&q=) and the Cmd/Ctrl+K switcher.
   const [searchQuery, setSearchQuery] = useState<string | null>(() =>
     searchFromUrl(),
   );
@@ -1949,7 +1949,7 @@ export function App() {
         !updated.channels.some((c) => c.id === args.channel)
       )
         setDetails(undefined);
-      // B1 (CH2): a deleted channel is gone; move to #general like Slack.
+      // A deleted channel is gone; move to #general like Slack.
       if (method === "delete" && navigation === navigationGeneration.current) {
         const next =
           updated.channels.find((c) => c.id === "C0000GEN") ??
@@ -2019,7 +2019,7 @@ export function App() {
     url.searchParams.set("view", "search");
     url.searchParams.set("q", query);
     clearSearchParams(url);
-    // B7: filters chosen in the Search dialog (chips) seed the results view.
+    // Filters chosen in the Search dialog (chips) seed the results view.
     for (const [name, value] of Object.entries(params))
       url.searchParams.set(name, value);
     url.searchParams.delete("message");
@@ -2194,7 +2194,7 @@ export function App() {
           : showAgents
             ? "agents"
             : "home";
-  // Batch 1 (A1): exactly one sidebar item is current. It mirrors the main
+  // Exactly one sidebar item is current. It mirrors the main
   // pane's render order, so a nav view (Drafts & sent, Saved, Directories)
   // replaces the open conversation and other views highlight nothing.
   const sidebarCurrent: SidebarCurrent = threadsView
@@ -2239,7 +2239,7 @@ export function App() {
     clearSearchParams(url);
     window.history.replaceState(window.history.state, "", url);
   }
-  /** Parity batch 3 (F1): batch 1 wires the sidebar "Threads" item to this. */
+  /** Opens the Threads view, from the sidebar item or the keyboard. */
   function openThreads() {
     closeSidebarViews();
     setShowThreads(true);
@@ -2259,7 +2259,7 @@ export function App() {
       setCreateChannel(true);
     }
   }
-  // B6 (CO2): composer "/" shortcut rows that open App-level views.
+  // Composer "/" shortcut rows that open App-level views.
   const slashShortcut = useRef<(id: string) => void>(() => {});
   slashShortcut.current = (id) => {
     if (id === "browse" || id === "create") openChannelBrowser(id === "create");
@@ -2274,7 +2274,7 @@ export function App() {
     window.addEventListener("chatter:shortcut", onShortcut);
     return () => window.removeEventListener("chatter:shortcut", onShortcut);
   }, []);
-  /** Batch 8 (A6): a label for a history entry's URL, for the History menu. */
+  /** A label for a history entry's URL, for the History menu. */
   function describeUrl(url: URL): string {
     const params = url.searchParams;
     const view = params.get("view");
@@ -2308,7 +2308,7 @@ export function App() {
       workspace?.channels[0];
     if (home) navigateChannel(home);
   }
-  // Parity2 B2 (KB1–KB4): global keyboard shortcuts (handlers in shortcuts.ts).
+  // Global keyboard shortcuts (handlers in shortcuts.ts).
   function openRailTab(tab: RailTabId) {
     if (tab === "home") openHome();
     else if (tab === "dms" || tab === "agents") openRailView(tab);
