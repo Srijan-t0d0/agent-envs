@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import "./channel-management.css";
-import { ChannelBrowser } from "./ChannelBrowser";
+import { ChannelDirectory } from "./ChannelDirectory";
 import { SidebarResizer } from "./SidebarResizer";
 import "./drafts.css";
 import {
@@ -21,7 +21,7 @@ import { ThreadsView } from "./ThreadsView";
 import { AgentsAndTools, DirectMessages } from "./DirectMessages";
 import { FilesView } from "./Files";
 import { ForwardingLayer } from "./ForwardingLayer";
-import { DirectoryTabs, People } from "./People";
+import { People } from "./People";
 import {
   IdentityLayer,
   SelfMenu,
@@ -44,14 +44,14 @@ import {
 } from "./Search";
 import { Details } from "./Details";
 import { Sidebar, type SidebarCurrent } from "./Sidebar";
-import { CreateChannel } from "./CreateChannel";
 import { InvitePeople } from "./InvitePeople";
 import { RecipientPicker } from "./RecipientPicker";
 import { Icon } from "./icons";
 import { Drafts, type OutgoingTab } from "./Drafts";
 import { DraftStatus, useDrafts } from "./useDrafts";
 import { useComposeDrafts } from "./useComposeDrafts";
-import { RichEditor } from "./RichEditor";
+import { NewMessageBlank } from "./NewMessageBlank";
+import { ScheduledEditActions } from "./ScheduledEditActions";
 import { hasRichContent } from "./rich-text";
 import { ScheduleButton, scheduledTime, useScheduled } from "./Scheduling";
 import {
@@ -188,7 +188,6 @@ export function App() {
     const target = updated.channels.find((c) => c.id === id);
     if (target) navigateChannel(target);
   };
-  const createChannelButton = useRef<HTMLButtonElement>(null);
   const [channelSearch, setChannelSearch] = useState("");
   const [directory, setDirectory] = useState(
     () => new URLSearchParams(window.location.search).get("view") === "people",
@@ -1560,73 +1559,18 @@ export function App() {
             }}
           />
         ) : channelDirectory ? (
-          <div className="people-view">
-            <header>
-              <h1>Directories</h1>
-              <DirectoryTabs />
-            </header>
-            <div className="people-search">
-              <label>
-                Search channels
-                <input
-                  type="search"
-                  value={channelSearch}
-                  onChange={(e) => setChannelSearch(e.target.value)}
-                />
-              </label>
-              <button
-                ref={createChannelButton}
-                onClick={() => {
-                  navigationGeneration.current++;
-                  management.createForm.show();
-                }}
-              >
-                Create Channel
-              </button>
-            </div>
-            {management.createForm.open ? (
-              <CreateChannel
-                team={workspace.team}
-                taken={workspace.channels
-                  .filter((c) => !c.is_im && !c.is_mpim)
-                  .map((c) => c.name)}
-                name={management.createForm.name}
-                onName={management.createForm.setName}
-                isPrivate={management.createForm.isPrivate}
-                onPrivacy={management.createForm.setPrivate}
-                pending={management.pending}
-                unknown={management.unknown}
-                error={management.error}
-                onClose={() => {
-                  navigationGeneration.current++;
-                  management.createForm.close();
-                  createChannelButton.current?.focus();
-                }}
-                onCreate={() =>
-                  void management
-                    .manage("create", {
-                      name: management.createForm.name,
-                      is_private: management.createForm.isPrivate,
-                    })
-                    .then((ok) => {
-                      const id = new URLSearchParams(
-                        window.location.search,
-                      ).get("channel");
-                      if (ok && id) setAddPeopleTo({ id, afterCreate: true });
-                    })
-                }
-              />
-            ) : null}
-            <ChannelBrowser
-              channels={workspace.channels}
-              search={channelSearch}
-              onOpen={(e, c) => {
-                setChannelDirectory(false);
-                navigate(e, c);
-              }}
-              onManage={management.manage}
-            />
-          </div>
+          <ChannelDirectory
+            workspace={workspace}
+            management={management}
+            navigationGeneration={navigationGeneration}
+            search={channelSearch}
+            onSearch={setChannelSearch}
+            onOpen={(event, channel) => {
+              setChannelDirectory(false);
+              navigate(event, channel);
+            }}
+            onCreated={(id) => setAddPeopleTo({ id, afterCreate: true })}
+          />
         ) : picking &&
           composeDraft.deleted &&
           !dmPending &&
@@ -1886,59 +1830,26 @@ export function App() {
                 }
                 editActions={
                   picking && composeDraft.scheduled_id ? (
-                    <>
-                      <button
-                        type="submit"
-                        className="schedule-primary"
-                        disabled={
-                          composer.pending || Boolean(composeEntry.error)
-                        }
-                      >
-                        Save changes
-                      </button>
-                      <div className="edit-schedule-options">
-                        <button
-                          key={composeId}
-                          ref={editOptionsTrigger}
-                          type="button"
-                          aria-expanded={editOptions}
-                          onClick={() => setEditOptions(!editOptions)}
-                        >
-                          Message options
-                        </button>
-                        {editOptions ? (
-                          <div className="edit-schedule-menu">
-                            <button
-                              type="button"
-                              disabled={
-                                dmPending || Boolean(composeEntry.error)
-                              }
-                              onClick={() => {
-                                setEditOptions(false);
-                                setSendConfirmation({
-                                  id: composeId,
-                                  scheduledId: composeDraft.scheduled_id!,
-                                  navigation: navigationGeneration.current,
-                                  destination: channel.name,
-                                  opener: editOptionsTrigger.current,
-                                });
-                              }}
-                            >
-                              Send now
-                            </button>
-                            <button
-                              type="button"
-                              disabled={
-                                dmPending || Boolean(composeEntry.error)
-                              }
-                              onClick={() => void editScheduledAction("cancel")}
-                            >
-                              Save to drafts
-                            </button>
-                          </div>
-                        ) : null}
-                      </div>
-                    </>
+                    <ScheduledEditActions
+                      draftId={composeId}
+                      open={editOptions}
+                      onOpenChange={setEditOptions}
+                      trigger={editOptionsTrigger}
+                      saveDisabled={
+                        composer.pending || Boolean(composeEntry.error)
+                      }
+                      actionsDisabled={dmPending || Boolean(composeEntry.error)}
+                      onSendNow={() =>
+                        setSendConfirmation({
+                          id: composeId,
+                          scheduledId: composeDraft.scheduled_id!,
+                          navigation: navigationGeneration.current,
+                          destination: channel.name,
+                          opener: editOptionsTrigger.current,
+                        })
+                      }
+                      onSaveToDrafts={() => void editScheduledAction("cancel")}
+                    />
                   ) : undefined
                 }
                 threadScheduleAction={(ts) => (
@@ -1984,59 +1895,11 @@ export function App() {
                 onThreadSend={(ts) => void composers.send(channel.id, ts)}
               />
             ) : picking ? (
-              <div className="new-message-empty">
-                <div className="new-message-empty-copy">
-                  <strong>Draft a message, without distractions</strong>
-                  <p>Select a recipient to start a message.</p>
-                </div>
-                <div className="composer-area">
-                  <div className="composer">
-                    <RichEditor
-                      currentUserId={workspace.userId}
-                      label="Message (select a recipient first)"
-                      placeholder="Start a new message"
-                      text={composer.draft}
-                      blocks={composer.blocks}
-                      messageLink={composeDraft.message_link}
-                      onRemoveLinkPreview={
-                        composeDraft.message_link
-                          ? () =>
-                              composeDrafts.change(composeId, {
-                                message_link: {
-                                  ...composeDraft.message_link!,
-                                  preview: null,
-                                  preview_enabled: false,
-                                },
-                              })
-                          : undefined
-                      }
-                      users={workspace.users}
-                      channels={workspace.channels}
-                      onChange={(text, blocks) =>
-                        composeDrafts.change(composeId, { text, blocks })
-                      }
-                      actions={
-                        composeDraft.scheduled_id ? (
-                          <>
-                            <button
-                              type="button"
-                              className="schedule-primary"
-                              disabled
-                            >
-                              Save changes
-                            </button>
-                            <div className="edit-schedule-options">
-                              <button type="button" disabled>
-                                Message options
-                              </button>
-                            </div>
-                          </>
-                        ) : undefined
-                      }
-                    />
-                  </div>
-                </div>
-              </div>
+              <NewMessageBlank
+                workspace={workspace}
+                draft={composeDraft}
+                onChange={(change) => composeDrafts.change(composeId, change)}
+              />
             ) : (
               <div className="state-panel">
                 <h1>Channel unavailable</h1>
