@@ -96,11 +96,50 @@ engine status
 | `chatter-tools.json`, `chatter-screen.json`, `desktop.json` | the first script of each agent passes, the second fails |
 | `gitea-near-misses.json` | all fail |
 
-None of them calls a model. The engine does not count memory: run desktops one at a time,
-because each may take 1.5 GB.
+None of them calls a model. `--max-running` goes up to 16 with Docker and 200 in a
+cluster. The engine does not count memory: run desktops one at a time, because each may
+take 1.5 GB.
+
+A job is one JSON file. Its paths are relative to where you run `submit`:
+
+```json
+{
+  "tasks": ["tasks/refund-over-limit"],
+  "agents": [{"kind": "solution"}, {"kind": "nothing"}],
+  "repeats": 5,
+  "retries": 2
+}
+```
+
+### When a world breaks
+
+With `retries`, an attempt whose world broke (`setup_error`, `verification_error` or
+`interrupted`) is queued again in a new world, up to that many times. The old attempt
+stays as evidence, and the new one names it as its `predecessor`. What an agent did is
+never tried again: that would hide its failures. An engine that is stopped leaves the new
+attempts in the queue for the next `run`.
+
+An attempt that could not be cleaned up gets `needs_attention`. It may still hold its
+containers, so it takes one of the `--max-running` places. By default one of them stops
+all work. `--max-stuck 3` goes on while there are at most three; with more, something is
+really broken, and the engine stops. `reconcile ID` cleans one up.
 
 `cancel ID` stops an attempt, `retry ID` runs a finished one again in a new world, and
 `export` packs the results after checking them for keys and passwords.
+
+### Read the results
+
+`status` prints every attempt. `status --summary` prints counts for each task and agent:
+
+| Count | Attempts |
+| --- | --- |
+| `attempts`, `by_status` | all of them, and how they ended |
+| `graded`, `passed` | those with a grade, and those of them that passed |
+| `broken_worlds` | those whose world broke; they are not failures |
+| `retried` | those that a newer attempt replaces |
+
+`agent_error` and `execution_error` have no grade and are only in `by_status`. Look at
+them before you compare agents.
 
 ## What rebuilding it took
 
@@ -114,8 +153,8 @@ what happens when something goes wrong:
 - **The engine itself can be killed.** Every program and container is written down in
   `attempt.json` before it is started. The next `run` finds them there and removes them.
 - **Process ids are reused.** Recovery stops a program only if its id, start time and
-  attempt id all match. Otherwise the attempt gets `needs_attention`, and no new work
-  starts until a person runs `reconcile ID`.
+  attempt id all match. Otherwise the attempt gets `needs_attention`, and a
+  person has to run `reconcile ID`.
 
 | Module | Job |
 | --- | --- |
@@ -129,14 +168,15 @@ what happens when something goes wrong:
 | `attempt.py` | the order of the steps |
 | `receipt.py`, `processes.py` | write down what was started, and stop it |
 | `queue.py`, `supervisor.py` | keep jobs in SQLite and run them |
+| `summary.py` | count how attempts ended |
 | `recovery.py` | clean up after an engine that was killed |
 | `export.py` | pack results without secrets |
 
 ## What Harbor does that this does not
 
-Hosted sandboxes, ready-made agents, a results viewer, automatic retries, tasks with
-several steps, limits on a container's network, and graders that share the agent's
-container. It runs only tasks with a Compose file.
+Hosted sandboxes, ready-made agents, a results viewer, tasks with several steps,
+limits on a container's network, and graders that share the agent's container. It runs
+only tasks with a Compose file.
 
 ## Tests
 
