@@ -89,137 +89,20 @@ import {
   type RichBlocks,
 } from "./rich-text";
 import { ScheduleButton, scheduledTime, useScheduled } from "./Scheduling";
+import { ForwardLinkUnavailable } from "./ForwardLinkUnavailable";
+import {
+  MissingMessageTarget,
+  UnconfirmedMessageTargetRead,
+  readForwardTarget,
+} from "./messageTarget";
+import { SendConfirmation } from "./SendConfirmation";
+import {
+  laterFromUrl,
+  outgoingTabFromUrl,
+  searchFromUrl,
+  selectedFromUrl,
+} from "./urlState";
 
-function ForwardLinkUnavailable({
-  onClose,
-  onRestoreFocus,
-  onRetry,
-}: {
-  onClose(): void;
-  onRestoreFocus(): void;
-  onRetry?(): void;
-}) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const element = dialog.current;
-    element?.showModal();
-    return () => {
-      if (element?.open) element.close();
-      onRestoreFocus();
-    };
-  }, []);
-  return (
-    <dialog
-      ref={dialog}
-      className="forward-dialog"
-      aria-labelledby="forward-link-error"
-      onCancel={(event) => {
-        event.preventDefault();
-        onClose();
-      }}
-    >
-      <h2 id="forward-link-error">
-        {onRetry
-          ? "Could not read this link"
-          : "We’re unable to open this link"}
-      </h2>
-      <p>
-        {onRetry
-          ? "The message has not been checked. Try reading it again."
-          : "This link opens a message or conversation that you don’t have access to, or that’s been deleted."}
-      </p>
-      {onRetry ? (
-        <button type="button" onClick={onRetry}>
-          Retry
-        </button>
-      ) : null}
-      <button type="button" autoFocus onClick={onClose}>
-        Close
-      </button>
-    </dialog>
-  );
-}
-
-class MissingMessageTarget extends Error {}
-class UnconfirmedMessageTargetRead extends Error {}
-
-async function readForwardTarget(
-  channel: string,
-  ts: string,
-  thread: string | null,
-  signal?: AbortSignal,
-): Promise<Message> {
-  let cursor = "";
-  let parent: string | undefined;
-  let candidate: Message | undefined;
-  let liveChild = false;
-  const seen = new Set<string>();
-  do {
-    const page = await loadReplies(channel, ts, cursor, signal).catch(
-      (reason) => {
-        if (
-          reason instanceof ApiRejection &&
-          reason.message === "thread_not_found"
-        )
-          throw new MissingMessageTarget();
-        if (!(reason instanceof ApiRejection))
-          throw new UnconfirmedMessageTargetRead();
-        throw reason;
-      },
-    );
-    if (!parent) {
-      const first = page.messages[0];
-      if (!first || first.thread_ts !== first.ts)
-        throw new Error("unavailable");
-      parent = first.ts;
-      if (thread === null ? parent !== ts : parent !== thread)
-        throw new Error("unavailable");
-    }
-    for (const row of page.messages) {
-      if (row.thread_ts !== parent) throw new Error("unavailable");
-      if (row.ts === ts) candidate = row;
-      if (row.ts !== parent && !row.deleted) liveChild = true;
-    }
-    cursor = page.nextCursor;
-    if (cursor && seen.has(cursor)) throw new Error("unavailable");
-    if (cursor) seen.add(cursor);
-  } while (
-    cursor &&
-    (!candidate || (candidate.deleted && ts === parent && !liveChild))
-  );
-  if (
-    !candidate ||
-    (candidate.deleted &&
-      !((thread === null || thread === ts) && parent === ts && liveChild))
-  )
-    throw new MissingMessageTarget();
-  if (ts !== parent && thread !== parent) throw new Error("unavailable");
-  return candidate;
-}
-
-function outgoingTabFromUrl(): OutgoingTab {
-  const tab = new URLSearchParams(window.location.search).get("tab");
-  return tab === "sent" || tab === "scheduled" ? tab : "drafts";
-}
-/** "todos" for ?view=todos (and the legacy ?view=later), "saved" for ?view=saved. */
-function laterFromUrl(): "todos" | "saved" | null {
-  const url = new URL(window.location.href);
-  const view = url.searchParams.get("view");
-  if (view === "later") {
-    // Old links keep working: redirect ?view=later to ?view=todos in place.
-    url.searchParams.set("view", "todos");
-    window.history.replaceState(window.history.state, "", url);
-    return "todos";
-  }
-  return view === "todos" || view === "saved" ? view : null;
-}
-function searchFromUrl(): string | null {
-  const params = new URLSearchParams(window.location.search);
-  return params.get("view") === "search" ? (params.get("q") ?? "") : null;
-}
-function selectedFromUrl(): string | null {
-  return new URLSearchParams(window.location.search).get("channel");
-}
 const noForwardRows: Message[] = [];
 type ComposeState = {
   draft: string;
@@ -235,72 +118,6 @@ const emptyComposer: ComposeState = {
   error: "",
   confirmed: [],
 };
-
-function SendConfirmation({
-  destination,
-  busy,
-  blocked,
-  onClose,
-  onSend,
-  onRestoreFocus,
-}: {
-  destination: string;
-  busy: boolean;
-  blocked: boolean;
-  onClose(): void;
-  onRestoreFocus(): void;
-  onSend(): void;
-}) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const element = dialog.current;
-    element?.showModal();
-    return () => {
-      if (element?.open) element.close();
-      onRestoreFocus();
-    };
-  }, []);
-  return (
-    <dialog
-      ref={dialog}
-      className="draft-delete"
-      aria-label="Send now?"
-      onCancel={(event) => {
-        event.preventDefault();
-        if (!busy) onClose();
-      }}
-    >
-      <header>
-        <h2>Send now?</h2>
-        <button aria-label="Close" disabled={busy} onClick={onClose}>
-          ×
-        </button>
-      </header>
-      <p>Are you sure you want to send this message to {destination} now?</p>
-      {blocked ? (
-        <p role="alert">
-          Send not available. Close and check the draft or Scheduled before
-          trying again.
-        </p>
-      ) : null}
-      <div className="draft-delete-actions">
-        <button disabled={busy} onClick={onClose}>
-          Send Later
-        </button>
-        <button disabled={busy} onClick={onClose}>
-          Cancel
-        </button>
-        <button
-          disabled={busy || blocked}
-          className="schedule-primary"
-          onClick={onSend}
-        >
-          Send Now
-        </button>
-      </div>
-    </dialog>
-  );
-}
 
 export function App() {
   const drafts = useDrafts();
