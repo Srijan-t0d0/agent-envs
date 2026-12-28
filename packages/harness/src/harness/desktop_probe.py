@@ -18,10 +18,10 @@ from typing import Any
 
 import httpx
 
-from harness.desktop import HEIGHT, WIDTH
 from harness.desktop_agent import SYSTEM, TOOLS, to_pixels
 from harness.evidence import observation_message, sanitize, save
 from harness.openrouter import OpenRouterProvider
+from harness.png import HEIGHT, WIDTH
 from harness.protocol import decision, decision_snapshot, strict_object
 from harness.provider import Message, Provider
 

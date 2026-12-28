@@ -13,9 +13,7 @@ from pydantic import ValidationError
 
 from harness.desktop import (
     ACTION,
-    HEIGHT,
     KEYS,
-    WIDTH,
     Action,
     Click,
     DoubleClick,
@@ -29,6 +27,7 @@ from harness.desktop import (
 )
 from harness.desktop_files import Tree
 from harness.evidence import observation_message, sanitize, save
+from harness.png import HEIGHT, WIDTH
 from harness.protocol import (
     ProtocolError,
     decision,

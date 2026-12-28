@@ -5,12 +5,9 @@ resources run only in the sandbox's isolated daemon; worker output is untrusted.
 """
 
 import asyncio
-import base64
 import json
 import re
-import struct
 import uuid
-import zlib
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -21,12 +18,11 @@ from harness.errors import (
     WorkerOutputError,
     WorkerProtocolError,
 )
+from harness.png import png_bytes
 from harness.protocol import ProtocolError, strict_object
 from harness.provider import Message
 from harness.sandbox import Sandbox
 
-# Bound image and memory consumption before trusting any worker output.
-MAX_IMAGE = 4 * 1024 * 1024  # Maximum image bytes.
 MEMORY = 768 * 1024 * 1024  # Container memory limit.
 # Unexpected environment names fail closed instead of forwarding ambient credentials/proxies.
 ALLOWED_ENVIRONMENT = {  # Permitted environment names.
@@ -53,79 +49,6 @@ except OSError as error:
     vsock_blocked=error.errno in (errno.EPERM,errno.EACCES,errno.EAFNOSUPPORT,errno.EPROTONOSUPPORT)
 print(json.dumps({'uid':os.getuid(),'seccomp':status['Seccomp'].strip(),'no_new_privileges':status['NoNewPrivs'].strip(),'effective_caps':status['CapEff'].strip(),'up_interfaces':[name for _,name in socket.if_nameindex() if int(Path('/sys/class/net',name,'flags').read_text(),16)&1],'route_lines':len(Path('/proc/net/route').read_text().splitlines()),'vsock_blocked':vsock_blocked,'cgroup':{name:Path('/sys/fs/cgroup',name).read_text().strip() for name in ('memory.max','memory.swap.max','pids.max','cpu.max')}}))
 """
-
-
-# Validate PNG structure, not pixel truth.
-def png_bytes(encoded: str) -> bytes:
-    """Validate bounded PNG structure/decompression, not the truth of its pixels."""
-    if len(encoded) > (MAX_IMAGE + 2) // 3 * 4:
-        raise WorkerProtocolError("image limit")
-    try:
-        data = base64.b64decode(encoded, validate=True)  # Decode supplied image.
-        if len(data) > MAX_IMAGE or data[:8] != b"\x89PNG\r\n\x1a\n":
-            raise ValueError("PNG required")
-        offset, pixels = 8, bytearray()  # Track chunks and pixels.
-        header = False  # Header validation status.
-        ended = False  # Terminal chunk status.
-        channels = 0  # Color channels per pixel.
-        # Accept only the expected viewport header, pixel chunks, and a clean end.
-        while offset < len(data):
-            if offset + 12 > len(data):
-                raise ValueError("truncated PNG")
-            size = struct.unpack_from(">I", data, offset)[0]  # Payload length.
-            end = offset + 12 + size  # Chunk boundary.
-            if end > len(data):
-                raise ValueError("truncated PNG chunk")
-            kind = data[offset + 4 : offset + 8]  # Chunk type.
-            body = data[offset + 8 : offset + 8 + size]  # Chunk payload.
-            # Stored checksum.
-            crc = struct.unpack_from(">I", data, offset + 8 + size)[0]
-            if zlib.crc32(kind + body) != crc:
-                raise ValueError("PNG checksum")
-            if not header:
-                if kind != b"IHDR" or size != 13:
-                    raise ValueError("PNG header")
-                # Decode viewport header fields.
-                width, height, depth, color, compression, filtering, interlace = (
-                    struct.unpack(">IIBBBBB", body)
-                )
-                if (width, height, depth, compression, filtering, interlace) != (
-                    1280,
-                    720,
-                    8,
-                    0,
-                    0,
-                    0,
-                ) or color not in {2, 6}:
-                    raise ValueError("viewport PNG required")
-                channels = 3 if color == 2 else 4  # RGB or RGBA channels.
-                header = True  # Header validation succeeded.
-            elif kind == b"IHDR":
-                raise ValueError("duplicate PNG header")
-            elif kind == b"IDAT":
-                pixels.extend(body)
-            elif kind == b"IEND":
-                if size or end != len(data):
-                    raise ValueError("PNG trailing data")
-                ended = True  # Record terminal chunk.
-            else:
-                # Native viewport captures need no ancillary profiles/text; reject compressed bombs.
-                raise ValueError("unsupported PNG chunk")
-            offset = end  # Advance to next chunk.
-        if not header or not ended:
-            raise ValueError("incomplete PNG")
-        # Cap decompression to the exact expected raster and validate row filters.
-        expected = 720 * (1280 * channels + 1)  # Expected raster bytes.
-        inflater = zlib.decompressobj()  # Pixel decompressor.
-        raw = inflater.decompress(pixels, expected + 1)  # Decoded raster.
-        if len(raw) != expected or not inflater.eof or inflater.unused_data:
-            raise ValueError("invalid PNG pixels")
-        stride = 1280 * channels + 1  # Bytes per filtered row.
-        if any(raw[index] > 4 for index in range(0, len(raw), stride)):
-            raise ValueError("PNG filter")
-        return data
-    except (ValueError, TypeError, struct.error, zlib.error) as error:
-        raise WorkerProtocolError("invalid viewport PNG") from error
 
 
 # Validate untrusted worker response envelopes.

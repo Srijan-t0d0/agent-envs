@@ -447,7 +447,7 @@ def test_tool_schema_is_frame_neutral_and_desktop_only() -> None:
 
 
 def test_probe_png_has_circle_at_target(tmp_path: Path) -> None:
-    from harness.code_container import png_bytes
+    from harness.png import png_bytes
 
     data = desktop_probe.target_png(1000, 150)
     png_bytes(base64.b64encode(data).decode())  # 1280x720, valid structure

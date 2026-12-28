@@ -4,6 +4,10 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
+from harness.png import HEIGHT, WIDTH
+
+DISPLAY = f"{WIDTH} {HEIGHT}"  # As xdotool prints it.
+
 
 class ReadinessMismatch(ValueError):
     pass
@@ -19,7 +23,7 @@ def check_readiness(ready: Any) -> None:
         problems = [
             name
             for name, ok in (
-                ("display", ready["display"] == "1280 720"),
+                ("display", ready["display"] == DISPLAY),
                 ("depth", ready["depth"] == 24),
                 ("wm", ready["wm"].endswith('= "Openbox"')),
                 ("editor_title", editor["title"].startswith("Untitled")),
@@ -47,7 +51,7 @@ def check_xfce_readiness(ready: Any) -> None:
         problems = [
             name
             for name, ok in (
-                ("display", ready["display"] == "1280 720"),
+                ("display", ready["display"] == DISPLAY),
                 ("depth", ready["depth"] == 24),
                 ("wm", ready["wm"].endswith('= "Xfwm4"')),
                 ("panel", ready["panel"] is True),

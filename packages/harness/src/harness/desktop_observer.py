@@ -4,6 +4,8 @@ import asyncio
 import struct
 from urllib.parse import urlsplit
 
+from harness.png import HEIGHT, WIDTH
+
 
 async def observer_auth(observer_url: str, password: str | None) -> bool:
     """Exercise RFB auth through published noVNC websocket, not private VNC."""
@@ -58,7 +60,7 @@ async def observer_auth(observer_url: str, password: str | None) -> bool:
                 return False
             await websocket.send(b"\x01")  # Shared view; no exclusive takeover.
             header = await read(24)
-            if struct.unpack(">HH", header[:4]) != (1280, 720):
+            if struct.unpack(">HH", header[:4]) != (WIDTH, HEIGHT):
                 raise ValueError("Observer display geometry mismatch")
             name_size = struct.unpack(">I", header[20:24])[0]
             if name_size > 256:

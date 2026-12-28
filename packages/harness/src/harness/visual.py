@@ -23,10 +23,9 @@ from pydantic import (
 )
 
 from harness.evidence import observation_message, sanitize
+from harness.png import HEIGHT, WIDTH
 from harness.protocol import decision, decision_snapshot, strict_object
 from harness.provider import Message, Provider
-
-WIDTH, HEIGHT = 1280, 720
 
 
 # All model actions reject unknown fields and coercion before reaching the browser.

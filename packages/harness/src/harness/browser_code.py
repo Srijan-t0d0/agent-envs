@@ -10,10 +10,11 @@ from collections.abc import Awaitable
 from datetime import UTC, datetime
 from pathlib import Path
 
-from harness.code_container import MAX_IMAGE, CodeContainer, png_bytes
+from harness.code_container import CodeContainer
 from harness.docker_cli import MAX_REPLY, MAX_TEXT
 from harness.errors import IsolationError, WorkerOutputError, WorkerProtocolError
 from harness.evidence import observation_message, sanitize
+from harness.png import HEIGHT, MAX_IMAGE, WIDTH, png_bytes
 from harness.protocol import (
     ProtocolError,
     decision,
@@ -256,7 +257,7 @@ async def run_browser_code(
         "execution_backend": "docker_sandbox",
         "isolation_verified": False,
         "isolation": {},
-        "viewport": {"width": 1280, "height": 720},
+        "viewport": {"width": WIDTH, "height": HEIGHT},
         "device_scale_factor": 1,
         "locale": "en-US",
         "timezone": "UTC",

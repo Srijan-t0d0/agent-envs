@@ -1,7 +1,6 @@
 """Fixed-geometry X11 executor. No browser, model, shell or navigation tools."""
 
 import asyncio
-import base64
 import json
 import math
 import os
@@ -11,10 +10,9 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, field_validator
 
-from harness.code_container import png_bytes
 from harness.docker_cli import read_capped
+from harness.png import HEIGHT, WIDTH, check_png
 
-WIDTH, HEIGHT = 1280, 720
 TARGET = "/workspace/note.txt"
 LABEL = "harness.desktop"
 
@@ -316,8 +314,7 @@ class Executor:
         raw = await self.guest(
             "/usr/bin/python3", "/opt/desktop/guest.py", "screenshot"
         )
-        # Reuse the existing strict fixed-size PNG validator; never scale or crop.
-        png_bytes(base64.b64encode(raw).decode("ascii"))
+        check_png(raw)  # Exactly the expected size: never scaled or cropped.
         self.observations += 1
         ident = f"obs-{self.observations:04d}"
         (self.artifacts / f"{ident}.png").write_bytes(raw)

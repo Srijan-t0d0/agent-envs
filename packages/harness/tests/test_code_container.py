@@ -9,13 +9,7 @@ from typing import Any, override
 
 import pytest
 
-from harness.code_container import (
-    MAX_IMAGE,
-    MEMORY,
-    CodeContainer,
-    png_bytes,
-    validate_response,
-)
+from harness.code_container import MEMORY, CodeContainer, validate_response
 from harness.docker_cli import MAX_TEXT, docker_command
 from harness.errors import (
     IsolationError,
@@ -23,6 +17,7 @@ from harness.errors import (
     WorkerOutputError,
     WorkerProtocolError,
 )
+from harness.png import MAX_IMAGE, png_bytes
 
 # Container integration tests require an explicitly supplied local immutable image.
 IMAGE = os.environ.get("HARNESS_BROWSER_CODE_IMAGE")
