@@ -14,6 +14,7 @@ from pathlib import Path
 
 from harness.desktop import command as docker
 from rollout_engine.compose import compose_arguments, save_base
+from rollout_engine.evidence.steps import Step, step_timed
 from rollout_engine.processes import Processes
 from rollout_engine.task import MAIN, Task
 from rollout_engine.world import (
@@ -37,13 +38,16 @@ class DockerWorld(TaskWorld):
         """Build the agent's image, start every service and wait until all are healthy."""
         save_base(self.task, self.folder)
         # These outlive a killed supervisor, so they are recorded like the agent is.
-        await processes.run(
-            "build", "docker", *self.compose, "build", timeout=BUILD_SECONDS
-        )
-        await processes.run(
-            *("start", "docker", *self.compose, "up", "--detach", "--wait"),
-            timeout=START_SECONDS,
-        )
+        with step_timed(self.folder, Step.BUILD_IMAGES):
+            await processes.run(
+                "build", "docker", *self.compose, "build", timeout=BUILD_SECONDS
+            )
+        # Compose starts them and waits in one command, so it is one step here.
+        with step_timed(self.folder, Step.START_CONTAINERS):
+            await processes.run(
+                *("start", "docker", *self.compose, "up", "--detach", "--wait"),
+                timeout=START_SECONDS,
+            )
 
     async def container(self, service: str) -> str:
         ident = await docker(*self.compose, "ps", "-a", "-q", service)

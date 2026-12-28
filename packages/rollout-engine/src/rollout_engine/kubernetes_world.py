@@ -7,13 +7,14 @@ import posixpath
 import shutil
 import tarfile
 import tempfile
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from pathlib import Path
 
 from harness.desktop import command as docker
 from rollout_engine import images, manifests
 from rollout_engine.cluster import Cluster
 from rollout_engine.compose import compose_arguments, save_base
+from rollout_engine.evidence.steps import Step, step_timed
 from rollout_engine.processes import Processes
 from rollout_engine.settings import ClusterSettings
 from rollout_engine.task import MAIN, Task
@@ -52,14 +53,16 @@ class KubernetesWorld(TaskWorld):
         compose = await self._read_compose()
         services = compose["services"]
         manifests.refuse_untranslated(services)
-        image_names = await self._push_images(services)
+        with step_timed(self.folder, Step.PUSH_IMAGES):
+            image_names = await self._push_images(services)
         async with asyncio.timeout(START_SECONDS):
-            await self.cluster.create(manifests.namespace(self.ident))
-            # The rules come first, so no pod is ever without them.
-            await self.cluster.create(
-                *manifests.network_policies(compose["networks"]),
-                *(manifests.host_name(name) for name in services),
-            )
+            with step_timed(self.folder, Step.CREATE_PODS):
+                await self.cluster.create(manifests.namespace(self.ident))
+                # The rules come first, so no pod is ever without them.
+                await self.cluster.create(
+                    *manifests.network_policies(compose["networks"]),
+                    *(manifests.host_name(name) for name in services),
+                )
             try:
                 await self._start_pods(services, image_names)
             except Exception:
@@ -94,20 +97,24 @@ class KubernetesWorld(TaskWorld):
         self, services: manifests.Manifest, image_names: dict[str, str]
     ) -> None:
         for name in manifests.start_order(services):
-            for needed in services[name].get("depends_on") or {}:
-                await self.cluster.wait_until_ready(needed)
-            await self.cluster.create(
-                manifests.pod(
-                    self.ident,
-                    name,
-                    services[name],
-                    image_names[name],
-                    self.longest_seconds,
-                )
+            if needed := services[name].get("depends_on"):
+                await self._wait_until_healthy(needed)
+            pod = manifests.pod(
+                self.ident,
+                name,
+                services[name],
+                image_names[name],
+                self.longest_seconds,
             )
-        for name in services:
-            await self.cluster.wait_until_ready(name)
+            with step_timed(self.folder, Step.CREATE_PODS):
+                await self.cluster.create(pod)
+        await self._wait_until_healthy(services)
         self.services = sorted(services)
+
+    async def _wait_until_healthy(self, services: Iterable[str]) -> None:
+        with step_timed(self.folder, Step.WAIT_UNTIL_HEALTHY):
+            for name in services:
+                await self.cluster.wait_until_ready(name)
 
     async def list_services(self) -> list[str]:
         return self.services

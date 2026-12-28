@@ -25,6 +25,7 @@ from harness.model_server import open_model_server, server_key
 from harness.provider import Message, Provider, ScriptedProvider, load_script
 from rollout_engine.docker_world import DockerWorld
 from rollout_engine.evidence.agent_log import log_kept_copied
+from rollout_engine.evidence.steps import Step, step_timed
 from rollout_engine.open_world import open_world
 from rollout_engine.settings import AgentSettings, ClusterSettings
 from rollout_engine.task import MAIN, load_task
@@ -129,19 +130,21 @@ async def tools(world: World) -> Message:
     if world.task.tools_url is None:
         raise ValueError("the task offers no tools")
     wheels = world.folder / "wheel"
-    await asyncio.to_thread(
-        subprocess.run,
-        ["uv", "build", "--package", "harness", "--wheel", "--out-dir", str(wheels)],
-        cwd=REPOSITORY,
-        check=True,
-    )
+    build = ["uv", "build", "--package", "harness", "--wheel", "--out-dir", str(wheels)]
+    with step_timed(world.folder, Step.BUILD_HARNESS):
+        await asyncio.to_thread(subprocess.run, build, cwd=REPOSITORY, check=True)
     (wheel,) = wheels.glob("harness-*.whl")
-    await world.copy_in(wheel, f"/tmp/{wheel.name}")
-    if await world.run_inside(
-        *("python", "-m", "pip", "install", f"/tmp/{wheel.name}"), env={}
-    ):
-        raise RuntimeError("the harness could not be installed")
-    await world.copy_in(world.task.path / "instruction.md", "/tmp/instruction.md")
+    with step_timed(world.folder, Step.COPY_HARNESS):
+        await world.copy_in(wheel, f"/tmp/{wheel.name}")
+    with step_timed(world.folder, Step.INSTALL_HARNESS):
+        if await world.run_inside(
+            *("python", "-m", "pip", "install", f"/tmp/{wheel.name}"), env={}
+        ):
+            raise RuntimeError("the harness could not be installed")
+    with step_timed(world.folder, Step.COPY_HARNESS):
+        await world.copy_in(world.task.path / "instruction.md", "/tmp/instruction.md")
+        if world.agent.script is not None:
+            await world.copy_in(world.script, "/tmp/script.json")
     server = world.agent.model_server
     model = server.model if server else world.agent.model or "scripted"
     command = [
@@ -154,7 +157,6 @@ async def tools(world: World) -> Message:
     ]
     env = {}
     if world.agent.script is not None:
-        await world.copy_in(world.script, "/tmp/script.json")
         command += ["--script", "/tmp/script.json"]
     elif server is not None:
         command += ["--model-url", server.url]
