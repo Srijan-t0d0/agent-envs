@@ -86,7 +86,7 @@ A job names tasks and agents, and runs every pair:
 
 ```sh
 engine submit packages/rollout-engine/jobs/every-task.json
-engine run --slots 2
+engine run --max-running 2
 engine status
 ```
 
@@ -96,8 +96,8 @@ engine status
 | `chatter-tools.json`, `chatter-screen.json`, `desktop.json` | the first script of each agent passes, the second fails |
 | `gitea-near-misses.json` | all fail |
 
-None of them calls a model. The engine does not count memory: use one slot for desktops,
-which may take 1.5 GB each.
+None of them calls a model. The engine does not count memory: run desktops one at a time,
+because each may take 1.5 GB.
 
 `cancel ID` stops an attempt, `retry ID` runs a finished one again in a new world, and
 `export` packs the results after checking them for keys and passwords.
@@ -128,7 +128,7 @@ what happens when something goes wrong:
 | `agent.py` | run the agent, in a process of its own |
 | `attempt.py` | the order of the steps |
 | `receipt.py`, `processes.py` | write down what was started, and stop it |
-| `queue.py`, `supervisor.py` | keep jobs in SQLite and run them in slots |
+| `queue.py`, `supervisor.py` | keep jobs in SQLite and run them |
 | `recovery.py` | clean up after an engine that was killed |
 | `export.py` | pack results without secrets |
 

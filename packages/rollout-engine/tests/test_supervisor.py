@@ -47,7 +47,7 @@ def test_only_one_supervisor_per_queue(tmp_path: Path) -> None:
         lock.close()
 
 
-def test_slots_limit_how_many_run_at_once(
+def test_max_running_limits_how_many_run_at_once(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     running = most = 0
@@ -62,7 +62,7 @@ def test_slots_limit_how_many_run_at_once(
 
     monkeypatch.setattr("rollout_engine.supervisor.run_attempt", attempt)
     Queue(tmp_path).submit(config(repeats=5))
-    rows = asyncio.run(run_queue(tmp_path, slots=2))
+    rows = asyncio.run(run_queue(tmp_path, max_running=2))
     assert most == 2
     assert {row["status"] for row in rows} == {"succeeded"}
 

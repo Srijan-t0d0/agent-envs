@@ -78,7 +78,7 @@ def parser() -> argparse.ArgumentParser:
         description="Run the queue supervisor and process pending attempts.",
     )
     run.add_argument(
-        "--slots",
+        "--max-running",
         type=int,
         default=1,
         help="maximum concurrent attempts (default: %(default)s)",
@@ -163,7 +163,7 @@ async def main() -> int:
         for signum in (signal.SIGTERM, signal.SIGINT):
             loop.add_signal_handler(signum, stop.set)
         rows = await run_queue(
-            args.root, args.slots, stop=stop, cluster=read_cluster_options(args)
+            args.root, args.max_running, stop=stop, cluster=read_cluster_options(args)
         )
         print(
             json.dumps(

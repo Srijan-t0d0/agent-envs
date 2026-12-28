@@ -5,6 +5,7 @@ import fcntl
 import json
 import os
 import uuid
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -44,121 +45,176 @@ class SupervisorLock:
         os.close(self.fd)
 
 
-async def run_queue(
-    root: Path,
-    slots: int = 1,
-    *,
-    stop: asyncio.Event | None = None,
-    cluster: ClusterSettings | None = None,
-) -> list[Message]:
-    if type(slots) is not int or not 1 <= slots <= 16:
-        raise ValueError("Execution slots must be between 1 and 16")
-    root = root.resolve()
-    lock = SupervisorLock(root)
+async def run_claimed(
+    root: Path, row: Message, cluster: ClusterSettings | None
+) -> Message:
+    """Run one claimed attempt and always return a result, so that no claim is lost."""
     try:
-        queue = Queue(root)
-        if any(item["status"] == "needs_attention" for item in queue.rows()):
+        return await run_attempt(
+            AttemptOptions(
+                root=root / "artifacts",
+                task=Path(row["task"]),
+                agent=AgentSettings.read(row["agent"]),
+                attempt_id=row["id"],
+                cluster=cluster,
+            )
+        )
+    except asyncio.CancelledError:
+        path = root / "artifacts" / row["id"] / "attempt.json"
+        if path.exists():
+            saved: Message = json.loads(path.read_text())
+            return saved
+        return interrupted_result(True)
+    except Exception as error:  # noqa: BLE001 - a worker failure must not lose its claim
+        return {
+            "primary": {"outcome": "setup_error", "type": type(error).__name__},
+            "grade": None,
+            "writes_stopped": False,
+            "cleanup": {
+                "status": "failed",
+                "errors": [{"type": type(error).__name__}],
+            },
+        }
+
+
+@dataclass(frozen=True)
+class RunningAttempt:
+    ident: str
+    token: str
+    execution: asyncio.Task[Message]
+
+
+class Controller:
+    """Decides what runs next. The queue file holds every fact that must survive."""
+
+    def __init__(
+        self,
+        queue: Queue,
+        max_running: int,
+        stop: asyncio.Event,
+        cluster: ClusterSettings | None,
+    ) -> None:
+        self.queue = queue
+        self.max_running = max_running
+        self.stop = stop
+        self.cluster = cluster
+        self.owner = uuid.uuid4().hex
+        self.running: list[RunningAttempt] = []
+        self.has_stuck_attempt = False
+
+    @property
+    def stopping(self) -> bool:
+        return self.has_stuck_attempt or self.stop.is_set()
+
+    async def run(self) -> None:
+        await self.recover_lost_attempts()
+        self.check_queued_agents()
+        try:
+            while True:
+                self.record_finished()
+                self.claim_attempts()
+                self.cancel_unwanted()
+                if self.is_done():
+                    break
+                await self.wait_for_change()
+        finally:
+            await self.stop_running()
+
+    async def recover_lost_attempts(self) -> None:
+        """Clean up what an engine that was killed left behind."""
+        if any(row["status"] == "needs_attention" for row in self.queue.rows()):
             raise RuntimeError("Unresolved resources require explicit reconciliation")
-        for row in queue.running():
-            result = await recover_attempt(root, row)
-            queue.interrupt(row["id"], row["token"], result)
+        for row in self.queue.running():
+            result = await recover_attempt(self.queue.root, row)
+            self.queue.interrupt(row["id"], row["token"], result)
             if result["cleanup"]["status"] != "complete":
                 raise RuntimeError(
                     "Recovery needs operator attention; no replacement work started"
                 )
-        if cluster is not None:
-            for row in queue.rows():
-                if row["status"] == "queued":
-                    cluster.check_agent(AgentSettings.read(row["agent"]))
-        owner = uuid.uuid4().hex
-        active: dict[str, tuple[Message, asyncio.Task[Message]]] = {}
-        attention = False
 
-        async def execute(row: Message) -> Message:
+    def check_queued_agents(self) -> None:
+        if self.cluster is None:
+            return
+        for row in self.queue.rows():
+            if row["status"] == "queued":
+                self.cluster.check_agent(AgentSettings.read(row["agent"]))
+
+    def record_finished(self) -> None:
+        finished = [item for item in self.running if item.execution.done()]
+        self.running = [item for item in self.running if item not in finished]
+        for item in finished:
             try:
-                return await run_attempt(
-                    AttemptOptions(
-                        root=root / "artifacts",
-                        task=Path(row["task"]),
-                        agent=AgentSettings.read(row["agent"]),
-                        attempt_id=row["id"],
-                        cluster=cluster,
-                    )
-                )
+                result = item.execution.result()
             except asyncio.CancelledError:
-                path = root / "artifacts" / row["id"] / "attempt.json"
-                if path.exists():
-                    saved: Message = json.loads(path.read_text())
-                    return saved
-                return interrupted_result(True)
-            except Exception as error:  # noqa: BLE001 - a worker failure must not lose its claim
-                return {
-                    "primary": {"outcome": "setup_error", "type": type(error).__name__},
-                    "grade": None,
-                    "writes_stopped": False,
-                    "cleanup": {
-                        "status": "failed",
-                        "errors": [{"type": type(error).__name__}],
-                    },
-                }
+                result = interrupted_result(True)
+            record = self.queue.interrupt if self.stopping else self.queue.finish
+            record(item.ident, item.token, result)
+        # Ask the queue: a cancelled attempt can be stuck even after a clean result.
+        self.has_stuck_attempt = any(
+            row["status"] == "needs_attention" for row in self.queue.rows()
+        )
 
-        try:
-            while True:
-                stopping = attention or (stop is not None and stop.is_set())
-                cancellations = {
-                    row["id"] for row in queue.running() if row["cancel_requested"]
-                }
-                finished = [ident for ident, (_, task) in active.items() if task.done()]
-                for ident in finished:
-                    row, task = active.pop(ident)
-                    try:
-                        result = task.result()
-                    except asyncio.CancelledError:
-                        result = interrupted_result(True)
-                    if stopping and ident not in cancellations:
-                        queue.interrupt(ident, row["token"], result)
-                    else:
-                        queue.finish(ident, row["token"], result)
-                # Use the committed status: cancellation can need attention even after cleanup.
-                rows = queue.rows()
-                attention = any(row["status"] == "needs_attention" for row in rows)
-                stopping = attention or (stop is not None and stop.is_set())
-                if not stopping:
-                    while len(active) < slots:
-                        claimed = queue.claim(owner)
-                        if claimed is None:
-                            break
-                        active[claimed["id"]] = (
-                            claimed,
-                            asyncio.create_task(execute(claimed)),
-                        )
-                for ident, (_, task) in active.items():
-                    if (
-                        (stopping or ident in cancellations)
-                        and not task.done()
-                        and not task.cancelling()
-                    ):
-                        task.cancel()
-                # No transaction remains open while deciding whether to finish the drain.
-                if not active and (
-                    stopping or not any(row["status"] == "queued" for row in rows)
-                ):
-                    break
-                if active:
-                    await asyncio.wait(
-                        [task for _, task in active.values()],
-                        timeout=0.05,
-                        return_when=asyncio.FIRST_COMPLETED,
-                    )
-        finally:
-            for _, task in active.values():
-                task.cancel()
-            for row, task in active.values():
-                try:
-                    result = await task
-                except asyncio.CancelledError:
-                    result = interrupted_result(False)
-                queue.interrupt(row["id"], row["token"], result)
+    def claim_attempts(self) -> None:
+        while not self.stopping and len(self.running) < self.max_running:
+            row = self.queue.claim(self.owner)
+            if row is None:
+                return
+            execution = asyncio.create_task(
+                run_claimed(self.queue.root, row, self.cluster)
+            )
+            self.running.append(RunningAttempt(row["id"], row["token"], execution))
+
+    def cancel_unwanted(self) -> None:
+        cancelled = {
+            row["id"] for row in self.queue.running() if row["cancel_requested"]
+        }
+        for item in self.running:
+            unwanted = self.stopping or item.ident in cancelled
+            if unwanted and not item.execution.cancelling():
+                item.execution.cancel()
+
+    def is_done(self) -> bool:
+        if self.running:
+            return False
+        return self.stopping or not any(
+            row["status"] == "queued" for row in self.queue.rows()
+        )
+
+    async def wait_for_change(self) -> None:
+        if self.running:
+            await asyncio.wait(
+                [item.execution for item in self.running],
+                timeout=0.05,
+                return_when=asyncio.FIRST_COMPLETED,
+            )
+
+    async def stop_running(self) -> None:
+        """Leave nothing behind when the loop itself ends early."""
+        for item in self.running:
+            item.execution.cancel()
+        for item in self.running:
+            try:
+                result = await item.execution
+            except asyncio.CancelledError:
+                result = interrupted_result(False)
+            self.queue.interrupt(item.ident, item.token, result)
+
+
+async def run_queue(
+    root: Path,
+    max_running: int = 1,
+    *,
+    stop: asyncio.Event | None = None,
+    cluster: ClusterSettings | None = None,
+) -> list[Message]:
+    """Run until the queue is empty, the engine is stopped or an attempt is stuck."""
+    if type(max_running) is not int or not 1 <= max_running <= 16:
+        raise ValueError("max_running must be between 1 and 16")
+    root = root.resolve()
+    lock = SupervisorLock(root)
+    try:
+        queue = Queue(root)
+        await Controller(queue, max_running, stop or asyncio.Event(), cluster).run()
         return queue.rows()
     finally:
         lock.close()
