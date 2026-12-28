@@ -1,5 +1,9 @@
 # Owned Chatter rollouts
 
+Evaluations run through Harbor, which uses `run_attempt` and the graders here.
+The durable queue and its CLI came first and are kept as a tested, model-free
+example of recovery and cancellation.
+
 Trusted local integration for the existing screenshot-only and browser-code agents.
 The CLI and durable queue support one synthetic `post-v1` scenario with scripted
 providers and make no model API calls. Trusted Python callers can supply an

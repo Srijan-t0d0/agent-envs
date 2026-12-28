@@ -1,5 +1,7 @@
 """Durable local queue for scripted post-v1 attempts.
 
+Evaluations use Harbor instead; this queue is only reached from the CLI.
+
 Terminal statuses are succeeded, task_failed, verification_error, agent_error,
 execution_error, setup_error, cancelled, interrupted and needs_attention.
 Cleanup must report {"status": "complete"}; unknown cleanup is not safe.
