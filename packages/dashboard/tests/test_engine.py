@@ -1,4 +1,4 @@
-"""Our own rules for the engine's queue: what is never shown, and how often it is read."""
+"""Our own rules for the engine's queue: what is shown, and who may change it."""
 
 import json
 from pathlib import Path
@@ -42,9 +42,17 @@ def make_status_row(**changes: Any) -> dict[str, Any]:
 class FakeQueue:
     def __init__(self, *status_rows: dict[str, Any]) -> None:
         self.status_rows = status_rows
+        self.changes: list[tuple[str, str]] = []
 
     def read_rows(self) -> list[QueueRow]:
         return [parse_row(row) for row in self.status_rows]
+
+    def cancel(self, attempt_id: str) -> None:
+        self.changes.append(("cancel", attempt_id))
+
+    def retry(self, attempt_id: str) -> str:
+        self.changes.append(("retry", attempt_id))
+        return "a" * 32
 
 
 def connect(root: Path, queue: FakeQueue) -> TestClient:
@@ -101,3 +109,35 @@ def test_without_an_engine_there_is_no_queue() -> None:
     client = TestClient(create_app(JobStore([])), base_url=ADDRESS)
     assert client.get("/api/engine").json() == {"is_connected": False}
     assert client.get("/api/engine/queue").status_code == 404
+
+
+OWN_PAGE = {"Origin": ADDRESS}
+
+
+@pytest.mark.parametrize("action", ["cancel", "retry"])
+def test_only_our_own_page_can_change_an_attempt(tmp_path: Path, action: str) -> None:
+    queue = FakeQueue(make_status_row())
+    client = connect(tmp_path, queue)
+    url = f"/api/engine/{action}"
+    body = {"attempt_id": ATTEMPT_ID}
+
+    for origin in ("http://evil.example", "http://127.0.0.1:3000", "null"):
+        refused = client.post(url, json=body, headers={"Origin": origin})
+        assert refused.status_code == 403
+    assert client.post(url, json=body).status_code == 403  # no Origin at all
+    # A site that points its own name at this machine agrees with itself.
+    rebound = {"Origin": "http://evil.example", "Host": "evil.example"}
+    assert client.post(url, json=body, headers=rebound).status_code == 400
+    as_form = {**OWN_PAGE, "Content-Type": "text/plain"}
+    refused = client.post(url, content=json.dumps(body), headers=as_form)
+    assert refused.status_code == 415
+    for method in ("GET", "PUT", "DELETE"):
+        assert client.request(method, url, headers=OWN_PAGE).status_code in (404, 405)
+    for bad_id in ("--help", "../x", ATTEMPT_ID.upper(), ATTEMPT_ID + "\n", ""):
+        bad_body = {"attempt_id": bad_id}
+        refused = client.post(url, json=bad_body, headers=OWN_PAGE)
+        assert refused.status_code == 422
+    assert queue.changes == []
+
+    assert client.post(url, json=body, headers=OWN_PAGE).status_code == 200
+    assert queue.changes == [(action, ATTEMPT_ID)]

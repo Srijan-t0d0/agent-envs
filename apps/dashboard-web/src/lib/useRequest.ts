@@ -64,7 +64,7 @@ export function useRequest<Body>(
   return { body: answer.body, problem: answer.problem, reload };
 }
 
-function describeProblem(error: unknown): string {
+export function describeProblem(error: unknown): string {
   if (error instanceof TypeError) return "Cannot reach the dashboard server.";
   if (typeof error === "object" && error && "detail" in error) {
     if (typeof error.detail === "string") return error.detail;

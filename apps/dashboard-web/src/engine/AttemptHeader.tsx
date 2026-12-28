@@ -4,12 +4,15 @@ import { formatCost, formatDuration, formatTime } from "@/lib/format.ts";
 import { attemptHref } from "@/lib/route.ts";
 import { Muted } from "@/shared/Labels.tsx";
 
+import { AttemptActions } from "./AttemptActions.tsx";
 import { describeActor, measureDuration } from "./attemptFacts.ts";
 import { ATTEMPT_STATUSES } from "./attemptStatus.ts";
 import { AttemptStatusBadge } from "./AttemptStatusBadge.tsx";
 
+type AttemptHeaderProps = { attempt: AttemptDetail; onChange: () => void };
+
 /** How the attempt ended, and whose failure that is. */
-export function AttemptHeader({ attempt }: { attempt: AttemptDetail }) {
+export function AttemptHeader({ attempt, onChange }: AttemptHeaderProps) {
   const { meaning } = ATTEMPT_STATUSES[attempt.status];
   const duration = measureDuration(attempt);
   const facts = [
@@ -34,6 +37,15 @@ export function AttemptHeader({ attempt }: { attempt: AttemptDetail }) {
             retry of {attempt.retry_of.slice(0, 8)}
           </a>
         )}
+        <span className="ml-auto">
+          <AttemptActions
+            attempt={attempt}
+            onCancelled={onChange}
+            onRetried={(newAttemptId) => {
+              window.location.hash = attemptHref(newAttemptId);
+            }}
+          />
+        </span>
       </div>
       {meaning && <p className="text-sm text-muted-foreground">{meaning}</p>}
       {attempt.problem && (

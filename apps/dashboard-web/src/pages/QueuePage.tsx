@@ -52,7 +52,7 @@ export function QueuePage() {
                 : "No attempt has this status."}
             </EmptyState>
           ) : (
-            <AttemptTable attempts={shownAttempts} />
+            <AttemptTable attempts={shownAttempts} onChange={reload} />
           )}
           <p className="text-xs text-muted-foreground">
             Only “Failed” is the agent’s own failure. A world that broke, or a

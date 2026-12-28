@@ -4,9 +4,11 @@ from datetime import datetime
 from enum import StrEnum
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from dashboard.models import Stage
+
+ATTEMPT_ID_PATTERN = r"^[0-9a-f]{32}$"
 
 
 class AttemptStatus(StrEnum):
@@ -27,6 +29,10 @@ class AttemptStatus(StrEnum):
 
 class EngineConnection(BaseModel):
     is_connected: bool  # whether the dashboard was started with --engine
+
+
+class AttemptReference(BaseModel):
+    attempt_id: str = Field(pattern=ATTEMPT_ID_PATTERN)
 
 
 class AttemptSummary(BaseModel):

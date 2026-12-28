@@ -75,7 +75,9 @@ export function AttemptPage({ attemptId, requestedStep }: AttemptPageProps) {
           onRetry={request.reload}
         />
       ))}
-      {attempt && <AttemptHeader attempt={attempt} />}
+      {attempt && (
+        <AttemptHeader attempt={attempt} onChange={attemptRequest.reload} />
+      )}
       {attempt && stepsRequest.body && (
         <RunSplitView
           transcript={

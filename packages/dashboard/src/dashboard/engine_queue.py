@@ -21,6 +21,10 @@ class EngineError(Exception):
     """The engine did not answer. The text can be shown to the reader."""
 
 
+class EngineRefusal(EngineError):
+    """The engine understood the request and said no."""
+
+
 @dataclass(frozen=True)
 class QueueRow:
     """What the dashboard may know about an attempt.
@@ -48,6 +52,12 @@ class EngineQueue(Protocol):
         """Every attempt, oldest first; at most a few seconds old."""
         ...
 
+    def cancel(self, attempt_id: str) -> None: ...
+
+    def retry(self, attempt_id: str) -> str:
+        """Queue the attempt again and return the new attempt's id."""
+        ...
+
 
 class CommandLineQueue:
     """One status command serves every request that arrives within two seconds."""
@@ -72,6 +82,21 @@ class CommandLineQueue:
                 raise EngineError(str(self._latest))
             return self._latest
 
+    def cancel(self, attempt_id: str) -> None:
+        if not self._change("cancel", attempt_id)["requested"]:
+            raise EngineRefusal("Only a queued or running attempt can be cancelled")
+
+    def retry(self, attempt_id: str) -> str:
+        return str(self._change("retry", attempt_id)["attempt_id"])
+
+    def _change(self, *arguments: str) -> Any:
+        """Run a command that writes, and make the next reader see what it did."""
+        try:
+            return self._run(*arguments)
+        finally:
+            with self._lock:
+                self._read_at = float("-inf")
+
     def _run(self, *arguments: str) -> Any:
         command = [sys.executable, "-m", "rollout_engine", "--root", str(self.root)]
         try:
@@ -86,7 +111,7 @@ class CommandLineQueue:
         except subprocess.TimeoutExpired:
             raise EngineError("The engine took too long to answer") from None
         if finished.returncode != 0:
-            raise EngineError(_last_line(finished.stderr) or "The engine failed")
+            raise _read_failure(finished.stderr)
         return json.loads(finished.stdout)
 
 
@@ -107,7 +132,9 @@ def parse_row(row: dict[str, Any]) -> QueueRow:
     )
 
 
-def _last_line(error_output: str) -> str:
-    """The reason at the end of a Python traceback, without the exception's name."""
-    lines = error_output.strip().splitlines()
-    return lines[-1].removeprefix("ValueError: ") if lines else ""
+def _read_failure(error_output: str) -> EngineError:
+    """The reason is the last line of a Python traceback. The engine raises a
+    ValueError for a request that it refuses."""
+    last_line = (error_output.strip().splitlines() or ["The engine failed"])[-1]
+    refusal = last_line.removeprefix("ValueError: ")
+    return EngineError(last_line) if refusal == last_line else EngineRefusal(refusal)

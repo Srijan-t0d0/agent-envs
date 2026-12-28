@@ -6,11 +6,17 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Query
 from fastapi.responses import FileResponse
 
 from dashboard.attempt_store import AttemptStore
-from dashboard.engine_models import AttemptDetail, EngineConnection, QueueOverview
+from dashboard.engine_models import (
+    ATTEMPT_ID_PATTERN,
+    AttemptDetail,
+    AttemptReference,
+    EngineConnection,
+    QueueOverview,
+)
 from dashboard.file_response import respond_with_run_file
 from dashboard.models import Performance, StepPage
+from dashboard.write_protection import require_own_page
 
-ATTEMPT_ID_PATTERN = r"^[0-9a-f]{32}$"
 AttemptId = Annotated[str, Path(pattern=ATTEMPT_ID_PATTERN)]
 
 
@@ -56,5 +62,16 @@ def create_engine_router(connected_store: AttemptStore | None) -> APIRouter:
         store: Store, attempt_id: AttemptId, file_path: str
     ) -> FileResponse:
         return respond_with_run_file(store.find_file(attempt_id, file_path))
+
+    # These two change the queue, so their id travels in a JSON body.
+    @router.post("/cancel", dependencies=[Depends(require_own_page)])
+    def cancel_attempt(store: Store, attempt: AttemptReference) -> AttemptReference:
+        store.queue.cancel(attempt.attempt_id)
+        return attempt
+
+    @router.post("/retry", dependencies=[Depends(require_own_page)])
+    def retry_attempt(store: Store, attempt: AttemptReference) -> AttemptReference:
+        """Returns the new attempt."""
+        return AttemptReference(attempt_id=store.queue.retry(attempt.attempt_id))
 
     return router

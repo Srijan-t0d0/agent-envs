@@ -10,10 +10,17 @@ import {
 import { formatCost, formatDuration, formatTime } from "@/lib/format.ts";
 import { attemptHref } from "@/lib/route.ts";
 
+import { AttemptActions } from "./AttemptActions.tsx";
 import { describeActor, measureDuration } from "./attemptFacts.ts";
 import { AttemptStatusBadge } from "./AttemptStatusBadge.tsx";
 
-export function AttemptTable({ attempts }: { attempts: AttemptSummary[] }) {
+type AttemptTableProps = {
+  attempts: AttemptSummary[];
+  /** Called after an attempt was cancelled or queued again. */
+  onChange: () => void;
+};
+
+export function AttemptTable({ attempts, onChange }: AttemptTableProps) {
   return (
     <div className="overflow-hidden rounded-lg border">
       <Table>
@@ -26,11 +33,18 @@ export function AttemptTable({ attempts }: { attempts: AttemptSummary[] }) {
             <TableHead>Duration</TableHead>
             <TableHead>Cost</TableHead>
             <TableHead>Reward</TableHead>
+            <TableHead>
+              <span className="sr-only">Actions</span>
+            </TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
           {attempts.map((attempt) => (
-            <AttemptRow key={attempt.id} attempt={attempt} />
+            <AttemptRow
+              key={attempt.id}
+              attempt={attempt}
+              onChange={onChange}
+            />
           ))}
         </TableBody>
       </Table>
@@ -38,7 +52,9 @@ export function AttemptTable({ attempts }: { attempts: AttemptSummary[] }) {
   );
 }
 
-function AttemptRow({ attempt }: { attempt: AttemptSummary }) {
+type AttemptRowProps = { attempt: AttemptSummary; onChange: () => void };
+
+function AttemptRow({ attempt, onChange }: AttemptRowProps) {
   return (
     <TableRow>
       <TableCell className="max-w-64">
@@ -72,6 +88,13 @@ function AttemptRow({ attempt }: { attempt: AttemptSummary }) {
         {attempt.cost_usd === null ? "–" : formatCost(attempt.cost_usd)}
       </TableCell>
       <TableCell className="tabular-nums">{attempt.reward ?? "–"}</TableCell>
+      <TableCell className="text-right">
+        <AttemptActions
+          attempt={attempt}
+          onCancelled={onChange}
+          onRetried={onChange}
+        />
+      </TableCell>
     </TableRow>
   );
 }

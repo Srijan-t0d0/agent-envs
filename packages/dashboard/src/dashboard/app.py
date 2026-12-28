@@ -11,7 +11,7 @@ from fastapi.sse import EventSourceResponse, ServerSentEvent
 from fastapi.staticfiles import StaticFiles
 
 from dashboard.attempt_store import AttemptStore
-from dashboard.engine_queue import EngineError
+from dashboard.engine_queue import EngineError, EngineRefusal
 from dashboard.engine_routes import create_engine_router
 from dashboard.errors import NotFoundError
 from dashboard.file_response import respond_with_run_file
@@ -53,7 +53,8 @@ def create_app(
 
     @app.exception_handler(EngineError)
     async def respond_engine_error(_: Request, error: EngineError) -> JSONResponse:
-        return JSONResponse({"detail": str(error)}, status_code=502)
+        status_code = 409 if isinstance(error, EngineRefusal) else 502
+        return JSONResponse({"detail": str(error)}, status_code=status_code)
 
     app.include_router(create_engine_router(attempt_store))
 

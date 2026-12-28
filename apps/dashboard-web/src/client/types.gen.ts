@@ -101,6 +101,16 @@ export type AttemptDetail = {
 };
 
 /**
+ * AttemptReference
+ */
+export type AttemptReference = {
+    /**
+     * Attempt Id
+     */
+    attempt_id: string;
+};
+
+/**
  * AttemptStatus
  *
  * The engine's own statuses. Only TASK_FAILED says that the agent failed.
@@ -1514,6 +1524,56 @@ export type GetAttemptFileResponses = {
      */
     200: unknown;
 };
+
+export type CancelAttemptData = {
+    body: AttemptReference;
+    path?: never;
+    query?: never;
+    url: '/api/engine/cancel';
+};
+
+export type CancelAttemptErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type CancelAttemptError = CancelAttemptErrors[keyof CancelAttemptErrors];
+
+export type CancelAttemptResponses = {
+    /**
+     * Successful Response
+     */
+    200: AttemptReference;
+};
+
+export type CancelAttemptResponse = CancelAttemptResponses[keyof CancelAttemptResponses];
+
+export type RetryAttemptData = {
+    body: AttemptReference;
+    path?: never;
+    query?: never;
+    url: '/api/engine/retry';
+};
+
+export type RetryAttemptErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type RetryAttemptError = RetryAttemptErrors[keyof RetryAttemptErrors];
+
+export type RetryAttemptResponses = {
+    /**
+     * Successful Response
+     */
+    200: AttemptReference;
+};
+
+export type RetryAttemptResponse = RetryAttemptResponses[keyof RetryAttemptResponses];
 
 export type ListEnvironmentsData = {
     body?: never;
