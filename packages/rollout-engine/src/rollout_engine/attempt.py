@@ -17,6 +17,7 @@ from pathlib import Path
 from harness.evidence import save
 from harness.model_client import SERVICES
 from harness.sandbox import recover_sandbox
+from rollout_engine.evidence.progress import Event, record_progress
 from rollout_engine.open_world import open_world, remove_world
 from rollout_engine.processes import Processes, environment, uninterrupted
 from rollout_engine.receipt import Message, Receipt, State
@@ -87,8 +88,16 @@ class Attempt:
             },
         )
         self.receipt.save()
+        self._record_progress(Event.START)
+
+    def _record_progress(self, event: Event) -> None:
+        try:
+            record_progress(self.path, event)
+        except OSError as error:
+            self.receipt.add_evidence_errors(type(error).__name__)
 
     async def set_up(self) -> None:
+        self._record_progress(Event.ENVIRONMENT_START)
         await self.world.start(self.processes)
 
     async def run_agent(self) -> None:
@@ -97,11 +106,16 @@ class Attempt:
         if self.agent.model is not None:
             name = SERVICES[self.agent.provider].key_name
             env[name] = os.environ[name]
-        await self.processes.run(
-            *("agent", sys.executable, "-m", "rollout_engine.agent", str(self.path)),
-            env=env,
-            timeout=self.task.agent_timeout,
-        )
+        self._record_progress(Event.AGENT_START)
+        try:
+            await self.processes.run(
+                *("agent", sys.executable, "-m", "rollout_engine.agent"),
+                str(self.path),
+                env=env,
+                timeout=self.task.agent_timeout,
+            )
+        finally:
+            self._record_progress(Event.AGENT_END)
         outcome = json.loads((self.path / "agent" / "outcome.json").read_text())
         self.receipt["primary"] = {
             "outcome": "completed" if outcome["finished"] else "agent_error",
@@ -134,6 +148,7 @@ class Attempt:
         cleanup = self.receipt["cleanup"]
         failed = cleanup["errors"] or cleanup["residual"]
         cleanup["status"] = "failed" if failed else "complete"
+        self._record_progress(Event.END)
         self.receipt.move_to(State.TERMINAL)
         self.receipt.try_save()
 
@@ -157,6 +172,7 @@ class Attempt:
 
     async def _grade(self) -> None:
         """Grade only what was saved after the agent stopped; otherwise leave it unknown."""
+        self._record_progress(Event.VERIFICATION_START)
         try:
             async with asyncio.timeout(SAVE_SECONDS):
                 problems = await self.world.save_final_state()
