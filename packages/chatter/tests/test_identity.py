@@ -2,6 +2,7 @@
 
 import json
 from collections.abc import Iterator
+from typing import Any
 
 import pytest
 from chatter_client import advance, call, ui_call
@@ -19,7 +20,7 @@ def ui(world_url: str) -> Iterator[TestClient]:
         yield client
 
 
-def set_profile(client: TestClient, who: str, **profile: object) -> dict:
+def set_profile(client: TestClient, who: str, **profile: object) -> dict[str, Any]:
     return call(client, who, "users.profile.set", profile=json.dumps(profile))
 
 

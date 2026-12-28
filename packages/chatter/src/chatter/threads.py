@@ -86,7 +86,7 @@ async def _implicit(
         ),
         ~col(Message.deleted),
         col(Message.subtype).is_(None),
-        or_(Message.user_id == user.id, mention_of(user.id)),
+        or_(col(Message.user_id) == user.id, mention_of(user.id)),
     )
     if channel_id is not None:
         query = query.where(Message.channel_id == channel_id)
@@ -182,9 +182,9 @@ async def followed_threads(
             )
         )
     ).all()
-    for row in explicit:
-        key = (row.channel_id, row.thread_ts)
-        if row.following:
+    for choice in explicit:
+        key = (choice.channel_id, choice.thread_ts)
+        if choice.following:
             keys.add(key)
         else:
             keys.discard(key)

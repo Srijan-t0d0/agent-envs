@@ -8,6 +8,7 @@ from typing import Any
 
 import pytest
 import uvicorn
+from chatter_client import json_reply
 from fastapi.testclient import TestClient
 from slack_sdk import WebClient
 
@@ -31,7 +32,7 @@ def ui(world_url: str) -> Iterator[TestClient]:
 
 
 def call(client: TestClient, user: str, method: str, **kwargs: Any) -> dict[str, Any]:
-    return client.post(f"/api/{method}", headers=auth(user), **kwargs).json()
+    return json_reply(client.post(f"/api/{method}", headers=auth(user), **kwargs))
 
 
 def upload(
@@ -41,7 +42,8 @@ def upload(
         client, user, "files.upload", files={"file": (name, data, mime)}, data=form
     )
     assert body["ok"], body
-    return body["file"]
+    file: dict[str, Any] = body["file"]
+    return file
 
 
 def send(
@@ -68,17 +70,19 @@ def send(
                 "revision": draft["revision"],
             },
         ).json()["draft"]
-    return client.post(
-        "/ui/draft-send",
-        headers=auth(user),
-        json={
-            "channel": channel,
-            "thread_ts": thread,
-            "text": text,
-            "revision": draft["revision"],
-            "file_ids": ids,
-        },
-    ).json()
+    return json_reply(
+        client.post(
+            "/ui/draft-send",
+            headers=auth(user),
+            json={
+                "channel": channel,
+                "thread_ts": thread,
+                "text": text,
+                "revision": draft["revision"],
+                "file_ids": ids,
+            },
+        )
+    )
 
 
 def test_pending_upload_send_render_and_access(ui: TestClient, world_url: str) -> None:

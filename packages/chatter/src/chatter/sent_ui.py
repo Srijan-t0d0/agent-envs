@@ -70,15 +70,23 @@ async def list_sent(
         else_=-1,
     ).label("bucket")
     candidates = (
-        select(Message.channel_id.label("channel"), Message.ts.label("ts"), bucket)
+        select(
+            col(Message.channel_id).label("channel"),
+            col(Message.ts).label("ts"),
+            bucket,
+        )
         .join(
             Member,
-            and_(Member.channel_id == Message.channel_id, Member.user_id == user_id),
+            and_(
+                col(Member.channel_id) == Message.channel_id,
+                col(Member.user_id) == user_id,
+            ),
         )
         .outerjoin(
             parent,
             and_(
-                parent.channel_id == Message.channel_id, parent.ts == Message.thread_ts
+                col(parent.channel_id) == Message.channel_id,
+                col(parent.ts) == Message.thread_ts,
             ),
         )
         .outerjoin(
@@ -89,19 +97,22 @@ async def list_sent(
             ),
         )
         .where(
-            Message.user_id == user_id,
+            col(Message.user_id) == user_id,
             ~col(Message.deleted),
             col(Message.subtype).is_(None),
             or_(
                 col(Message.thread_ts).is_(None),
-                and_(parent.ts.is_not(None), parent.thread_ts.is_(None)),
+                and_(col(parent.ts).is_not(None), col(parent.thread_ts).is_(None)),
             ),
         )
         .subquery()
     )
     ranked = candidates
     query = select(Message, ranked.c.bucket).join(
-        ranked, and_(Message.channel_id == ranked.c.channel, Message.ts == ranked.c.ts)
+        ranked,
+        and_(
+            col(Message.channel_id) == ranked.c.channel, col(Message.ts) == ranked.c.ts
+        ),
     )
     if after is not None:
         query = query.where(

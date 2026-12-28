@@ -255,9 +255,9 @@ async def scope(
         allowed = found if allowed is None else allowed & found
     authors: list[str] | None = None
     for raw in query.users:
-        found = await resolve_user(session, user, raw)
-        authors = [found] if found else []
-        if not found:
+        author = await resolve_user(session, user, raw)
+        authors = [author] if author else []
+        if not author:
             break
     return joined, allowed, authors
 
@@ -285,15 +285,17 @@ async def view_filters(
         if flag:
             filters.append(
                 exists().where(
-                    SavedItem.user_id == user.id,
-                    SavedItem.channel_id == Message.channel_id,
-                    SavedItem.ts == Message.ts,
-                    SavedItem.todo == todo,
+                    col(SavedItem.user_id) == user.id,
+                    col(SavedItem.channel_id) == Message.channel_id,
+                    col(SavedItem.ts) == Message.ts,
+                    col(SavedItem.todo) == todo,
                 )
             )
     if query.is_pinned:
         filters.append(
-            exists().where(Pin.channel_id == Message.channel_id, Pin.ts == Message.ts)
+            exists().where(
+                col(Pin.channel_id) == Message.channel_id, col(Pin.ts) == Message.ts
+            )
         )
     if query.exclude_bots:
         bots = select(User.id).where(col(User.is_bot))
@@ -314,11 +316,11 @@ async def view_filters(
             or_(
                 col(Message.channel_id).in_(shared),
                 exists().where(
-                    reply.channel_id == Message.channel_id,
-                    reply.user_id == other,
+                    col(reply.channel_id) == Message.channel_id,
+                    col(reply.user_id) == other,
                     or_(
-                        reply.thread_ts == root,
-                        (reply.ts == root) & col(Message.thread_ts).is_not(None),
+                        col(reply.thread_ts) == root,
+                        (col(reply.ts) == root) & col(Message.thread_ts).is_not(None),
                     ),
                 ),
             )
@@ -385,8 +387,8 @@ async def find_messages(
     if query.has_file:
         filters.append(
             exists().where(
-                File.channel_id == Message.channel_id,
-                File.message_ts == Message.ts,
+                col(File.channel_id) == Message.channel_id,
+                col(File.message_ts) == Message.ts,
                 ~col(File.deleted),
             )
         )
@@ -396,8 +398,8 @@ async def find_messages(
             or_(
                 col(Message.thread_ts).is_not(None),
                 exists().where(
-                    reply.channel_id == Message.channel_id,
-                    reply.thread_ts == Message.ts,
+                    col(reply.channel_id) == Message.channel_id,
+                    col(reply.thread_ts) == Message.ts,
                     ~col(reply.deleted),
                 ),
             )

@@ -1,6 +1,7 @@
 """No database: canonical reference and snapshot service behavior."""
 
 import asyncio
+from typing import Any
 
 from chatter.forwarding import (
     build_message_link,
@@ -12,20 +13,20 @@ from chatter.models import Channel, Member, Message, User
 
 
 class Result:
-    def __init__(self, value):
+    def __init__(self, value: object) -> None:
         self.value = value
 
-    def first(self):
+    def first(self) -> object:
         return self.value
 
 
 class Session:
-    def __init__(self, channel, user, message):
+    def __init__(self, channel: Channel, user: User, message: Message) -> None:
         self.channel, self.user, self.message = channel, user, message
         self.member = True
         self.reply = True
 
-    async def get(self, model, key, **_kwargs):
+    async def get(self, model: type, key: object, **_kwargs: object) -> object:
         if model is Channel:
             return self.channel
         if model is Member:
@@ -40,7 +41,7 @@ class Session:
             return self.user
         return None
 
-    async def exec(self, query):
+    async def exec(self, query: Any) -> Result:
         column = str(query.selected_columns[0])
         return Result(
             self.message.deleted
@@ -50,11 +51,12 @@ class Session:
 
 
 def test_canonical_root_and_flattened_provenance() -> None:
-    async def run():
+    async def run() -> None:
         user = User(id="U1", name="ana", real_name="Ana")
         channel = Channel(id="C1", name="general", created=0, creator=user.id)
         message = Message(channel_id="C1", ts=123000000, user_id=user.id, text="body")
-        session = Session(channel, user, message)
+        # A stand-in with only the two calls these helpers make.
+        session: Any = Session(channel, user, message)
         ref, immediate = await build_source(
             session, user, "C1", "123.000000", immediate=True
         )
@@ -64,11 +66,13 @@ def test_canonical_root_and_flattened_provenance() -> None:
             immediate["thread_ts"] == "123.000000"
             and "?thread_ts=" in immediate["permalink"]
         )
+        assert link["preview"] is not None
         assert (
             link["preview"]["thread_ts"] is None and link["label"] == "Ana in #general"
         )
         message.text = "current"
         resolved, quote = await resolve_delivery_link(session, user, link)
+        assert quote is not None
         assert resolved["preview"] is None and quote["text"] == "current"
         assert link["preview"]["text"] == "body"
         message.text = ""

@@ -5,6 +5,7 @@ from collections.abc import Iterator
 from typing import Any
 
 import pytest
+from chatter_client import json_reply
 from fastapi.testclient import TestClient
 
 from chatter.ui import create_ui_app
@@ -19,9 +20,11 @@ def ui(world_url: str) -> Iterator[TestClient]:
 
 
 def call(client: TestClient, who: str, method: str, **data: Any) -> dict[str, Any]:
-    return client.post(
-        f"/api/{method}", headers={"Authorization": f"Bearer xoxp-{who}"}, data=data
-    ).json()
+    return json_reply(
+        client.post(
+            f"/api/{method}", headers={"Authorization": f"Bearer xoxp-{who}"}, data=data
+        )
+    )
 
 
 def prefs(
@@ -29,14 +32,16 @@ def prefs(
 ) -> dict[str, Any]:
     headers = {"Authorization": f"Bearer xoxp-{who}"}
     if body is None:
-        return client.get("/ui/channel-prefs", headers=headers, params=params).json()
-    return client.post("/ui/channel-prefs", headers=headers, json=body).json()
+        return json_reply(
+            client.get("/ui/channel-prefs", headers=headers, params=params)
+        )
+    return json_reply(client.post("/ui/channel-prefs", headers=headers, json=body))
 
 
 def bootstrap(client: TestClient, who: str) -> dict[str, Any]:
-    return client.get(
-        "/ui/bootstrap", headers={"Authorization": f"Bearer xoxp-{who}"}
-    ).json()
+    return json_reply(
+        client.get("/ui/bootstrap", headers={"Authorization": f"Bearer xoxp-{who}"})
+    )
 
 
 def test_star_conversation(ui: TestClient) -> None:

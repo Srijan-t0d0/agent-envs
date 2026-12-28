@@ -100,10 +100,11 @@ async def read_states(
         or_(col(Message.thread_ts).is_(None), col(Message.broadcast)),
         ~col(Message.deleted),
         col(Message.subtype).is_(None),
-        Message.user_id != user.id,
+        col(Message.user_id) != user.id,
     )
+    # sqlmodel types select() for at most four columns; this one needs nine.
     query = (
-        select(
+        select(  # type: ignore[call-overload]
             Member.channel_id,
             Channel.kind,
             last,
@@ -121,7 +122,7 @@ async def read_states(
             and_(
                 col(ReadMarker.user_id) == col(Member.user_id),
                 col(ReadMarker.channel_id) == col(Member.channel_id),
-                ReadMarker.thread_ts == 0,
+                col(ReadMarker.thread_ts) == 0,
             ),
         )
         .outerjoin(Message, col(Message.channel_id) == col(Member.channel_id))
@@ -203,7 +204,7 @@ async def mark_thread(
         await session.exec(
             select(func.max(Message.ts)).where(
                 Message.channel_id == channel.id,
-                or_(Message.thread_ts == root, Message.ts == root),
+                or_(col(Message.thread_ts) == root, col(Message.ts) == root),
             )
         )
     ).one()
@@ -431,7 +432,7 @@ async def apply_cleared(
                     ActivityMark.user_id == user.id,
                     or_(
                         col(ActivityMark.item).startswith("c:"),
-                        ActivityMark.item == "clear_before",
+                        col(ActivityMark.item) == "clear_before",
                     ),
                 )
             )
@@ -509,9 +510,10 @@ async def mark_activity(
         ]
         read = True
     else:
-        entries = body.get("items")
-        if not isinstance(entries, list) or not entries:
+        requested = body.get("items")
+        if not isinstance(requested, list) or not requested:
             raise ApiError("invalid_arguments")
+        entries = requested
     for entry in entries:
         if not isinstance(entry, dict):
             raise ApiError("invalid_arguments")

@@ -53,12 +53,14 @@ def test_drafts_order_by_most_recent_content_save(world_url: str) -> None:
                     body["thread_ts"] = thread
                 result = (await client.post("/ui/draft", json=body)).json()
                 assert result["ok"] is True, result
-                return result["draft"]
+                saved: dict[str, Any] = result["draft"]
+                return saved
 
             async def save_compose(payload: dict[str, Any]) -> dict[str, Any]:
                 result = (await client.post("/ui/compose-draft", json=payload)).json()
                 assert result["ok"] is True, result
-                return result["draft"]
+                saved: dict[str, Any] = result["draft"]
+                return saved
 
             general = await save("C0000GEN", "general", 0)
             thread = await save("C0000GEN", "thread", 0, ROOT)

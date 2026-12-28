@@ -5,6 +5,7 @@ from collections.abc import Iterator
 from typing import Any
 
 import pytest
+from chatter_client import json_reply
 from fastapi.testclient import TestClient
 
 from chatter.ui import create_ui_app
@@ -17,17 +18,19 @@ def ui(world_url: str) -> Iterator[TestClient]:
 
 
 def call(client: TestClient, who: str, method: str, **data: Any) -> dict[str, Any]:
-    return client.post(
-        f"/api/{method}", headers={"Authorization": f"Bearer xoxp-{who}"}, data=data
-    ).json()
+    return json_reply(
+        client.post(
+            f"/api/{method}", headers={"Authorization": f"Bearer xoxp-{who}"}, data=data
+        )
+    )
 
 
 def post(
     client: TestClient, who: str, path: str, body: dict[str, Any]
 ) -> dict[str, Any]:
-    return client.post(
-        path, headers={"Authorization": f"Bearer xoxp-{who}"}, json=body
-    ).json()
+    return json_reply(
+        client.post(path, headers={"Authorization": f"Bearer xoxp-{who}"}, json=body)
+    )
 
 
 def test_delete_channel(ui: TestClient) -> None:

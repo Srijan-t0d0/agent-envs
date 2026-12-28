@@ -1,16 +1,18 @@
 """Scheduling a forward: creation, refresh and delivery."""
 
 import asyncio
+from typing import Any
 from uuid import uuid4
 
 import httpx
+from chatter_client import json_reply
 
 from chatter.models import Message, ScheduledMessage
 from chatter.scheduling import advance_clock
 from chatter.ui import create_ui_app
 
 
-def save_body(draft, **changes):
+def save_body(draft: dict[str, Any], **changes: Any) -> dict[str, Any]:
     keys = (
         "id",
         "users",
@@ -25,8 +27,8 @@ def save_body(draft, **changes):
     return {**{key: draft[key] for key in keys}, **changes}
 
 
-def test_atomic_schedule_manual_refresh_and_missing(world_url):
-    async def run():
+def test_atomic_schedule_manual_refresh_and_missing(world_url: str) -> None:
+    async def run() -> None:
         app = create_ui_app(world_url)
         async with (
             app.router.lifespan_context(app),
@@ -37,8 +39,8 @@ def test_atomic_schedule_manual_refresh_and_missing(world_url):
             ) as client,
         ):
 
-            async def post(path, body):
-                return (await client.post(path, json=body)).json()
+            async def post(path: str, body: dict[str, Any]) -> dict[str, Any]:
+                return json_reply(await client.post(path, json=body))
 
             source = (
                 await post(
@@ -136,8 +138,10 @@ def test_atomic_schedule_manual_refresh_and_missing(world_url):
     asyncio.run(run())
 
 
-def test_autosave_x_clear_and_natural_delivery_preserves_newer_work(world_url):
-    async def run():
+def test_autosave_x_clear_and_natural_delivery_preserves_newer_work(
+    world_url: str,
+) -> None:
+    async def run() -> None:
         app = create_ui_app(world_url)
         async with (
             app.router.lifespan_context(app),
@@ -148,8 +152,8 @@ def test_autosave_x_clear_and_natural_delivery_preserves_newer_work(world_url):
             ) as client,
         ):
 
-            async def post(path, body):
-                return (await client.post(path, json=body)).json()
+            async def post(path: str, body: dict[str, Any]) -> dict[str, Any]:
+                return json_reply(await client.post(path, json=body))
 
             source = (
                 await post(

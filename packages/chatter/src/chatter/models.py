@@ -27,12 +27,15 @@ class ForwardSnapshot(TypedDict):
     is_private: bool
 
 
-class MessageLink(TypedDict):
+class MessageReference(TypedDict):
     source_channel: str
     source_ts: str
     source_thread_ts: str | None
     permalink: str
     label: str
+
+
+class MessageLink(MessageReference):
     preview: ForwardSnapshot | None
     preview_enabled: bool
 
@@ -237,7 +240,7 @@ class Message(SQLModel, table=True):
     blocks: list[dict[str, Any]] | None = Field(
         default=None, sa_column=Column(JSON(none_as_null=True), nullable=True)
     )
-    forward_snapshot: dict[str, Any] | None = Field(
+    forward_snapshot: ForwardSnapshot | None = Field(
         default=None, sa_column=Column(JSON(none_as_null=True), nullable=True)
     )
     message_link: MessageLink | None = Field(

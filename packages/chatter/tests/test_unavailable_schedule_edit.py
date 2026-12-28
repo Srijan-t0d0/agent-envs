@@ -2,10 +2,12 @@
 
 import asyncio
 from datetime import UTC, datetime
+from typing import Any
 from uuid import uuid4
 
 import httpx
 import pytest
+from chatter_client import json_reply
 from sqlmodel import select
 
 from chatter.models import Channel, Message, ScheduledMessage
@@ -28,8 +30,10 @@ BLOCKS = [
 
 
 @pytest.mark.parametrize("recovery", ["reschedule", "editor_send"])
-def test_unavailable_edit_survives_due_and_recovers(world_url, recovery):
-    async def run():
+def test_unavailable_edit_survives_due_and_recovers(
+    world_url: str, recovery: str
+) -> None:
+    async def run() -> None:
         app = create_ui_app(world_url)
         async with (
             app.router.lifespan_context(app),
@@ -40,29 +44,33 @@ def test_unavailable_edit_survives_due_and_recovers(world_url, recovery):
             ) as client,
         ):
 
-            async def post(path, body, token="xoxp-ana"):
-                return (
+            async def post(
+                path: str, body: dict[str, Any], token: str = "xoxp-ana"
+            ) -> dict[str, Any]:
+                return json_reply(
                     await client.post(
                         "/ui/" + path,
                         json=body,
                         headers={"Authorization": "Bearer " + token},
                     )
-                ).json()
+                )
 
-            async def rows(token="xoxp-ana"):
-                return (
+            async def rows(token: str = "xoxp-ana") -> list[dict[str, Any]]:
+                messages: list[dict[str, Any]] = json_reply(
                     await client.get(
                         "/ui/scheduled", headers={"Authorization": "Bearer " + token}
                     )
-                ).json()["messages"]
+                )["messages"]
+                return messages
 
-            async def draft():
-                return (
+            async def draft() -> dict[str, Any]:
+                found: dict[str, Any] = json_reply(
                     await client.get("/ui/compose-draft", params={"id": ident})
-                ).json()["draft"]
+                )["draft"]
+                return found
 
             ident = str(uuid4())
-            initial = {
+            initial: dict[str, Any] = {
                 "id": ident,
                 "users": [],
                 "channel": CHANNEL,
@@ -225,8 +233,10 @@ def test_unavailable_edit_survives_due_and_recovers(world_url, recovery):
 
 
 @pytest.mark.parametrize("previously_failed", [False, True])
-def test_fresh_edit_rebases_working_copy_after_reschedule(world_url, previously_failed):
-    async def run():
+def test_fresh_edit_rebases_working_copy_after_reschedule(
+    world_url: str, previously_failed: bool
+) -> None:
+    async def run() -> None:
         app = create_ui_app(world_url)
         async with (
             app.router.lifespan_context(app),
@@ -237,11 +247,11 @@ def test_fresh_edit_rebases_working_copy_after_reschedule(world_url, previously_
             ) as client,
         ):
 
-            async def post(path, body):
-                return (await client.post("/ui/" + path, json=body)).json()
+            async def post(path: str, body: dict[str, Any]) -> dict[str, Any]:
+                return json_reply(await client.post("/ui/" + path, json=body))
 
             ident = str(uuid4())
-            initial = {
+            initial: dict[str, Any] = {
                 "id": ident,
                 "users": [],
                 "channel": CHANNEL,

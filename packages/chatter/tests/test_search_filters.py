@@ -2,14 +2,17 @@
 
 from typing import Any
 
+from chatter_client import json_reply
 from fastapi.testclient import TestClient
 
 
 def call(client: TestClient, user: str, method: str, **data: Any) -> dict[str, Any]:
     token = "xoxb-opsbot" if user == "opsbot" else f"xoxp-{user}"
-    return client.post(
-        f"/api/{method}", headers={"Authorization": f"Bearer {token}"}, data=data
-    ).json()
+    return json_reply(
+        client.post(
+            f"/api/{method}", headers={"Authorization": f"Bearer {token}"}, data=data
+        )
+    )
 
 
 def texts(client: TestClient, user: str, query: str) -> list[str]:
@@ -21,7 +24,8 @@ def texts(client: TestClient, user: str, query: str) -> list[str]:
 def post(client: TestClient, user: str, channel: str, text: str, **extra: Any) -> str:
     body = call(client, user, "chat.postMessage", channel=channel, text=text, **extra)
     assert body["ok"], body
-    return body["ts"]
+    ts: str = body["ts"]
+    return ts
 
 
 def test_saved_and_pinned(client: TestClient) -> None:

@@ -1,8 +1,10 @@
 """Forwarding copies preserves only intentionally shared provenance."""
 
 import json
+from typing import Any
 
 import pytest
+from chatter_client import json_reply
 from fastapi.testclient import TestClient
 
 from chatter.ui import create_ui_app
@@ -17,20 +19,30 @@ def test_quote_only_copy_flattens_frozen_snapshot(
     source, shared, destination = "C0000ENG", "C0000GEN", "C0000RND"
     with TestClient(create_ui_app(world_url)) as client:
 
-        def api(method, body, headers=ana):
-            return client.post("/api/" + method, headers=headers, json=body).json()
+        def api(
+            method: str, body: dict[str, Any], headers: dict[str, str] = ana
+        ) -> dict[str, Any]:
+            return json_reply(client.post("/api/" + method, headers=headers, json=body))
 
-        def forward(channel, ts, dest, headers=ana, **extra):
-            return client.post(
-                "/ui/forward",
-                headers=headers,
-                json={
-                    "source_channel": channel,
-                    "source_ts": ts,
-                    "channel": dest,
-                    **extra,
-                },
-            ).json()
+        def forward(
+            channel: str,
+            ts: str,
+            dest: str,
+            headers: dict[str, str] = ana,
+            **extra: Any,
+        ) -> dict[str, Any]:
+            return json_reply(
+                client.post(
+                    "/ui/forward",
+                    headers=headers,
+                    json={
+                        "source_channel": channel,
+                        "source_ts": ts,
+                        "channel": dest,
+                        **extra,
+                    },
+                )
+            )
 
         root = api("chat.postMessage", {"channel": source, "text": "old shared body"})[
             "ts"
@@ -90,8 +102,8 @@ def test_forward_comment_copy_quotes_only_wrapper(world_url: str) -> None:
     headers = {"Authorization": "Bearer xoxp-ana"}
     with TestClient(create_ui_app(world_url)) as client:
 
-        def post(path, body):
-            return client.post(path, headers=headers, json=body).json()
+        def post(path: str, body: dict[str, Any]) -> dict[str, Any]:
+            return json_reply(client.post(path, headers=headers, json=body))
 
         dm = post("/api/conversations.open", {"users": "U0000ANA"})["channel"]["id"]
         original = post(

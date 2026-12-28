@@ -133,6 +133,14 @@ class Bootstrap(BaseModel):
     channel_notifications: dict[str, str] = {}
 
 
+def channel_id_of(body: dict[str, Any], key: str) -> str:
+    value = body.get(key)
+    if not isinstance(value, str) or not value:
+        raise ApiError("invalid_arguments")
+    validate_text(value, "invalid_arguments")
+    return value
+
+
 def create_ui_app(url: str) -> FastAPI:
     app = create_app(url)
     from chatter.saved import register_ui_routes
@@ -462,14 +470,8 @@ def create_ui_app(url: str) -> FastAPI:
                         is not None
                     ):
                         raise ApiError("invalid_arguments")
-                source_id, dest_id = body.get("source_channel"), body.get("channel")
-                if any(
-                    not isinstance(value, str) or not value or "\0" in value
-                    for value in (source_id, dest_id)
-                ):
-                    raise ApiError("invalid_arguments")
-                validate_text(source_id, "invalid_arguments")
-                validate_text(dest_id, "invalid_arguments")
+                source_id = channel_id_of(body, "source_channel")
+                dest_id = channel_id_of(body, "channel")
                 channels = {}
                 for channel_id in sorted({source_id, dest_id}):
                     channel = (
@@ -529,7 +531,7 @@ def create_ui_app(url: str) -> FastAPI:
                 _, snapshot = await build_source(
                     session, user, source.id, body.get("source_ts"), immediate=True
                 )
-                args = {
+                args: dict[str, Any] = {
                     key: body[key]
                     for key in ("channel", "text", "blocks")
                     if key in body

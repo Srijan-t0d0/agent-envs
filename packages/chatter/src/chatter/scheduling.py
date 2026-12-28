@@ -15,7 +15,7 @@ from chatter.forwarding import (
     lock_channels,
     resolve_delivery_link,
 )
-from chatter.models import Channel, Member, ScheduledMessage, User
+from chatter.models import Channel, Member, MessageLink, ScheduledMessage, User
 from chatter.wire import ApiError, cursor_from, cursor_text, make_ts
 
 
@@ -91,7 +91,7 @@ async def enqueue(
     origin: str,
     private_id: str | None = None,
     author_text: str | None = None,
-    trusted_message_link: dict[str, Any] | None = None,
+    trusted_message_link: MessageLink | None = None,
     require_new_id: bool = False,
     commit: bool = False,
 ) -> ScheduledMessage:

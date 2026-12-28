@@ -2,6 +2,7 @@
 
 from typing import Any
 
+from chatter_client import json_reply
 from fastapi.testclient import TestClient
 
 from chatter.api import create_app
@@ -9,9 +10,13 @@ from chatter.world import drop_world, fresh_world
 
 
 def call(client: TestClient, user: str, method: str, **data: Any) -> dict[str, Any]:
-    return client.post(
-        f"/api/{method}", headers={"Authorization": f"Bearer xoxp-{user}"}, data=data
-    ).json()
+    return json_reply(
+        client.post(
+            f"/api/{method}",
+            headers={"Authorization": f"Bearer xoxp-{user}"},
+            data=data,
+        )
+    )
 
 
 def texts(client: TestClient, user: str, query: str, **extra: Any) -> list[str]:

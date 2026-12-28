@@ -4,6 +4,7 @@ from collections.abc import Iterator
 from typing import Any
 
 import pytest
+from chatter_client import json_reply
 from fastapi.testclient import TestClient
 
 from chatter.ui import create_ui_app
@@ -16,9 +17,11 @@ def ui(world_url: str) -> Iterator[TestClient]:
 
 
 def call(client: TestClient, token: str, method: str, **args: Any) -> dict[str, Any]:
-    return client.post(
-        f"/api/{method}", json=args, headers={"Authorization": f"Bearer {token}"}
-    ).json()
+    return json_reply(
+        client.post(
+            f"/api/{method}", json=args, headers={"Authorization": f"Bearer {token}"}
+        )
+    )
 
 
 def history(client: TestClient, token: str) -> dict[str, dict[str, Any]]:

@@ -4,6 +4,7 @@ from collections.abc import Iterator
 from typing import Any
 
 import pytest
+from chatter_client import json_reply
 from fastapi.testclient import TestClient
 
 from chatter.ui import create_ui_app
@@ -16,16 +17,18 @@ def ui(world_url: str) -> Iterator[TestClient]:
 
 
 def call(client: TestClient, token: str, method: str, **args: Any) -> dict[str, Any]:
-    return client.post(
-        f"/api/{method}", json=args, headers={"Authorization": f"Bearer {token}"}
-    ).json()
+    return json_reply(
+        client.post(
+            f"/api/{method}", json=args, headers={"Authorization": f"Bearer {token}"}
+        )
+    )
 
 
 def sidebar(client: TestClient, token: str, **body: Any) -> dict[str, Any]:
     headers = {"Authorization": f"Bearer {token}"}
     if body:
-        return client.post("/ui/sidebar", json=body, headers=headers).json()
-    return client.get("/ui/sidebar", headers=headers).json()
+        return json_reply(client.post("/ui/sidebar", json=body, headers=headers))
+    return json_reply(client.get("/ui/sidebar", headers=headers))
 
 
 def test_seeded_dms_and_self_dm(ui: TestClient) -> None:

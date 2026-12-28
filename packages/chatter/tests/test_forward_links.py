@@ -1,5 +1,8 @@
 """Message links in drafts and forwards."""
 
+from typing import Any
+
+from chatter_client import json_reply
 from fastapi.testclient import TestClient
 
 from chatter.forwarding import (
@@ -7,15 +10,32 @@ from chatter.forwarding import (
     body_contains_canonical_link,
     sync_existing_link_body,
 )
+from chatter.models import ForwardSnapshot, MessageLink
 from chatter.ui import create_ui_app
 
 
 def test_link_body_helpers() -> None:
     url = "https://chatter.test/archives/C1/p123"
-    link = {
+    preview: ForwardSnapshot = {
+        "channel": "C1",
+        "ts": "123.000000",
+        "thread_ts": None,
+        "user": "U1",
+        "author_name": "Ana",
+        "text": "frozen",
+        "blocks": None,
+        "kind": "channel",
+        "label": "general",
+        "permalink": url,
+        "is_private": False,
+    }
+    link: MessageLink = {
+        "source_channel": "C1",
+        "source_ts": "123.000000",
+        "source_thread_ts": None,
         "permalink": url,
         "label": "Ana in #general",
-        "preview": {"text": "frozen"},
+        "preview": preview.copy(),
         "preview_enabled": True,
     }
     text, blocks = append_link("comment", None, link)
@@ -28,7 +48,7 @@ def test_link_body_helpers() -> None:
         and disabled["preview"] is None
         and not disabled["preview_enabled"]
     )
-    assert link["preview"] == {"text": "frozen"}
+    assert link["preview"] == preview
     assert sync_existing_link_body(disabled, "comment", None) is None
 
 
@@ -37,8 +57,10 @@ def test_private_origin_projection_and_frozen_body(world_url: str) -> None:
     ben = {"Authorization": "Bearer xoxp-ben"}
     with TestClient(create_ui_app(world_url)) as client:
 
-        def api(method, body, headers=ana):
-            return client.post("/api/" + method, json=body, headers=headers).json()
+        def api(
+            method: str, body: dict[str, Any], headers: dict[str, str] = ana
+        ) -> dict[str, Any]:
+            return json_reply(client.post("/api/" + method, json=body, headers=headers))
 
         created = api(
             "conversations.create", {"name": "stage-a-secret", "is_private": True}
@@ -86,8 +108,8 @@ def test_forward_to_joined_private_and_existing_self_im(world_url: str) -> None:
     headers = {"Authorization": "Bearer xoxp-ana"}
     with TestClient(create_ui_app(world_url)) as client:
 
-        def api(method, body):
-            return client.post("/api/" + method, json=body, headers=headers).json()
+        def api(method: str, body: dict[str, Any]) -> dict[str, Any]:
+            return json_reply(client.post("/api/" + method, json=body, headers=headers))
 
         private = api(
             "conversations.create", {"name": "forward-dest-private", "is_private": True}

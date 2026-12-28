@@ -1,17 +1,19 @@
 """Scheduled forwards: queue, preview and destination edge cases."""
 
 import asyncio
+from typing import Any
 from uuid import uuid4
 
 import httpx
+from chatter_client import json_reply
 
 from chatter.models import Message, ScheduledMessage
 from chatter.scheduling import advance_clock
 from chatter.ui import create_ui_app
 
 
-def test_disabled_and_deleted_link_delivery(world_url):
-    async def run():
+def test_disabled_and_deleted_link_delivery(world_url: str) -> None:
+    async def run() -> None:
         app = create_ui_app(world_url)
         async with (
             app.router.lifespan_context(app),
@@ -22,8 +24,8 @@ def test_disabled_and_deleted_link_delivery(world_url):
             ) as client,
         ):
 
-            async def post(path, body):
-                return (await client.post(path, json=body)).json()
+            async def post(path: str, body: dict[str, Any]) -> dict[str, Any]:
+                return json_reply(await client.post(path, json=body))
 
             source = (
                 await post(
@@ -103,8 +105,8 @@ def test_disabled_and_deleted_link_delivery(world_url):
     asyncio.run(run())
 
 
-def test_actual_wrapper_label_and_frozen_private_origin(world_url):
-    async def run():
+def test_actual_wrapper_label_and_frozen_private_origin(world_url: str) -> None:
+    async def run() -> None:
         app = create_ui_app(world_url)
         async with (
             app.router.lifespan_context(app),
@@ -115,8 +117,10 @@ def test_actual_wrapper_label_and_frozen_private_origin(world_url):
             ) as client,
         ):
 
-            async def post(path, body, headers=None):
-                return (await client.post(path, json=body, headers=headers)).json()
+            async def post(
+                path: str, body: dict[str, Any], headers: dict[str, str] | None = None
+            ) -> dict[str, Any]:
+                return json_reply(await client.post(path, json=body, headers=headers))
 
             private = (
                 await post(
@@ -175,8 +179,8 @@ def test_actual_wrapper_label_and_frozen_private_origin(world_url):
     asyncio.run(run())
 
 
-def test_posted_edit_preview_removal_and_link_deletion(world_url):
-    async def run():
+def test_posted_edit_preview_removal_and_link_deletion(world_url: str) -> None:
+    async def run() -> None:
         app = create_ui_app(world_url)
         async with (
             app.router.lifespan_context(app),
@@ -187,8 +191,8 @@ def test_posted_edit_preview_removal_and_link_deletion(world_url):
             ) as client,
         ):
 
-            async def post(path, body):
-                return (await client.post(path, json=body)).json()
+            async def post(path: str, body: dict[str, Any]) -> dict[str, Any]:
+                return json_reply(await client.post(path, json=body))
 
             source = (
                 await post(
@@ -236,8 +240,10 @@ def test_posted_edit_preview_removal_and_link_deletion(world_url):
     asyncio.run(run())
 
 
-def test_edit_retarget_conflict_cancel_and_unavailable_destination(world_url):
-    async def run():
+def test_edit_retarget_conflict_cancel_and_unavailable_destination(
+    world_url: str,
+) -> None:
+    async def run() -> None:
         app = create_ui_app(world_url)
         async with (
             app.router.lifespan_context(app),
@@ -248,8 +254,8 @@ def test_edit_retarget_conflict_cancel_and_unavailable_destination(world_url):
             ) as client,
         ):
 
-            async def post(path, body):
-                return (await client.post(path, json=body)).json()
+            async def post(path: str, body: dict[str, Any]) -> dict[str, Any]:
+                return json_reply(await client.post(path, json=body))
 
             dest = (
                 await post("/api/conversations.create", {"name": "r12-archive-dest"})
@@ -336,8 +342,8 @@ def test_edit_retarget_conflict_cancel_and_unavailable_destination(world_url):
     asyncio.run(run())
 
 
-def test_private_source_url_block_and_joined_destinations(world_url):
-    async def run():
+def test_private_source_url_block_and_joined_destinations(world_url: str) -> None:
+    async def run() -> None:
         app = create_ui_app(world_url)
         async with (
             app.router.lifespan_context(app),
@@ -348,8 +354,8 @@ def test_private_source_url_block_and_joined_destinations(world_url):
             ) as client,
         ):
 
-            async def post(path, body):
-                return (await client.post(path, json=body)).json()
+            async def post(path: str, body: dict[str, Any]) -> dict[str, Any]:
+                return json_reply(await client.post(path, json=body))
 
             channel = (
                 await post(

@@ -199,7 +199,7 @@ async def available_destinations(session: AsyncSession, user: User) -> set[str]:
         (
             await session.exec(
                 select(Channel.id)
-                .join(Member, Member.channel_id == Channel.id)
+                .join(Member, col(Member.channel_id) == Channel.id)
                 .where(Member.user_id == user.id, ~col(Channel.is_archived))
             )
         ).all()

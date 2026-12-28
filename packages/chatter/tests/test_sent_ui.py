@@ -3,15 +3,24 @@
 import asyncio
 import base64
 import json
+from typing import Any
 
 import httpx
 import pytest
 from sqlalchemy import event
 from sqlmodel import select
+from sqlmodel.ext.asyncio.session import AsyncSession
 
 from chatter import seed
 from chatter.conversations import message_objects
-from chatter.models import Channel, Member, Message, User
+from chatter.models import (
+    Channel,
+    ForwardSnapshot,
+    Member,
+    Message,
+    MessageLink,
+    User,
+)
 from chatter.sent_ui import list_sent
 from chatter.ui import create_ui_app
 from chatter.wire import ApiError, make_ts
@@ -22,7 +31,7 @@ BEN = "U0000BEN"
 
 @pytest.mark.parametrize("add_reply", [False, True])
 def test_root_projection_can_cross_reply_change(
-    world_url: str, monkeypatch, add_reply: bool
+    world_url: str, monkeypatch: pytest.MonkeyPatch, add_reply: bool
 ) -> None:
     from chatter import sent_ui
 
@@ -51,7 +60,12 @@ def test_root_projection_can_cross_reply_change(
                 )
                 await session.commit()
 
-            async def project_after_reply_change(session, channel, messages, **kwargs):
+            async def project_after_reply_change(
+                session: AsyncSession,
+                channel: str,
+                messages: list[Message],
+                **kwargs: Any,
+            ) -> list[dict[str, Any]]:
                 if channel == "CSENTRACE":
                     async with app.state.sessions() as other:
                         reply = await other.get(Message, (channel, 21))
@@ -102,7 +116,7 @@ def test_contexts_transitions_and_membership(world_url: str) -> None:
                     ]
                 )
 
-                def msg(channel, ts, user=ANA, **kw):
+                def msg(channel: str, ts: int, user: str = ANA, **kw: Any) -> Message:
                     return Message(
                         channel_id=channel, ts=ts, user_id=user, text=f"m{ts}", **kw
                     )
@@ -135,7 +149,7 @@ def test_contexts_transitions_and_membership(world_url: str) -> None:
 
             async with app.state.sessions() as session:
                 # Every own message is its own row (not one head per context).
-                async def sent():
+                async def sent() -> list[tuple[str, str | None, str]]:
                     result = await list_sent(session, ANA)
                     return [
                         (r["channel_id"], r["thread_ts"], r["message"]["text"])
@@ -143,7 +157,9 @@ def test_contexts_transitions_and_membership(world_url: str) -> None:
                         if r["channel_id"].startswith("CSENT")
                     ]
 
-                ts = lambda n: make_ts(n, None)
+                def ts(n: int) -> str:
+                    return make_ts(n, None)
+
                 initial = await sent()
                 assert initial == [
                     ("CSENT2", ts(60), "m60"),
@@ -237,12 +253,19 @@ def test_keyset_ties_validation_and_no_writes(world_url: str) -> None:
                 )
                 statements = []
 
-                def record(conn, cursor, statement, parameters, context, executemany):
+                def record(
+                    conn: Any,
+                    cursor: Any,
+                    statement: str,
+                    parameters: Any,
+                    context: Any,
+                    executemany: bool,
+                ) -> None:
                     statements.append(statement)
 
                 event.listen(session.bind.sync_engine, "before_cursor_execute", record)
                 try:
-                    bad = [
+                    bad: list[Any] = [
                         "%",
                         "e30=",
                         base64.urlsafe_b64encode(
@@ -253,9 +276,10 @@ def test_keyset_ties_validation_and_no_writes(world_url: str) -> None:
                     for value in bad:
                         with pytest.raises(ApiError, match="invalid_cursor"):
                             await list_sent(session, ANA, cursor=value)
-                    for value in (0, -1, 1000, True, "1", None):
+                    limits: list[Any] = [0, -1, 1000, True, "1", None]
+                    for limit in limits:
                         with pytest.raises(ApiError, match="invalid_limit"):
-                            await list_sent(session, ANA, limit=value)
+                            await list_sent(session, ANA, limit=limit)
                     assert statements == []
                 finally:
                     event.remove(
@@ -309,7 +333,14 @@ def test_sent_route_auth_paging_metadata_and_read_only(world_url: str) -> None:
 
             writes = []
 
-            def record(conn, cursor, statement, parameters, context, executemany):
+            def record(
+                conn: Any,
+                cursor: Any,
+                statement: str,
+                parameters: Any,
+                context: Any,
+                executemany: bool,
+            ) -> None:
                 if statement.lstrip().split(None, 1)[0].upper() in {
                     "INSERT",
                     "UPDATE",
@@ -444,7 +475,7 @@ def test_projection_uses_viewer_and_frozen_payload(world_url: str) -> None:
                         Member(channel_id="CSENTQUOTE", user_id=ANA),
                     ]
                 )
-                snapshot = {
+                snapshot: ForwardSnapshot = {
                     "channel": "CSENTSRC",
                     "ts": "0.000001",
                     "thread_ts": None,
@@ -457,7 +488,7 @@ def test_projection_uses_viewer_and_frozen_payload(world_url: str) -> None:
                     "permalink": "https://chatter.test/archives/CSENTSRC/p0000001",
                     "is_private": True,
                 }
-                link = {
+                link: MessageLink = {
                     "source_channel": "CSENTSRC",
                     "source_ts": "0.000001",
                     "source_thread_ts": None,

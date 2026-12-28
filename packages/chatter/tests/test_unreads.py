@@ -4,6 +4,7 @@ from collections.abc import Iterator
 from typing import Any
 
 import pytest
+from chatter_client import json_reply
 from fastapi.testclient import TestClient
 
 from chatter.ui import create_ui_app
@@ -16,18 +17,20 @@ def ui(world_url: str) -> Iterator[TestClient]:
 
 
 def call(client: TestClient, token: str, method: str, **args: Any) -> dict[str, Any]:
-    body = client.post(
-        f"/api/{method}", json=args, headers={"Authorization": f"Bearer {token}"}
-    ).json()
-    return body
+    return json_reply(
+        client.post(
+            f"/api/{method}", json=args, headers={"Authorization": f"Bearer {token}"}
+        )
+    )
 
 
 def ui_get(client: TestClient, token: str, path: str) -> dict[str, Any]:
-    return client.get(path, headers={"Authorization": f"Bearer {token}"}).json()
+    return json_reply(client.get(path, headers={"Authorization": f"Bearer {token}"}))
 
 
 def state(client: TestClient, token: str, channel: str) -> dict[str, Any]:
-    return ui_get(client, token, "/ui/updates")["channels"][channel]
+    found: dict[str, Any] = ui_get(client, token, "/ui/updates")["channels"][channel]
+    return found
 
 
 def test_read_state_mark_and_isolation(ui: TestClient) -> None:

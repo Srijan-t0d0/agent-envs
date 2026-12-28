@@ -5,6 +5,7 @@ import re
 import uuid
 from typing import Any
 
+from fastapi import FastAPI, Request
 from psycopg.errors import UniqueViolation
 from sqlalchemy import delete, func, or_
 from sqlalchemy.exc import IntegrityError
@@ -31,8 +32,10 @@ from chatter.models import (
     Channel,
     Emoji,
     Ephemeral,
+    ForwardSnapshot,
     Member,
     Message,
+    MessageLink,
     Reaction,
     User,
     WorldMeta,
@@ -850,7 +853,7 @@ async def message_objects(
             message.update(files=files[row.ts], upload=True, display_as_bot=False)
         if row.forward_snapshot is not None:
             snapshot = copy.deepcopy(row.forward_snapshot)
-            attachment = {
+            attachment: dict[str, Any] = {
                 "author_name": snapshot["author_name"],
                 "text": snapshot["text"],
                 "fallback": snapshot["text"],
@@ -1036,7 +1039,7 @@ async def validate_post_message(
     user: User,
     args: dict[str, Any],
     *,
-    trusted_snapshot: dict[str, Any] | None = None,
+    trusted_snapshot: ForwardSnapshot | None = None,
     has_files: bool = False,
     allow_broadcast: bool = False,
 ) -> tuple[Channel, str, list[dict[str, Any]] | None, int | None]:
@@ -1090,8 +1093,8 @@ async def chat_post_message(
     args: dict[str, Any],
     *,
     commit: bool = True,
-    trusted_snapshot: dict[str, Any] | None = None,
-    trusted_message_link: dict[str, Any] | None = None,
+    trusted_snapshot: ForwardSnapshot | None = None,
+    trusted_message_link: MessageLink | None = None,
     trusted_files: list[Any] | None = None,
     display: bool = False,
 ) -> dict[str, Any]:
@@ -1445,10 +1448,10 @@ async def delete_channel(
             await session.exec(
                 update(table)
                 .where(table.c.channel_id == channel.id)
-                .values(channel_id=None)  # type: ignore[call-overload]
+                .values(channel_id=None)
             )
         else:
-            await session.exec(delete(table).where(table.c.channel_id == channel.id))  # type: ignore[call-overload]
+            await session.exec(delete(table).where(table.c.channel_id == channel.id))
     await session.delete(channel)
     await session.commit()
     return {}
@@ -1470,9 +1473,7 @@ async def convert_to_private(
     return await conversations_info(session, user, {"channel": channel.id})
 
 
-def register_channel_admin_routes(app: Any) -> None:
-    from fastapi import Request
-
+def register_channel_admin_routes(app: FastAPI) -> None:
     @app.post("/ui/channel-delete")
     @app.post("/ui/channel-convert-private")
     async def channel_admin(request: Request) -> dict[str, object]:

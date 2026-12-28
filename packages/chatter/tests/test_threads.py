@@ -4,6 +4,7 @@ from collections.abc import Iterator
 from typing import Any
 
 import pytest
+from chatter_client import json_reply
 from fastapi.testclient import TestClient
 
 from chatter.ui import create_ui_app
@@ -16,21 +17,23 @@ def ui(world_url: str) -> Iterator[TestClient]:
 
 
 def call(client: TestClient, token: str, method: str, **args: Any) -> dict[str, Any]:
-    return client.post(
-        f"/api/{method}", json=args, headers={"Authorization": f"Bearer {token}"}
-    ).json()
+    return json_reply(
+        client.post(
+            f"/api/{method}", json=args, headers={"Authorization": f"Bearer {token}"}
+        )
+    )
 
 
 def get(client: TestClient, token: str, path: str, **params: Any) -> dict[str, Any]:
-    return client.get(
-        path, params=params, headers={"Authorization": f"Bearer {token}"}
-    ).json()
+    return json_reply(
+        client.get(path, params=params, headers={"Authorization": f"Bearer {token}"})
+    )
 
 
 def post(client: TestClient, token: str, path: str, **body: Any) -> dict[str, Any]:
-    return client.post(
-        path, json=body, headers={"Authorization": f"Bearer {token}"}
-    ).json()
+    return json_reply(
+        client.post(path, json=body, headers={"Authorization": f"Bearer {token}"})
+    )
 
 
 def test_follow_state_auto_follow_and_threads_view(ui: TestClient) -> None:

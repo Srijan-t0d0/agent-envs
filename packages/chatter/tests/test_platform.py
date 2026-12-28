@@ -8,6 +8,7 @@ from typing import Any
 
 import pytest
 import uvicorn
+from chatter_client import json_reply
 from fastapi.testclient import TestClient
 from slack_sdk import WebClient
 from slack_sdk.errors import SlackApiError
@@ -25,9 +26,11 @@ BOT = "xoxb-opsbot"
 
 
 def call(client: TestClient, token: str, method: str, **args: Any) -> dict[str, Any]:
-    return client.post(
-        f"/api/{method}", headers={"Authorization": f"Bearer {token}"}, data=args
-    ).json()
+    return json_reply(
+        client.post(
+            f"/api/{method}", headers={"Authorization": f"Bearer {token}"}, data=args
+        )
+    )
 
 
 @pytest.fixture
@@ -37,9 +40,9 @@ def ui(world_url: str) -> Iterator[TestClient]:
 
 
 def ui_get(client: TestClient, token: str, path: str, **params: Any) -> dict[str, Any]:
-    return client.get(
-        path, headers={"Authorization": f"Bearer {token}"}, params=params
-    ).json()
+    return json_reply(
+        client.get(path, headers={"Authorization": f"Bearer {token}"}, params=params)
+    )
 
 
 def test_every_method_declares_a_scope() -> None:

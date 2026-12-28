@@ -9,13 +9,21 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from chatter.arguments import timestamp_value
 from chatter.links import message_url, workspace_url
-from chatter.models import Channel, Member, Message, User
+from chatter.models import (
+    Channel,
+    ForwardSnapshot,
+    Member,
+    Message,
+    MessageLink,
+    MessageReference,
+    User,
+)
 from chatter.wire import ApiError, make_ts
 
 
 async def build_source(
-    session: AsyncSession, user: User, channel_id: str, ts: str, *, immediate: bool
-) -> tuple[dict[str, Any], dict[str, Any]]:
+    session: AsyncSession, user: User, channel_id: str, ts: Any, *, immediate: bool
+) -> tuple[MessageReference, ForwardSnapshot]:
     """Authorize the actual wrapper before inspecting or copying its snapshot."""
     channel = await session.get(Channel, channel_id, populate_existing=True)
     member = await session.get(Member, (channel_id, user.id), populate_existing=True)
@@ -43,7 +51,7 @@ async def build_source(
         participants = (
             await session.exec(
                 select(User)
-                .join(Member, Member.user_id == User.id)
+                .join(Member, col(Member.user_id) == User.id)
                 .where(Member.channel_id == channel.id)
                 .order_by(User.id)
             )
@@ -55,7 +63,7 @@ async def build_source(
         label = f"{author_name} with {other_name}"
     else:
         label = f"{author_name} in #{channel.name}"
-    ref = {
+    ref: MessageReference = {
         "source_channel": channel.id,
         "source_ts": canonical_ts,
         "source_thread_ts": parent,
@@ -86,7 +94,7 @@ async def build_source(
     snapshot_link = permalink
     if thread_ts is not None and parent is None:
         snapshot_link = message_url(base, channel.id, original.ts, original.ts)
-    snapshot = {
+    snapshot: ForwardSnapshot = {
         "channel": channel.id,
         "ts": canonical_ts,
         "thread_ts": thread_ts,
@@ -103,10 +111,13 @@ async def build_source(
 
 
 async def snapshot_projection(
-    session: AsyncSession, user: User, snapshot: dict[str, Any], *, cached: bool = False
+    session: AsyncSession,
+    user: User,
+    snapshot: ForwardSnapshot,
+    *,
+    cached: bool = False,
 ) -> dict[str, Any]:
-    projected = copy.deepcopy(snapshot)
-    projected["origin_deleted"] = False
+    projected: dict[str, Any] = {**copy.deepcopy(snapshot), "origin_deleted": False}
     member = await session.get(
         Member, (snapshot["channel"], user.id), populate_existing=True
     )
@@ -126,21 +137,23 @@ async def snapshot_projection(
 
 
 async def build_message_link(
-    session: AsyncSession, user: User, channel: str, ts: str
-) -> dict[str, Any]:
+    session: AsyncSession, user: User, channel: str, ts: Any
+) -> MessageLink:
     ref, snapshot = await build_source(session, user, channel, ts, immediate=False)
     return {**ref, "preview": snapshot, "preview_enabled": True}
 
 
-def cached_link_projection(link: dict[str, Any] | None) -> dict[str, Any] | None:
-    result = copy.deepcopy(link)
-    if result is not None and result["preview"] is not None:
+def cached_link_projection(link: MessageLink | None) -> dict[str, Any] | None:
+    if link is None:
+        return None
+    result: dict[str, Any] = {**copy.deepcopy(link)}
+    if result["preview"] is not None:
         result["preview"]["origin_deleted"] = False
     return result
 
 
 async def message_link_projection(
-    session: AsyncSession, user: User, link: dict[str, Any]
+    session: AsyncSession, user: User, link: MessageLink
 ) -> dict[str, Any]:
     result = cached_link_projection(link)
     assert result is not None
@@ -175,17 +188,24 @@ async def message_link_projection(
     return result
 
 
-async def project_private_payload(session: AsyncSession, user: User, value: Any) -> Any:
+async def project_links(session: AsyncSession, user: User, value: Any) -> Any:
     if isinstance(value, list):
-        return [await project_private_payload(session, user, item) for item in value]
-    if not isinstance(value, dict):
-        return value
+        return [await project_links(session, user, item) for item in value]
+    if isinstance(value, dict):
+        return await project_private_payload(session, user, value)
+    return value
+
+
+async def project_private_payload(
+    session: AsyncSession, user: User, payload: dict[str, Any]
+) -> dict[str, Any]:
+    """Redact every stored message link, at any depth, for this viewer."""
     result = {}
-    for key, item in value.items():
+    for key, item in payload.items():
         if key == "message_link" and item is not None:
             result[key] = await message_link_projection(session, user, item)
         else:
-            result[key] = await project_private_payload(session, user, item)
+            result[key] = await project_links(session, user, item)
     return result
 
 
@@ -219,7 +239,7 @@ def body_contains_canonical_link(
 
 
 def append_link(
-    text: str, blocks: list[dict[str, Any]] | None, link: dict[str, Any]
+    text: str, blocks: list[dict[str, Any]] | None, link: MessageReference
 ) -> tuple[str, list[dict[str, Any]]]:
     from chatter.rich_text import fallback
 
@@ -258,12 +278,12 @@ def append_link(
 
 
 def sync_existing_link_body(
-    link: dict[str, Any] | None,
+    link: MessageLink | None,
     text: str,
     blocks: list[dict[str, Any]] | None,
     *,
     remove_link_preview: bool = False,
-) -> dict[str, Any] | None:
+) -> MessageLink | None:
     if link is None or not body_contains_canonical_link(
         text, blocks, link["permalink"]
     ):
@@ -276,8 +296,8 @@ def sync_existing_link_body(
 
 
 async def resolve_delivery_link(
-    session: AsyncSession, user: User, link: dict[str, Any]
-) -> tuple[dict[str, Any], dict[str, Any] | None]:
+    session: AsyncSession, user: User, link: MessageLink
+) -> tuple[MessageLink, ForwardSnapshot | None]:
     result = copy.deepcopy(link)
     result["preview"] = None
     if not result["preview_enabled"]:
@@ -295,5 +315,4 @@ async def resolve_delivery_link(
             raise
         result["label"] = "Private message"
         return result, None
-    result.update(ref)
-    return result, snapshot
+    return {**result, **ref}, snapshot

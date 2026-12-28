@@ -6,19 +6,21 @@ import json
 from pathlib import Path
 from typing import Any
 
+from chatter_client import json_reply
 from fastapi.testclient import TestClient
 from mcp import Client
+from mcp.types import TextContent
 from sqlalchemy import MetaData, create_engine, select
 
 import chatter.mcp_server
-from chatter.mcp_server import build_server
+from chatter.mcp_server import Call, build_server
 
 ANA = {"Authorization": "Bearer xoxp-ana"}
 
 
-def caller(client: TestClient):
+def caller(client: TestClient) -> Call:
     async def call(method: str, args: dict[str, Any]) -> dict[str, Any]:
-        return client.post(f"/api/{method}", json=args, headers=ANA).json()
+        return json_reply(client.post(f"/api/{method}", json=args, headers=ANA))
 
     return call
 
@@ -28,7 +30,10 @@ def tool(client: TestClient, tool_name: str, /, **arguments: Any) -> dict[str, A
         async with Client(build_server(caller(client))) as mcp:
             result = await mcp.call_tool(tool_name, arguments)
             assert not result.is_error
-            return json.loads(result.content[0].text)
+            content = result.content[0]
+            assert isinstance(content, TextContent)
+            reply: dict[str, Any] = json.loads(content.text)
+            return reply
 
     return asyncio.run(run())
 

@@ -1,10 +1,12 @@
 """Archived scheduled messages remain recoverable without their destination."""
 
 import asyncio
+from typing import Any
 from uuid import uuid4
 
 import httpx
 import pytest
+from chatter_client import json_reply
 from sqlmodel import select
 
 from chatter.models import Channel, ComposeDraft, Message, ScheduledMessage
@@ -25,8 +27,8 @@ BLOCKS = [
 ]
 
 
-def test_archived_schedule_recovery(world_url):
-    async def run():
+def test_archived_schedule_recovery(world_url: str) -> None:
+    async def run() -> None:
         app = create_ui_app(world_url)
         async with (
             app.router.lifespan_context(app),
@@ -37,25 +39,28 @@ def test_archived_schedule_recovery(world_url):
             ) as client,
         ):
 
-            async def post(path, body, token="xoxp-ana"):
-                return (
+            async def post(
+                path: str, body: dict[str, Any], token: str = "xoxp-ana"
+            ) -> dict[str, Any]:
+                return json_reply(
                     await client.post(
                         "/ui/" + path,
                         json=body,
                         headers={"Authorization": "Bearer " + token},
                     )
-                ).json()
+                )
 
-            async def listing(token="xoxp-ana"):
-                return (
+            async def listing(token: str = "xoxp-ana") -> list[dict[str, Any]]:
+                messages: list[dict[str, Any]] = json_reply(
                     await client.get(
                         "/ui/scheduled", headers={"Authorization": "Bearer " + token}
                     )
-                ).json()["messages"]
+                )["messages"]
+                return messages
 
             ident, delete_id, control = (str(uuid4()) for _ in range(3))
 
-            def body(ident, value):
+            def body(ident: str, value: str) -> dict[str, Any]:
                 return {
                     "id": ident,
                     "users": [],
@@ -204,8 +209,10 @@ def test_archived_schedule_recovery(world_url):
 
 
 @pytest.mark.parametrize("legacy_detached", [False, True])
-def test_failed_schedule_preserves_working_copy(world_url, legacy_detached):
-    async def run():
+def test_failed_schedule_preserves_working_copy(
+    world_url: str, legacy_detached: bool
+) -> None:
+    async def run() -> None:
         app = create_ui_app(world_url)
         async with (
             app.router.lifespan_context(app),
@@ -216,8 +223,8 @@ def test_failed_schedule_preserves_working_copy(world_url, legacy_detached):
             ) as client,
         ):
 
-            async def post(path, body):
-                return (await client.post("/ui/" + path, json=body)).json()
+            async def post(path: str, body: dict[str, Any]) -> dict[str, Any]:
+                return json_reply(await client.post("/ui/" + path, json=body))
 
             ident = str(uuid4())
             original = {

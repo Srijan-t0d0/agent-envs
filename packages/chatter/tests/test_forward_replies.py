@@ -1,8 +1,10 @@
 """Forwarding actual replies retains child identity and parent context."""
 
 import json
+from typing import Any
 
 import pytest
+from chatter_client import json_reply
 from fastapi.testclient import TestClient
 
 from chatter.ui import create_ui_app
@@ -15,20 +17,26 @@ def test_forward_reply_and_frozen_snapshot(world_url: str, dm: bool) -> None:
     cho = {"Authorization": "Bearer xoxp-cho"}
     with TestClient(create_ui_app(world_url)) as client:
 
-        def api(method, body, headers=ana):
-            return client.post("/api/" + method, headers=headers, json=body).json()
+        def api(
+            method: str, body: dict[str, Any], headers: dict[str, str] = ana
+        ) -> dict[str, Any]:
+            return json_reply(client.post("/api/" + method, headers=headers, json=body))
 
-        def forward(source, ts, dest, headers=ana, **extra):
-            return client.post(
-                "/ui/forward",
-                headers=headers,
-                json={
-                    "source_channel": source,
-                    "source_ts": ts,
-                    "channel": dest,
-                    **extra,
-                },
-            ).json()
+        def forward(
+            source: str, ts: str, dest: str, headers: dict[str, str] = ana, **extra: Any
+        ) -> dict[str, Any]:
+            return json_reply(
+                client.post(
+                    "/ui/forward",
+                    headers=headers,
+                    json={
+                        "source_channel": source,
+                        "source_ts": ts,
+                        "channel": dest,
+                        **extra,
+                    },
+                )
+            )
 
         source = (
             api("conversations.open", {"users": "U0000ANA"})["channel"]["id"]
@@ -130,8 +138,10 @@ def test_forward_rejects_subtype_and_actual_copy_acl(world_url: str) -> None:
     cho = {"Authorization": "Bearer xoxp-cho"}
     with TestClient(create_ui_app(world_url)) as client:
 
-        def post(path, body, headers=ana):
-            return client.post(path, headers=headers, json=body).json()
+        def post(
+            path: str, body: dict[str, Any], headers: dict[str, str] = ana
+        ) -> dict[str, Any]:
+            return json_reply(client.post(path, headers=headers, json=body))
 
         assert post(
             "/api/conversations.setTopic", {"channel": "C0000ENG", "topic": "metadata"}

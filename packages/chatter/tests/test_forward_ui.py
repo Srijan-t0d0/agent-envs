@@ -3,8 +3,10 @@
 import json
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier, Event
+from typing import Any
 
 import pytest
+from chatter_client import json_reply
 from fastapi.testclient import TestClient
 from sqlalchemy import event
 from sqlmodel import Session, create_engine, select
@@ -18,11 +20,15 @@ def test_forward_snapshot_lifecycle(world_url: str) -> None:
         ana = {"Authorization": "Bearer xoxp-ana"}
         ben = {"Authorization": "Bearer xoxp-ben"}
 
-        def api(method, body, headers=ana):
-            return client.post("/api/" + method, json=body, headers=headers).json()
+        def api(
+            method: str, body: dict[str, Any], headers: dict[str, str] = ana
+        ) -> dict[str, Any]:
+            return json_reply(client.post("/api/" + method, json=body, headers=headers))
 
-        def forward(body, headers=ana):
-            return client.post("/ui/forward", json=body, headers=headers).json()
+        def forward(
+            body: dict[str, Any], headers: dict[str, str] = ana
+        ) -> dict[str, Any]:
+            return json_reply(client.post("/ui/forward", json=body, headers=headers))
 
         dm = api("conversations.open", {"users": "U0000ANA"})["channel"]["id"]
         original = api("chat.postMessage", {"channel": dm, "text": "original"})["ts"]
@@ -114,20 +120,24 @@ def test_forward_freezes_live_root_thread_context(world_url: str) -> None:
     source, dest = "C0000ENG", "C0000GEN"
     with TestClient(create_ui_app(world_url)) as client:
 
-        def api(method, body, headers=ana):
-            return client.post("/api/" + method, headers=headers, json=body).json()
+        def api(
+            method: str, body: dict[str, Any], headers: dict[str, str] = ana
+        ) -> dict[str, Any]:
+            return json_reply(client.post("/api/" + method, headers=headers, json=body))
 
-        def forward(root, **extra):
-            return client.post(
-                "/ui/forward",
-                headers=ana,
-                json={
-                    "source_channel": source,
-                    "source_ts": root,
-                    "channel": dest,
-                    **extra,
-                },
-            ).json()
+        def forward(root: str, **extra: Any) -> dict[str, Any]:
+            return json_reply(
+                client.post(
+                    "/ui/forward",
+                    headers=ana,
+                    json={
+                        "source_channel": source,
+                        "source_ts": root,
+                        "channel": dest,
+                        **extra,
+                    },
+                )
+            )
 
         root = api("chat.postMessage", {"channel": source, "text": "shared root"})["ts"]
         api("chat.postMessage", {"channel": source, "text": "unrelated source secret"})
@@ -195,8 +205,8 @@ def test_forward_update_blocks_without_text(world_url: str) -> None:
     headers = {"Authorization": "Bearer xoxp-ana"}
     with TestClient(create_ui_app(world_url)) as client:
 
-        def post(path, body):
-            return client.post(path, headers=headers, json=body).json()
+        def post(path: str, body: dict[str, Any]) -> dict[str, Any]:
+            return json_reply(client.post(path, headers=headers, json=body))
 
         source = {
             "source_channel": "C0000ENG",
@@ -231,11 +241,11 @@ def test_forward_rejects_unsupported_and_projects_tombstone(world_url: str) -> N
     with TestClient(create_ui_app(world_url)) as client:
         headers = {"Authorization": "Bearer xoxp-ana"}
 
-        def api(method, body):
-            return client.post("/api/" + method, json=body, headers=headers).json()
+        def api(method: str, body: dict[str, Any]) -> dict[str, Any]:
+            return json_reply(client.post("/api/" + method, json=body, headers=headers))
 
-        def forward(**body):
-            return client.post("/ui/forward", json=body, headers=headers).json()
+        def forward(**body: Any) -> dict[str, Any]:
+            return json_reply(client.post("/ui/forward", json=body, headers=headers))
 
         source_blocks = [
             {
@@ -364,7 +374,14 @@ def test_forward_waits_for_source_mutation(world_url: str, deleted: bool) -> Non
             attempted = Event()
             async_engine = app.state.sessions.kw["bind"].sync_engine
 
-            def on_execute(conn, cursor, statement, parameters, context, executemany):
+            def on_execute(
+                conn: Any,
+                cursor: Any,
+                statement: str,
+                parameters: Any,
+                context: Any,
+                executemany: bool,
+            ) -> None:
                 values = (
                     parameters.values() if isinstance(parameters, dict) else parameters
                 )
@@ -415,13 +432,15 @@ def test_concurrent_opposite_forwards_and_deleted_auth(world_url: str) -> None:
     with TestClient(create_ui_app(world_url)) as client:
         barrier = Barrier(2)
 
-        def forward(source: str, dest: str, ts: str):
+        def forward(source: str, dest: str, ts: str) -> dict[str, Any]:
             barrier.wait(timeout=5)
-            return client.post(
-                "/ui/forward",
-                headers=headers,
-                json={"source_channel": source, "source_ts": ts, "channel": dest},
-            ).json()
+            return json_reply(
+                client.post(
+                    "/ui/forward",
+                    headers=headers,
+                    json={"source_channel": source, "source_ts": ts, "channel": dest},
+                )
+            )
 
         with ThreadPoolExecutor(max_workers=2) as pool:
             a = pool.submit(forward, "C0000ENG", "C0000GEN", "1793446800.000400")
@@ -435,13 +454,15 @@ def test_concurrent_opposite_forwards_and_deleted_auth(world_url: str) -> None:
         ).json()["ts"]
         barrier = Barrier(2)
 
-        def edit_original():
+        def edit_original() -> dict[str, Any]:
             barrier.wait(timeout=5)
-            return client.post(
-                "/api/chat.update",
-                headers=headers,
-                json={"channel": "C0000ENG", "ts": root, "text": "after"},
-            ).json()
+            return json_reply(
+                client.post(
+                    "/api/chat.update",
+                    headers=headers,
+                    json={"channel": "C0000ENG", "ts": root, "text": "after"},
+                )
+            )
 
         with ThreadPoolExecutor(max_workers=2) as pool:
             copied = pool.submit(forward, "C0000ENG", "C0000GEN", root)
@@ -457,13 +478,15 @@ def test_concurrent_opposite_forwards_and_deleted_auth(world_url: str) -> None:
         ).json()["ts"]
         barrier = Barrier(2)
 
-        def delete_original():
+        def delete_original() -> dict[str, Any]:
             barrier.wait(timeout=5)
-            return client.post(
-                "/api/chat.delete",
-                headers=headers,
-                json={"channel": "C0000ENG", "ts": root},
-            ).json()
+            return json_reply(
+                client.post(
+                    "/api/chat.delete",
+                    headers=headers,
+                    json={"channel": "C0000ENG", "ts": root},
+                )
+            )
 
         with ThreadPoolExecutor(max_workers=2) as pool:
             copied = pool.submit(forward, "C0000ENG", "C0000GEN", root)

@@ -1,7 +1,7 @@
 """Calls the tests share: one Web API call, one private route, one clock step."""
 
 import asyncio
-from typing import Any
+from typing import Any, Protocol
 
 from fastapi.testclient import TestClient
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
@@ -12,10 +12,23 @@ from chatter.scheduling import advance_clock
 GEN_ROOT = "1793444400.000200"  # a seeded thread root in #general
 
 
+class Response(Protocol):
+    """TestClient and httpx.AsyncClient return different response classes."""
+
+    def json(self) -> Any: ...
+
+
+def json_reply(response: Response) -> dict[str, Any]:
+    body: dict[str, Any] = response.json()
+    return body
+
+
 def call(client: TestClient, who: str, method: str, **data: Any) -> dict[str, Any]:
-    return client.post(
-        f"/api/{method}", headers={"Authorization": f"Bearer xoxp-{who}"}, data=data
-    ).json()
+    return json_reply(
+        client.post(
+            f"/api/{method}", headers={"Authorization": f"Bearer xoxp-{who}"}, data=data
+        )
+    )
 
 
 def ui_call(
@@ -27,8 +40,8 @@ def ui_call(
 ) -> dict[str, Any]:
     headers = {"Authorization": f"Bearer xoxp-{user}"}
     if body is None:
-        return client.get(path, headers=headers, params=params).json()
-    return client.post(path, headers=headers, json=body).json()
+        return json_reply(client.get(path, headers=headers, params=params))
+    return json_reply(client.post(path, headers=headers, json=body))
 
 
 def advance(world_url: str, seconds: int) -> None:

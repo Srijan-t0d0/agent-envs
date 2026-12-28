@@ -141,18 +141,18 @@ async def read_call(
             form = await request.form()
             # Multipart fields can be UploadFiles; handlers only receive text,
             # except one "file" part as UploadedPart (JSON cannot forge it).
-            body: dict[str, Any] = {
+            fields: dict[str, Any] = {
                 key: value for key, value in form.items() if isinstance(value, str)
             }
             part = form.get("file")
             if part is not None and not isinstance(part, str):
-                body["file"] = UploadedPart(
+                fields["file"] = UploadedPart(
                     filename=part.filename or "",
                     content_type=part.content_type or "",
                     data=await part.read(),
                 )
-            token = body.pop("token", token)
-            args.update(body)
+            token = fields.pop("token", token)
+            args.update(fields)
         except HTTPException:
             body_error = ApiError("invalid_form_data")
     # Applying credentials last gives header > form > query precedence.

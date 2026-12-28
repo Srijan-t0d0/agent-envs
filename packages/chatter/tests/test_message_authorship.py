@@ -102,9 +102,13 @@ def test_archived_and_deleted_targets_reject_without_writes(
         assert call(client, "conversations.unarchive", channel=channel)["ok"]
     assert call(client, "chat.delete", channel=channel, ts=ts)["ok"]
     # A stale client editing or deleting again cannot restore content.
-    for method, args in (("chat.update", {"blocks": RICH}), ("chat.delete", {})):
+    edits: list[tuple[str, dict[str, Any]]] = [
+        ("chat.update", {"blocks": RICH}),
+        ("chat.delete", {}),
+    ]
+    for method, edit in edits:
         assert (
-            call(client, method, channel=channel, ts=ts, **args)["error"]
+            call(client, method, channel=channel, ts=ts, **edit)["error"]
             == "message_not_found"
         )
     gone = row(world_url, channel, ts)
