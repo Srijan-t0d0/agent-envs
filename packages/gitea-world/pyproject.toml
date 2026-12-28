@@ -1,0 +1,10 @@
+[project]
+name = "gitea-world"
+version = "0.1.0"
+description = "A seeded Gitea server with an issue-triage policy, served to agents over MCP."
+requires-python = ">=3.12"
+dependencies = ["mcp==2.3.0", "httpx>=0.28"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"

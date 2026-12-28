@@ -7,6 +7,7 @@ paying for a model. Example:
         -a script_agent:ScriptAgent --ak script=$PWD/evals/bad/triage-damaged-box/wrong_ticket.py
 """
 
+import json
 from pathlib import Path
 from typing import Any
 
@@ -20,7 +21,10 @@ class ScriptAgent(BaseAgent):
     # Harbor refuses agents without this when a task declares MCP servers.
     capabilities = AgentCapabilities(mcp_servers=True)
 
-    def __init__(self, logs_dir: Path, script: str, **kwargs: Any) -> None:
+    def __init__(
+        self, logs_dir: Path, script: str | dict[str, str], **kwargs: Any
+    ) -> None:
+        """Take one script, or in a job over several tasks, one per task directory."""
         super().__init__(logs_dir=logs_dir, **kwargs)
         self.script = script
 
@@ -38,10 +42,14 @@ class ScriptAgent(BaseAgent):
         self, instruction: str, environment: BaseEnvironment, context: AgentContext
     ) -> None:
         # Harbor passes the task's [[environment.mcp_servers]] to every agent.
-        urls = {server.name: server.url or "" for server in self.mcp_servers}
-        await environment.upload_file(self.script, "/tmp/agent_script.py")
+        (server,) = self.mcp_servers
+        script = self.script
+        if isinstance(script, dict):
+            config = json.loads((self.logs_dir.parent / "config.json").read_text())
+            script = script[Path(config["task"]["path"]).name]
+        await environment.upload_file(script, "/tmp/agent_script.py")
         result = await environment.exec(
-            "python /tmp/agent_script.py", env={"MCP_URL": urls["caseops"]}
+            "python /tmp/agent_script.py", env={"MCP_URL": server.url or ""}
         )
         log = f"exit {result.return_code}\n{result.stdout or ''}{result.stderr or ''}"
         (self.logs_dir / "script.txt").write_text(log)

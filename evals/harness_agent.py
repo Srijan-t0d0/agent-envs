@@ -78,9 +78,9 @@ class HarnessAgent(BaseAgent):
     ) -> None:
         if not self.model_name:
             raise ValueError("model_name is required")
-        urls = {server.name: server.url or "" for server in self.mcp_servers}
-        if not urls.get("caseops"):
-            raise ValueError("task must declare a caseops MCP server with a URL")
+        urls = [server.url for server in self.mcp_servers if server.url]
+        if len(urls) != 1:
+            raise ValueError("task must declare exactly one MCP server with a URL")
         key = (
             self.extra_env.get("OPENROUTER_API_KEY") or os.environ["OPENROUTER_API_KEY"]
         )
@@ -94,7 +94,7 @@ class HarnessAgent(BaseAgent):
             "harness",
             "/tmp/instruction.md",
             "--mcp-url",
-            urls["caseops"],
+            urls[0],
             "--model",
             self.model_name,
             "--max-turns",

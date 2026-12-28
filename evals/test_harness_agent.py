@@ -59,7 +59,7 @@ class HarnessAgentTest(unittest.IsolatedAsyncioTestCase):
         with tempfile.TemporaryDirectory() as directory:
             agent = HarnessAgent(Path(directory), model_name="model")
             environment = MockEnvironment()
-            with self.assertRaisesRegex(ValueError, "caseops MCP server"):
+            with self.assertRaisesRegex(ValueError, "exactly one MCP server"):
                 await agent.run("task", environment, AgentContext())
             environment.exec_mock.assert_not_awaited()
 

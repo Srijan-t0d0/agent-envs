@@ -13,7 +13,7 @@ dev = [
 ]
 
 [tool.pytest.ini_options]
-testpaths = ["packages/caseops/tests", "packages/chatter/tests", "packages/harness/tests", "packages/chatter-rollout/tests"]
+testpaths = ["packages/caseops/tests", "packages/chatter/tests", "packages/harness/tests", "packages/chatter-rollout/tests", "packages/gitea-world/tests"]
 
 [tool.ty.environment]
 python-version = "3.12"
@@ -26,11 +26,11 @@ exclude = ["evals"]
 
 [tool.mypy]
 python_version = "3.12"
-files = ["packages/caseops/src", "packages/caseops/tests", "packages/chatter/src", "packages/chatter/tests", "packages/harness/src", "packages/harness/tests", "packages/chatter-rollout/src", "packages/chatter-rollout/tests"]
+files = ["packages/caseops/src", "packages/caseops/tests", "packages/chatter/src", "packages/chatter/tests", "packages/harness/src", "packages/harness/tests", "packages/chatter-rollout/src", "packages/chatter-rollout/tests", "packages/gitea-world/src", "packages/gitea-world/tests"]
 strict = true
 
 [tool.pyright]
-extraPaths = ["packages/caseops/src", "packages/chatter/src", "packages/harness/src", "packages/chatter-rollout/src", "evals"]
+extraPaths = ["packages/caseops/src", "packages/chatter/src", "packages/harness/src", "packages/chatter-rollout/src", "packages/gitea-world/src", "evals"]
 
 [tool.ruff]
 src = ["packages/*/src"]

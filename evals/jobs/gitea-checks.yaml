@@ -1,0 +1,31 @@
+# Offline checks, no model calls. Build the images first (packages/gitea-world/README.md):
+#   PYTHONPATH=evals .venv/bin/harbor run -c evals/jobs/gitea-checks.yaml
+# Expected reward: the oracle 1; nop and every script in evals/bad 0.
+jobs_dir: runs/gitea/jobs
+n_attempts: 1
+n_concurrent_trials: 3
+retry:
+  max_retries: 0
+tasks:
+  - path: tasks/gitea-triage-new-issues
+  - path: tasks/gitea-close-stale-issues
+  - path: tasks/gitea-assign-owners
+agents:
+  - name: oracle
+  - name: nop
+  # each misreads one rule of the policy
+  - import_path: script_agent:ScriptAgent
+    model_name: near-miss
+    kwargs:
+      script:
+        gitea-triage-new-issues: evals/bad/gitea-triage-new-issues/trusts_the_tone.py
+        gitea-close-stale-issues: evals/bad/gitea-close-stale-issues/ignores_the_reply.py
+        gitea-assign-owners: evals/bad/gitea-assign-owners/ignores_the_leave.py
+  # each ends with the right fields but does something extra
+  - import_path: script_agent:ScriptAgent
+    model_name: side-effect
+    kwargs:
+      script:
+        gitea-triage-new-issues: evals/bad/gitea-triage-new-issues/touch_and_revert.py
+        gitea-close-stale-issues: evals/bad/gitea-close-stale-issues/explains_itself.py
+        gitea-assign-owners: evals/bad/gitea-assign-owners/touch_and_revert.py

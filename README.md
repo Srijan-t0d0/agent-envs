@@ -9,6 +9,7 @@ on the world the way a user would.
 | **CaseOps** | A small helpdesk: customers, orders, tickets, refunds and an audit log. Its rules reject invalid actions the way real software would. | MCP tools |
 | **Chatter** | A Slack-like workspace: Postgres, a Slack-shaped Web API, a React client and seeded people, channels, threads and DMs. | Screenshots, browser code (Playwright in a microVM), or MCP |
 | **Desktop** | A disposable XFCE desktop (files, editor, Firefox) behind a firewall that lets it reach Chatter and nothing else. | Screenshots with mouse and keyboard |
+| **Gitea** | A real Gitea server with a small shop repository, 61 issues and a written issue policy. | MCP tools |
 
 Runs go through [Harbor](https://github.com/laude-institute/harbor) jobs. Each
 trial gets its own fresh world, and grading reads the final state, never the
@@ -39,6 +40,7 @@ All paid runs used `qwen/qwen4-35b-a3b` on OpenRouter. Sample sizes are small
 | Model on the XFCE desktop: file an invoice, alone and with Chatter | File task 8/9, chat and files 2/9. Six of the seven chat failures ran out of steps. Provider timeouts are rerun, not graded. | [desktop tasks](evals/reports/desktop-qwen.md) |
 | Desktop executor lifecycle (scripted, no model) | Acceptance and fault cases pass: deadlines, crashes and hard kills still freeze, grade and clean up. | [executor report](packages/harness/reports/desktop-executor.md) |
 | Rollout lifecycle (scripted) | Concurrency, cancellation and crash recovery leave no containers or sandboxes behind. | [Harbor check](evals/reports/chatter-operational-check.md), [custom queue](evals/reports/custom-rollout-operational-check.md) |
+| Gitea tasks (scripted, no model yet) | 12/12 checks give the expected reward. Killing Gitea during a trial gives no reward instead of a 0. | [Gitea world](packages/gitea-world/README.md) |
 
 The paid runs in this table cost about $0.34 in total.
 
@@ -66,6 +68,7 @@ couldn't.
 | `apps/chatter-web` | Chatter React client and its Playwright tests |
 | `packages/chatter-rollout` | Fresh Chatter worlds per attempt, graders, the earlier custom queue |
 | `packages/harness` | Agent loops: MCP, screenshot, browser code, desktop |
+| `packages/gitea-world` | Seeded Gitea, its MCP server and grader |
 | `evals/` | Harbor agents and environment, job configs, scripted good/bad runs, reports |
 | `tasks/` | Harbor tasks: instruction, environment, solution and verifier |
 

@@ -1,0 +1,1 @@
+Today is 15 October 2026. You are Mara, a maintainer of the storefront repository. Give every open high-priority bug that has no assignee the right one, following the repository's CONTRIBUTING.md. Use the gitea tools. Change nothing else.
