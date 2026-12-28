@@ -87,9 +87,8 @@ def test_drafts_order_by_most_recent_content_save(world_url: str) -> None:
             edited = await save("C0000GEN", "general edited", 1)
             assert edited["updated_us"] > stamps[-1]
             listed = (await client.get("/ui/drafts")).json()["drafts"]
-            assert [(row["channel"], row["thread_ts"], row["text"]) for row in listed][
-                0
-            ] == (
+            newest = listed[0]
+            assert (newest["channel"], newest["thread_ts"], newest["text"]) == (
                 "C0000GEN",
                 "",
                 "general edited",

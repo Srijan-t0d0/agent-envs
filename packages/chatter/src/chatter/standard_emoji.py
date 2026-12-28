@@ -887,5 +887,5 @@ writing_hand::skin-tone-2 writing_hand::skin-tone-3 writing_hand::skin-tone-4
 writing_hand::skin-tone-5 writing_hand::skin-tone-6 x x-ray yarn yawning_face
 yellow_heart yen yin_yang yo-yo yum zany_face zap zebra_face zero zipper_mouth_face
 zombie zzz
-""".split()
+""".split()  # noqa: SIM905 - generated word list; a literal would be 3,000 lines
 )

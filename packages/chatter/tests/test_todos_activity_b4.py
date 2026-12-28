@@ -5,9 +5,9 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from test_saved_pins_reminders import GEN_ROOT, advance
 
 from chatter.ui import create_ui_app
-from test_saved_pins_reminders import GEN_ROOT, advance
 
 
 @pytest.fixture

@@ -354,8 +354,8 @@ async def activity(
             )
         ).all()
     }
-    own_in_threads = dict(
-        ((channel, thread), latest)
+    own_in_threads = {
+        (channel, thread): latest
         for channel, thread, latest in (
             await session.exec(
                 select(
@@ -370,7 +370,7 @@ async def activity(
                 )
             )
         ).all()
-    )
+    }
     items = []
     for row in rows:
         if row.thread_ts is None:

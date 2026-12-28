@@ -5,10 +5,10 @@ from collections.abc import Iterator
 
 import pytest
 from fastapi.testclient import TestClient
+from test_saved_pins_reminders import advance, call, ui_call
 
 from chatter import seed
 from chatter.ui import create_ui_app
-from test_saved_pins_reminders import advance, call, ui_call
 
 NOW = seed.CLOCK_US // 1_000_000
 

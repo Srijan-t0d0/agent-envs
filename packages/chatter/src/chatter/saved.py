@@ -636,8 +636,9 @@ def parse_time(value: Any, now_s: int, tz_offset: int) -> int:
         )
         return int(day.timestamp()) - tz_offset
     match = re.fullmatch(
-        r"(tomorrow |(?:next )?(%s) )?at ([0-9]{1,2})(?::([0-9]{2}))? ?(am|pm)?( tomorrow)?"
-        % "|".join(WEEKDAYS),
+        r"(tomorrow |(?:next )?("
+        + "|".join(WEEKDAYS)
+        + r") )?at ([0-9]{1,2})(?::([0-9]{2}))? ?(am|pm)?( tomorrow)?",
         text,
     )
     if match:
@@ -653,9 +654,7 @@ def parse_time(value: Any, now_s: int, tz_offset: int) -> int:
             # Next occurrence of that weekday, never today (Slack's "Monday at 9:00 AM").
             ahead = (WEEKDAYS.index(match.group(2)) - local.weekday()) % 7 or 7
             day += timedelta(days=ahead)
-        elif match.group(1) or match.group(6):
-            day += timedelta(days=1)
-        elif day <= local:
+        elif match.group(1) or match.group(6) or day <= local:
             day += timedelta(days=1)
         return int(day.timestamp()) - tz_offset
     raise ApiError("cannot_parse")

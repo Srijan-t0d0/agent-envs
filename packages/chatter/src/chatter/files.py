@@ -407,7 +407,7 @@ def positive(args: dict[str, Any], key: str, default: int, cap: int) -> int:
     value = args.get(key, default)
     try:
         if isinstance(value, bool):
-            raise ValueError
+            raise TypeError
         return max(1, min(int(value), cap))
     except (TypeError, ValueError):
         raise ApiError("invalid_arguments") from None

@@ -8,8 +8,8 @@ from typing import Any
 
 from fastapi import FastAPI, Request
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
-from sqlmodel.ext.asyncio.session import AsyncSession
 from sqlmodel import select
+from sqlmodel.ext.asyncio.session import AsyncSession
 from starlette.exceptions import HTTPException
 
 from chatter.apps import METHODS as APP_METHODS
@@ -38,13 +38,13 @@ from chatter.conversations import (
     reactions_remove,
 )
 from chatter.files import METHODS as FILE_METHODS
-from chatter.identity import METHODS as IDENTITY_METHODS
 from chatter.files import UploadedPart, register_routes
+from chatter.identity import METHODS as IDENTITY_METHODS
 from chatter.models import Bot, Token, User, WorldMeta
-from chatter.unreads import conversations_mark
 from chatter.saved import METHODS as SAVED_METHODS
-from chatter.search import METHODS as SEARCH_METHODS
 from chatter.scheduling import delete_scheduled, list_scheduled, schedule_message
+from chatter.search import METHODS as SEARCH_METHODS
+from chatter.unreads import conversations_mark
 from chatter.users import users_info, users_list
 from chatter.wire import ApiError
 
