@@ -189,6 +189,9 @@ class KubernetesWorld(TaskWorld):
             else:
                 shutil.copy2(found, target, follow_symlinks=False)
 
+    async def is_agent_container_running(self) -> bool:
+        return await self.cluster.is_running(MAIN)
+
     async def stop_agent_container(self) -> None:
         async with asyncio.timeout(60):
             await self.cluster.delete_pod(MAIN)

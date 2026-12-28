@@ -59,6 +59,9 @@ class TaskWorld(ABC):
     async def copy_out(self, service: str, source: str, target: Path) -> None: ...
 
     @abstractmethod
+    async def is_agent_container_running(self) -> bool: ...
+
+    @abstractmethod
     async def stop_agent_container(self) -> None:
         """Return only once nothing in it can still run."""
 
@@ -82,7 +85,11 @@ class TaskWorld(ABC):
 
         As in Harbor, the agent's container is saved and stopped before any other
         service is asked for its state, so nothing can still act for the agent.
+
+        Raise if the container had ended before that. The agent was cut short, so what
+        it left behind says nothing about what it can do. It is saved all the same.
         """
+        was_running = await self.is_agent_container_running()
         problems: list[str] = []
         services = {hook.service for hook in self.task.hooks} | {
             artifact.service for artifact in self.task.artifacts
@@ -91,6 +98,10 @@ class TaskWorld(ABC):
         await self.stop_agent_container()
         for service in sorted(services - {MAIN}):
             await self._save_service(service, problems)
+        if not was_running:
+            raise RuntimeError(
+                "the agent's container ended before the engine stopped it"
+            )
         return problems
 
     async def _save_service(self, service: str, problems: list[str]) -> None:

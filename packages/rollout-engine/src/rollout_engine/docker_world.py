@@ -104,6 +104,9 @@ class DockerWorld(TaskWorld):
         container = await self.container(service)
         await docker("cp", f"{container}:{source}", str(target), timeout=60)
 
+    async def is_agent_container_running(self) -> bool:
+        return MAIN in await self.list_services()
+
     async def stop_agent_container(self) -> None:
         await docker(*self.compose, "stop", MAIN, timeout=60)
 

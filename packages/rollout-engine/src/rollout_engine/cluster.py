@@ -71,6 +71,14 @@ class Cluster:
                 return
             await asyncio.sleep(POLL_SECONDS)
 
+    async def is_running(self, name: str) -> bool:
+        pod = await self._find(self.core.read_namespaced_pod, name, self.namespace)
+        return (
+            pod is not None
+            and pod.status.phase == "Running"
+            and pod.metadata.deletion_timestamp is None  # it is not being ended
+        )
+
     async def delete_pod(self, name: str) -> None:
         """Return once it is gone, which the cluster says only when it has stopped."""
         await self._delete(
