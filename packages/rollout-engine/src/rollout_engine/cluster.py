@@ -6,6 +6,7 @@ The SDK waits on the network, so every call runs in a thread.
 import asyncio
 import threading
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 from kubernetes import client, config, dynamic
@@ -69,6 +70,14 @@ class Cluster:
             ):
                 return
             await asyncio.sleep(POLL_SECONDS)
+
+    async def is_running(self, name: str) -> bool:
+        pod = await self._find(self.core.read_namespaced_pod, name, self.namespace)
+        return (
+            pod is not None
+            and pod.status.phase == "Running"
+            and pod.metadata.deletion_timestamp is None  # it is not being ended
+        )
 
     async def delete_pod(self, name: str) -> None:
         """Return once it is gone, which the cluster says only when it has stopped."""
@@ -155,7 +164,11 @@ class Cluster:
             finally:
                 connection.close()
 
-        running = asyncio.create_task(asyncio.to_thread(run_to_end))
+        # Some programs run as long as the attempt. In the shared threads, a few of
+        # them would leave no thread for anything else.
+        own_thread = ThreadPoolExecutor(max_workers=1)
+        running = asyncio.get_running_loop().run_in_executor(own_thread, run_to_end)
+        own_thread.shutdown(wait=False)  # it ends with the program
         try:
             return await asyncio.shield(running)
         except asyncio.CancelledError:

@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from rollout_engine.attempt import AttemptOptions, run_attempt
+from rollout_engine.evidence.store import EvidenceStore
 from rollout_engine.queue import Queue
 from rollout_engine.recovery import recover_attempt
 from rollout_engine.settings import AgentSettings, ClusterSettings
@@ -51,7 +52,10 @@ class SupervisorLock:
 
 
 async def run_claimed(
-    root: Path, row: Message, cluster: ClusterSettings | None
+    root: Path,
+    row: Message,
+    cluster: ClusterSettings | None,
+    evidence_store: EvidenceStore | None,
 ) -> Message:
     """Run one claimed attempt and always return a result, so that no claim is lost."""
     try:
@@ -62,6 +66,7 @@ async def run_claimed(
                 agent=AgentSettings.read(row["agent"]),
                 attempt_id=row["id"],
                 cluster=cluster,
+                evidence_store=evidence_store,
             )
         )
     except asyncio.CancelledError:
@@ -99,12 +104,14 @@ class Controller:
         max_stuck: int,
         stop: asyncio.Event,
         cluster: ClusterSettings | None,
+        evidence_store: EvidenceStore | None,
     ) -> None:
         self.queue = queue
         self.max_running = max_running
         self.max_stuck = max_stuck
         self.stop = stop
         self.cluster = cluster
+        self.evidence_store = evidence_store
         self.owner = uuid.uuid4().hex
         self.running: list[RunningAttempt] = []
         self.stuck_count = 0
@@ -171,7 +178,7 @@ class Controller:
             if row is None:
                 return
             execution = asyncio.create_task(
-                run_claimed(self.queue.root, row, self.cluster)
+                run_claimed(self.queue.root, row, self.cluster, self.evidence_store)
             )
             self.running.append(RunningAttempt(row["id"], row["token"], execution))
 
@@ -215,6 +222,7 @@ async def run_queue(
     max_stuck: int = 0,
     stop: asyncio.Event | None = None,
     cluster: ClusterSettings | None = None,
+    evidence_store: EvidenceStore | None = None,
 ) -> list[Message]:
     """Run until the queue is empty, the engine is stopped or too many are stuck."""
     limit = MAX_RUNNING_DOCKER if cluster is None else MAX_RUNNING_CLUSTER
@@ -227,7 +235,12 @@ async def run_queue(
     try:
         queue = Queue(root)
         controller = Controller(
-            queue, max_running, max_stuck, stop or asyncio.Event(), cluster
+            queue,
+            max_running,
+            max_stuck,
+            stop or asyncio.Event(),
+            cluster,
+            evidence_store,
         )
         await controller.run()
         return queue.rows()

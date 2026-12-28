@@ -7,6 +7,7 @@ import posixpath
 import shutil
 import tarfile
 import tempfile
+from collections.abc import Callable
 from pathlib import Path
 
 from harness.desktop import command as docker
@@ -36,6 +37,7 @@ class KubernetesWorld(TaskWorld):
     ) -> None:
         super().__init__(ident, task, folder)
         self.registry = settings.registry
+        self.services: list[str] = []
         self.cluster = Cluster(settings, self.project)
         self.longest_seconds = (
             task.agent_timeout + task.verifier_timeout + SPARE_SECONDS
@@ -105,6 +107,10 @@ class KubernetesWorld(TaskWorld):
             )
         for name in services:
             await self.cluster.wait_until_ready(name)
+        self.services = sorted(services)
+
+    async def list_services(self) -> list[str]:
+        return self.services
 
     async def run_inside(
         self, service: str, *command: str, output: Path, env: dict[str, str]
@@ -123,6 +129,13 @@ class KubernetesWorld(TaskWorld):
                 write=stream.write,
                 write_error=stream.write,
             )
+
+    async def stream_inside(
+        self, service: str, *command: str, write: Callable[[bytes], object]
+    ) -> int:
+        return await self.cluster.run(
+            *(service, *command), write=write, write_error=lambda data: None
+        )
 
     async def _run_checked(
         self, service: str, *command: str, data: bytes = b"", timeout: float
@@ -166,7 +179,7 @@ class KubernetesWorld(TaskWorld):
         data = await self._run_checked(
             *(service, "tar", "-cf", "-", "-C", parent, name), timeout=COPY_SECONDS
         )
-        with tempfile.TemporaryDirectory(dir=self.folder) as unpacked:
+        with tempfile.TemporaryDirectory(suffix=".tmp", dir=self.folder) as unpacked:
             with tarfile.open(fileobj=io.BytesIO(data)) as archive:
                 # The agent may have made this archive: nothing may land outside.
                 archive.extractall(unpacked, filter="data")
@@ -175,6 +188,9 @@ class KubernetesWorld(TaskWorld):
                 shutil.copytree(found, target, symlinks=True, dirs_exist_ok=True)
             else:
                 shutil.copy2(found, target, follow_symlinks=False)
+
+    async def is_agent_container_running(self) -> bool:
+        return await self.cluster.is_running(MAIN)
 
     async def stop_agent_container(self) -> None:
         async with asyncio.timeout(60):

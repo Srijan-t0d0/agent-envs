@@ -9,6 +9,7 @@ import io
 import os
 import re
 import tarfile
+from collections.abc import Callable
 from pathlib import Path
 
 from harness.desktop import command as docker
@@ -48,6 +49,12 @@ class DockerWorld(TaskWorld):
         ident = await docker(*self.compose, "ps", "-a", "-q", service)
         return ident.decode().strip()
 
+    async def list_services(self) -> list[str]:
+        output = await docker(
+            *self.compose, "ps", "--services", "--status", "running", timeout=30
+        )
+        return output.decode().split()
+
     async def published_url(self, service: str, port: int) -> str:
         """Where this machine reaches a service; Docker picked the port."""
         output = await docker(*self.compose, "port", service, str(port))
@@ -70,6 +77,25 @@ class DockerWorld(TaskWorld):
             )
             return await process.wait()
 
+    async def stream_inside(
+        self, service: str, *command: str, write: Callable[[bytes], object]
+    ) -> int:
+        process = await asyncio.create_subprocess_exec(
+            *("docker", "exec", await self.container(service), *command),
+            stdin=asyncio.subprocess.DEVNULL,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.DEVNULL,
+        )
+        assert process.stdout is not None
+        try:
+            while data := await process.stdout.read(65536):
+                write(data)
+            return await process.wait()
+        finally:
+            if process.returncode is None:
+                process.kill()
+                await process.wait()
+
     async def copy_in(self, service: str, source: Path, target: str) -> None:
         container = await self.container(service)
         await docker("cp", str(source), f"{container}:{target}", timeout=60)
@@ -77,6 +103,9 @@ class DockerWorld(TaskWorld):
     async def copy_out(self, service: str, source: str, target: Path) -> None:
         container = await self.container(service)
         await docker("cp", f"{container}:{source}", str(target), timeout=60)
+
+    async def is_agent_container_running(self) -> bool:
+        return MAIN in await self.list_services()
 
     async def stop_agent_container(self) -> None:
         await docker(*self.compose, "stop", MAIN, timeout=60)

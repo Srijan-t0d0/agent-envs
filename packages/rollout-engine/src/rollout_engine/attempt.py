@@ -11,6 +11,7 @@ import os
 import re
 import sys
 import uuid
+from contextlib import AbstractAsyncContextManager, nullcontext
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
@@ -18,6 +19,10 @@ from harness.evidence import save
 from harness.model_client import SERVICES
 from harness.model_server import server_key
 from harness.sandbox import recover_sandbox
+from rollout_engine.evidence.progress import Event, record_progress
+from rollout_engine.evidence.resources import resources_recorded
+from rollout_engine.evidence.store import EvidenceStore
+from rollout_engine.evidence.upload import folder_kept_uploaded
 from rollout_engine.open_world import open_world, remove_world
 from rollout_engine.processes import Processes, environment, uninterrupted
 from rollout_engine.receipt import Message, Receipt, State
@@ -36,6 +41,7 @@ class AttemptOptions:
     agent: AgentSettings
     attempt_id: str | None = None
     cluster: ClusterSettings | None = None  # without one, Docker on this machine
+    evidence_store: EvidenceStore | None = None  # without one, only the folder
 
     def __post_init__(self) -> None:
         if self.attempt_id is not None and not re.fullmatch(
@@ -50,6 +56,7 @@ class Attempt:
     def __init__(self, options: AttemptOptions) -> None:
         self.agent = options.agent
         self.cluster = options.cluster
+        self.evidence_store = options.evidence_store
         self.task = load_task(options.task)
         self.ident = options.attempt_id or uuid.uuid4().hex
         self.path = (options.root / self.ident).resolve()
@@ -88,8 +95,27 @@ class Attempt:
             },
         )
         self.receipt.save()
+        self._record_progress(Event.START)
+
+    def _record_progress(self, event: Event) -> None:
+        try:
+            record_progress(self.path, event)
+        except OSError as error:
+            self.receipt.add_evidence_errors(type(error).__name__)
+
+    def kept_uploaded(self) -> AbstractAsyncContextManager[None]:
+        if self.evidence_store is None:
+            return nullcontext()
+        return folder_kept_uploaded(
+            self.evidence_store, self.ident, self.path, self._record_upload_failure
+        )
+
+    def _record_upload_failure(self, error: Exception) -> None:
+        self.receipt.add_evidence_errors(f"upload: {type(error).__name__}")
+        self.receipt.try_save()
 
     async def set_up(self) -> None:
+        self._record_progress(Event.ENVIRONMENT_START)
         await self.world.start(self.processes)
 
     async def run_agent(self) -> None:
@@ -100,11 +126,17 @@ class Attempt:
             env[name] = os.environ[name]
         if self.agent.model_server is not None:
             env |= server_key()
-        await self.processes.run(
-            *("agent", sys.executable, "-m", "rollout_engine.agent", str(self.path)),
-            env=env,
-            timeout=self.task.agent_timeout,
-        )
+        self._record_progress(Event.AGENT_START)
+        try:
+            async with resources_recorded(self.world, self.path / "resources.jsonl"):
+                await self.processes.run(
+                    *("agent", sys.executable, "-m", "rollout_engine.agent"),
+                    str(self.path),
+                    env=env,
+                    timeout=self.task.agent_timeout,
+                )
+        finally:
+            self._record_progress(Event.AGENT_END)
         outcome = json.loads((self.path / "agent" / "outcome.json").read_text())
         self.receipt["primary"] = {
             "outcome": outcome["outcome"],
@@ -137,6 +169,7 @@ class Attempt:
         cleanup = self.receipt["cleanup"]
         failed = cleanup["errors"] or cleanup["residual"]
         cleanup["status"] = "failed" if failed else "complete"
+        self._record_progress(Event.END)
         self.receipt.move_to(State.TERMINAL)
         self.receipt.try_save()
 
@@ -160,6 +193,7 @@ class Attempt:
 
     async def _grade(self) -> None:
         """Grade only what was saved after the agent stopped; otherwise leave it unknown."""
+        self._record_progress(Event.VERIFICATION_START)
         try:
             async with asyncio.timeout(SAVE_SECONDS):
                 problems = await self.world.save_final_state()
@@ -192,6 +226,12 @@ async def run_attempt(options: AttemptOptions) -> Message:
     """Run one attempt and return its receipt. Cancelling still cleans up first."""
     attempt = Attempt(options)
     attempt.reserve()
+    async with attempt.kept_uploaded():
+        await _run_to_end(attempt)
+    return {**attempt.receipt.fields, "artifacts": str(attempt.path)}
+
+
+async def _run_to_end(attempt: Attempt) -> None:
     cancelled = False
     try:
         await attempt.set_up()
@@ -205,4 +245,3 @@ async def run_attempt(options: AttemptOptions) -> Message:
         _, cancelled_again = await uninterrupted(attempt.finish())
     if cancelled or cancelled_again:
         raise asyncio.CancelledError
-    return {**attempt.receipt.fields, "artifacts": str(attempt.path)}

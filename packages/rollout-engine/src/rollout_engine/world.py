@@ -6,6 +6,7 @@ rest of the engine uses only what is here, so an attempt has the same steps in b
 
 import json
 from abc import ABC, abstractmethod
+from collections.abc import Callable
 from pathlib import Path
 
 from rollout_engine.processes import Processes
@@ -33,16 +34,32 @@ class TaskWorld(ABC):
         """Start every service and wait until all are healthy."""
 
     @abstractmethod
+    async def list_services(self) -> list[str]:
+        """The task's running services. The grader is not one of them."""
+
+    @abstractmethod
     async def run_inside(
         self, service: str, *command: str, output: Path, env: dict[str, str]
     ) -> int:
         """Run a program in a service's container and return its exit status."""
 
     @abstractmethod
+    async def stream_inside(
+        self, service: str, *command: str, write: Callable[[bytes], object]
+    ) -> int:
+        """Run a program in a service's container, passing on its output as it comes.
+
+        Cancelling stops the passing on, not always the program.
+        """
+
+    @abstractmethod
     async def copy_in(self, service: str, source: Path, target: str) -> None: ...
 
     @abstractmethod
     async def copy_out(self, service: str, source: str, target: Path) -> None: ...
+
+    @abstractmethod
+    async def is_agent_container_running(self) -> bool: ...
 
     @abstractmethod
     async def stop_agent_container(self) -> None:
@@ -68,7 +85,11 @@ class TaskWorld(ABC):
 
         As in Harbor, the agent's container is saved and stopped before any other
         service is asked for its state, so nothing can still act for the agent.
+
+        Raise if the container had ended before that. The agent was cut short, so what
+        it left behind says nothing about what it can do. It is saved all the same.
         """
+        was_running = await self.is_agent_container_running()
         problems: list[str] = []
         services = {hook.service for hook in self.task.hooks} | {
             artifact.service for artifact in self.task.artifacts
@@ -77,6 +98,10 @@ class TaskWorld(ABC):
         await self.stop_agent_container()
         for service in sorted(services - {MAIN}):
             await self._save_service(service, problems)
+        if not was_running:
+            raise RuntimeError(
+                "the agent's container ended before the engine stopped it"
+            )
         return problems
 
     async def _save_service(self, service: str, problems: list[str]) -> None:
