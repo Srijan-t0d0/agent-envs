@@ -1,0 +1,221 @@
+# One session on EKS
+
+Terraform for a cluster that lives for a few hours: 10, 50 and then 100 attempts, for less
+than $10. **None of this has been applied yet.** It is validated, and what only a real run
+can show is [listed at the end](#not-proven-until-the-first-session).
+
+| Folder | What it makes | Lifetime |
+| --- | --- | --- |
+| `evidence/` | a private, encrypted S3 bucket; Terraform refuses to delete it | kept |
+| `cluster/` | network, EKS, machines and the image repository `rollout` | one day |
+
+Each has a state file of its own on this machine, so destroying the cluster cannot touch
+the evidence. Do not delete `cluster/terraform.tfstate` while the cluster exists: `destroy`
+needs it.
+
+## Before the day
+
+**Ask for more machines.** A new AWS account may run
+[5 vCPUs](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-on-demand-instances.html#ec2-on-demand-instances-limits),
+and one of these machines has 8. Without a higher limit, not even the first one starts:
+
+```sh
+aws service-quotas get-service-quota --service-code ec2 --quota-code L-1216C47A \
+  --query Quota.Value                                    # 40 is enough for 5 machines
+aws service-quotas request-service-quota-increase --service-code ec2 \
+  --quota-code L-1216C47A --desired-value 40             # may take days
+```
+
+**Use a named login.** The engine starts its agents without your environment, except for
+`AWS_PROFILE`.
+
+| Login | Works |
+| --- | --- |
+| a profile in `~/.aws`: IAM Identity Center (SSO), stored keys, or a role | yes |
+| `AWS_ACCESS_KEY_ID` and the like, exported in the shell | no: the world starts, but the agent cannot reach it |
+| a profile that asks for an MFA code each time | no: nobody is there to type it |
+| files moved with `AWS_CONFIG_FILE` | no: only `~/.aws` is read |
+
+The region needs no variable, because `update-kubeconfig` writes it into the file.
+
+## Create
+
+Run everything from the root of the repository, in one shell.
+
+```sh
+export AWS_PROFILE=NAME
+aws sso login                      # for SSO; it must last the whole session
+aws sts get-caller-identity        # is this the right account?
+infra=packages/rollout-engine/infra
+
+terraform -chdir=$infra/evidence init      # the first time only
+terraform -chdir=$infra/evidence apply
+
+echo "my_address = \"$(curl -4 -s https://checkip.amazonaws.com)/32\"" >$infra/cluster/terraform.tfvars
+terraform -chdir=$infra/cluster init
+terraform -chdir=$infra/cluster apply
+
+region=$(terraform -chdir=$infra/cluster output -raw region)
+registry=$(terraform -chdir=$infra/cluster output -raw registry)
+export KUBECONFIG=$PWD/runs/eks/config     # ~/.kube/config is not changed
+mkdir -p runs/eks
+aws eks update-kubeconfig --name rollout --region "$region" --alias rollout-eks
+aws ecr get-login-password --region "$region" |
+  docker login --username AWS --password-stdin "$registry"     # lasts 12 hours
+```
+
+## Check it before any attempt
+
+```sh
+$infra/check-isolation.sh          # must end with ISOLATED
+kubectl get nodes --output custom-columns=NAME:.metadata.name,ARCH:.status.nodeInfo.architecture,PODS:.status.allocatable.pods
+```
+
+The first command matters most. A cluster that does not enforce NetworkPolicy accepts the
+engine's rules and ignores them, and every attempt still looks normal.
+
+The second must say `arm64` and `110`. If it says `58`, the machines hold half as many
+attempts as the table below says.
+
+## Run
+
+An attempt has 4 pods, and a fifth while it is graded. A machine holds 110 pods, of which
+about 4 belong to the cluster itself.
+
+| Attempts at once | Pods | `node_count` |
+| --- | --- | --- |
+| 10 | 50 | 1 |
+| 50 | 250 | 3 |
+| 100 | 500 | 5, the most that Terraform accepts |
+
+**The engine runs at most 16 attempts at once today** (`run_queue` in `supervisor.py`).
+Until that limit is raised, 50 and 100 are queue lengths, one machine is enough, and
+`node_count` should stay at 1.
+
+```sh
+engine() { uv run --no-sync python -m rollout_engine "$@"; }
+run_attempts() {                   # run_attempts HOW_MANY AT_ONCE
+  echo "{\"tasks\": [\"tasks/chatter-post\"], \"agents\": [{\"kind\": \"solution\"}], \"repeats\": $1}" >"runs/eks/$1.json"
+  engine --root "runs/eks/$1" submit "runs/eks/$1.json"
+  engine --root "runs/eks/$1" run --slots "$2" \
+    --cluster rollout-eks --kubeconfig "$KUBECONFIG" --registry "$registry"
+}
+
+run_attempts 10 10
+run_attempts 50 16
+run_attempts 100 16
+```
+
+Go on only when every attempt of the smaller run passed, was cleaned up, and left nothing:
+
+```sh
+kubectl get namespaces --selector rollout/attempt     # must be empty
+```
+
+To add machines, once more than 16 can run at once:
+
+```sh
+terraform -chdir=$infra/cluster apply -var node_count=3
+```
+
+## Keep the evidence
+
+`export` refuses files that contain keys, so upload its archive and not the folder:
+
+```sh
+bucket=$(terraform -chdir=$infra/evidence output -raw bucket)
+for size in 10 50 100; do
+  engine --root runs/eks/$size export \
+    --metadata runs/eks/$size.jsonl --archive runs/eks/$size.tar.gz
+  aws s3 cp runs/eks/$size.jsonl "s3://$bucket/$(date +%F)/"
+  aws s3 cp runs/eks/$size.tar.gz "s3://$bucket/$(date +%F)/"
+done
+```
+
+## Destroy, the same day
+
+```sh
+terraform -chdir=$infra/cluster destroy
+docker logout "$registry"
+```
+
+If your address changed since the morning, Terraform cannot reach the cluster and stops.
+Let the new address in, then destroy again:
+
+```sh
+echo "my_address = \"$(curl -4 -s https://checkip.amazonaws.com)/32\"" >$infra/cluster/terraform.tfvars
+terraform -chdir=$infra/cluster apply -target=aws_eks_cluster.rollout
+```
+
+**Then ask AWS, not Terraform, whether anything is left.** All of these must be empty:
+
+```sh
+tag=Name=tag:Project,Values=rollout-engine
+aws eks list-clusters --region "$region" --query clusters
+aws ec2 describe-instances --region "$region" --filters $tag \
+  Name=instance-state-name,Values=pending,running,stopping,stopped \
+  --query 'Reservations[].Instances[].InstanceId'
+aws ec2 describe-volumes --region "$region" --filters $tag --query 'Volumes[].VolumeId'
+aws ec2 describe-network-interfaces --region "$region" --filters $tag \
+  --query 'NetworkInterfaces[].NetworkInterfaceId'
+aws ec2 describe-vpcs --region "$region" --filters $tag --query 'Vpcs[].VpcId'
+aws ecr describe-repositories --region "$region" --query "repositories[?repositoryName=='rollout'].repositoryName"
+```
+
+EKS makes a security group that does not carry our tag. It is inside the VPC, and AWS
+deletes no VPC that still has one, so an empty VPC list covers it. Look at the bill the
+next day as well.
+
+## What it costs
+
+Prices for `us-east-1`, without tax, read on 2026-12-29. Pages marked * fill in their
+numbers with a script, so the value was read from the price file that the page itself loads.
+
+| What | Price | Source |
+| --- | --- | --- |
+| EKS cluster | $0.10 an hour | [EKS pricing](https://aws.amazon.com/eks/pricing/) |
+| `m7g.2xlarge`, 8 vCPUs and 32 GB | $0.3264 an hour each | [EC2 on-demand pricing](https://aws.amazon.com/ec2/pricing/on-demand/) * |
+| public address of a machine | $0.005 an hour each | [VPC pricing](https://aws.amazon.com/vpc/pricing/) *, [announcement](https://aws.amazon.com/blogs/aws/new-aws-public-ipv4-address-charge-public-ip-insights/) |
+| 50 GB gp3 disk of a machine | $0.08 a GB-month, so $0.0055 an hour | [EBS pricing](https://aws.amazon.com/ebs/pricing/) * |
+| images in ECR | $0.10 a GB-month; pulls in the same region are free | [ECR pricing](https://aws.amazon.com/ecr/pricing/) |
+| evidence in S3 | $0.023 a GB-month | [S3 pricing](https://aws.amazon.com/s3/pricing/) * |
+| NAT gateway, not used | $0.045 an hour and $0.045 a GB | [VPC pricing](https://aws.amazon.com/vpc/pricing/) |
+
+| Machines | An hour | 4 hours | Forgotten for a day |
+| --- | --- | --- | --- |
+| 1 | $0.44 | $1.75 | $10 |
+| 3 | $1.11 | $4.44 | $27 |
+| 5 | $1.78 | $7.14 | $43 |
+
+Nothing in the cluster adds machines by itself, so 5 machines are the most it can cost.
+Nothing removes them either: only `destroy` ends the bill.
+
+Not confirmed: the price of traffic out of AWS, which here is only logs and small files; and
+how long creating and destroying take. The cluster is billed during both.
+
+## Why it is built this way
+
+- **Isolation is switched on before the first machine exists.** The network plugin enforces
+  NetworkPolicy only with `enableNetworkPolicy`, so it is fixed in `cluster.tf`, has no
+  variable, and the machines wait for it.
+- **Strict mode closes a gap at the start of a pod.** By default a new pod
+  [may talk to everything until its rules arrive](https://docs.aws.amazon.com/eks/latest/userguide/cni-network-policy-configure.html#cni-network-policy-configure-policy).
+  In strict mode it may talk to nothing. The cluster's name server is then closed too, so
+  Terraform opens it with a rule of its own.
+- **Service names must differ before their last hyphen.** The plugin gives pods of one
+  namespace on one machine
+  [the same rules](https://docs.aws.amazon.com/eks/latest/userguide/cni-network-policy.html#cni-network-policy-considerations)
+  if their names match up to there: `app-db` and `app-web` would share. No task has such
+  names today, and the engine does not check it.
+- **110 pods on a machine need prefix delegation.** With single addresses an `m7g.2xlarge`
+  holds 58. 110 is
+  [the cap](https://docs.aws.amazon.com/eks/latest/userguide/choosing-instance-type.html#max-pods-precedence)
+  for managed machines with fewer than 30 vCPUs.
+- **8 vCPUs, because of the health checks.** Two of an attempt's services start a Python
+  program every second. That took 0.036 CPU seconds on an M-series Mac, without the cost of
+  entering the container. 5 machines give an attempt 0.4 vCPU and 1.6 GB; what it really
+  needs is not measured.
+- **No NAT gateway.** The machines have public addresses, and their security group lets
+  nothing in from outside.
+- **Pods cannot take the machine's credentials.** The metadata service answers only one hop
+  away, which a pod is not. The engine's own rules block its address as well.
