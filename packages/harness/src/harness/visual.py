@@ -2,29 +2,34 @@
 
 import asyncio
 import json
-import math
 import sys
 import time
 from collections.abc import Awaitable, Callable
-from datetime import UTC, datetime
 from importlib.metadata import version
 from pathlib import Path
-from typing import Annotated, Any, Literal
+from typing import Annotated, Literal
 from urllib.parse import urlsplit
 
-from playwright.async_api import Browser, BrowserContext, Page, Route, async_playwright
+from playwright.async_api import (
+    Browser,
+    BrowserContext,
+    Frame,
+    Page,
+    Route,
+    async_playwright,
+)
 from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
     TypeAdapter,
-    ValidationError,
     field_validator,
 )
 
+from harness.attempt import Attempt, check_limits, describe_provider
 from harness.evidence import observation_message, sanitize
 from harness.png import HEIGHT, WIDTH
-from harness.protocol import decision, decision_snapshot, strict_object
+from harness.protocol import strict_object
 from harness.provider import Message, Provider
 
 
@@ -135,13 +140,16 @@ SYSTEM = (
 )
 
 
+Origin = tuple[str, str | None, int]  # Scheme, host, port.
+
+
 # Distinguish a detected escape from ordinary browser or provider failures.
 class OriginError(Exception):
     pass
 
 
 # Validate the explicitly approved target before opening any browser resources.
-def approved_origin(url: str) -> tuple[str, str, int]:
+def approved_origin(url: str) -> Origin:
     """Only numeric loopback or localhost; no credentials, query secrets or fragments."""
     parsed = urlsplit(url)
     if (
@@ -163,7 +171,7 @@ def approved_origin(url: str) -> tuple[str, str, int]:
 
 
 # Normalize default ports so navigation and request origins compare consistently.
-def origin(url: str) -> tuple[str, str | None, int]:
+def origin(url: str) -> Origin:
     parsed = urlsplit(url)
     return (
         parsed.scheme,
@@ -199,7 +207,261 @@ async def execute(page: Page, action: ComputerAction) -> None:
         await asyncio.sleep(action.ms / 1000)
 
 
-# Run one isolated screenshot-driven attempt and persist its decision evidence.
+class Recorder:
+    """The attempt's own directory: its trajectory, screenshots and summary."""
+
+    def __init__(self, artifacts: Path, run: Attempt) -> None:
+        artifacts.mkdir(parents=True, exist_ok=False)
+        self.artifacts = artifacts
+        self.run = run
+        self.observations = 0
+        self.log = (artifacts / "trajectory.jsonl").open("x", encoding="utf-8")
+
+    def record(self, row: Message) -> None:
+        """Flush each row as it happens, so a crash loses nothing already seen."""
+        row = {"agent_mode": "visual", **row}
+        self.log.write(json.dumps(sanitize(row), allow_nan=False) + "\n")
+        self.log.flush()
+
+    def record_decision(self, step: Message) -> None:
+        self.record(
+            {
+                **step,
+                "model": self.run.summary["model"],
+                "provider_class": self.run.summary["provider_class"],
+                "provider_call": self.run.calls.for_decision(step["decision"]),
+            }
+        )
+
+    async def capture(self, page: Page, *, final: bool = False) -> str:
+        self.observations += 1
+        ident = f"obs-{self.observations:04d}"
+        path = self.artifacts / f"{ident}.png"
+        # Capture the saved bytes unchanged; screenshot timeouts stay finite.
+        await page.screenshot(
+            path=path, full_page=False, scale="css", type="png", timeout=4000
+        )
+        self.record(
+            {
+                "event": "observation",
+                "observation_id": ident,
+                "image": path.name,
+                "final": final,
+            }
+        )
+        return ident
+
+    def save_summary(self) -> None:
+        (self.artifacts / "summary.json").write_text(
+            json.dumps(sanitize(self.run.summary), indent=2, allow_nan=False) + "\n"
+        )
+
+
+class VisualBrowser:
+    """A fresh browser held to one approved origin. Owns nothing but the browser."""
+
+    def __init__(
+        self, approved: Origin, run: Attempt, operation_timeout: float
+    ) -> None:
+        self.approved = approved
+        self.run = run
+        self.operation_timeout = operation_timeout
+        self.manager = async_playwright()
+        self.browser: Browser | None = None
+        self.context: BrowserContext | None = None
+        self.page: Page | None = None
+        self.escaped = False  # The page tried to leave the approved origin.
+
+    async def bounded[T](self, operation: Awaitable[T]) -> T:
+        return await self.run.bounded(operation, self.operation_timeout)
+
+    async def launch(self) -> BrowserContext:
+        """Start a browser whose settings are the same on every machine."""
+        playwright = await self.bounded(self.manager.start())
+        self.browser = await self.bounded(playwright.chromium.launch(headless=True))
+        self.run.summary["browser"] = {
+            "engine": "chromium",
+            "version": self.browser.version,
+        }
+        self.context = await self.bounded(
+            self.browser.new_context(
+                viewport={"width": WIDTH, "height": HEIGHT},
+                device_scale_factor=1,
+                locale="en-US",
+                timezone_id="UTC",
+                color_scheme="light",
+                reduced_motion="reduce",
+                service_workers="block",
+                accept_downloads=False,
+            )
+        )
+        return self.context
+
+    async def open(
+        self,
+        context: BrowserContext,
+        url: str,
+        ready: Callable[[Page], Awaitable[None]] | None,
+    ) -> Page:
+        context.set_default_timeout(self.operation_timeout * 1000)
+        context.set_default_navigation_timeout(self.operation_timeout * 1000)
+        await self.bounded(context.route("**/*", self._route))
+        # No app websocket endpoints are currently needed by this synthetic runner.
+        await self.bounded(
+            context.route_web_socket("**/*", lambda socket: socket.close())
+        )
+        page = self.page = await self.bounded(context.new_page())
+        page.on("framenavigated", self._navigated)
+        await self.bounded(page.goto(url, wait_until="domcontentloaded"))
+        if ready:
+            await self.bounded(ready(page))
+        await self.settle()
+        self.guard()
+        return page
+
+    async def _route(self, route: Route) -> None:
+        """Block every other origin; only a main-frame navigation is an escape."""
+        request = route.request
+        if origin(request.url) == self.approved:
+            await route.continue_()
+            return
+        if (
+            self.page is not None
+            and request.is_navigation_request()
+            and request.frame == self.page.main_frame
+        ):
+            self.escaped = True
+        await route.abort()
+
+    def _navigated(self, frame: Frame) -> None:
+        """Catch origin changes that never pass through request interception."""
+        if (
+            self.page is not None
+            and frame == self.page.main_frame
+            and origin(frame.url) != self.approved
+        ):
+            self.escaped = True
+
+    def guard(self) -> None:
+        if self.escaped or (
+            self.page is not None and origin(self.page.url) != self.approved
+        ):
+            raise OriginError()
+
+    async def settle(self) -> None:
+        await self.bounded(asyncio.sleep(0.1))
+
+    async def close(self) -> list[Message]:
+        """Close everything that was opened; report failures instead of raising."""
+        closers: list[tuple[str, Callable[[], Awaitable[None]]]] = []
+        if self.context is not None:
+            closers.append(("context", self.context.close))
+        if self.browser is not None:
+            closers.append(("browser", self.browser.close))
+        # The manager also owns a driver when startup was interrupted.
+        closers.append(("playwright", self.manager.__aexit__))
+        errors: list[Message] = []
+        for name, close in closers:
+            try:
+                async with asyncio.timeout(2):
+                    await close()
+            except Exception as error:  # noqa: BLE001 - still close the others
+                errors.append({"resource": name, "type": type(error).__name__})
+        return errors
+
+
+def choose_action(calls: list[Message]) -> tuple[ComputerAction | None, str]:
+    """The one valid action, or None and the reason the model is told."""
+    if len(calls) != 1:
+        return None, "rejected: exactly one computer_action is required"
+    try:
+        return parse_action(calls[0]), ""
+    except (ValueError, TypeError):
+        return None, "rejected: invalid computer_action arguments or tool name"
+
+
+async def perform(
+    run: Attempt,
+    browser: VisualBrowser,
+    page: Page,
+    step: Message,
+    action: ComputerAction,
+) -> None:
+    step["parsed_action"] = action.model_dump()
+    browser.guard()
+    if isinstance(action, Done):
+        step["execution"] = {"status": "done_declared", "application_success": None}
+        return
+    run.phase = "browser"
+    # A timeout can leave a mutation's outcome unknown; do not retry it.
+    step["execution"] = {"status": "unknown", "application_success": None}
+    start = time.monotonic()
+    try:
+        await browser.bounded(execute(page, action))
+    finally:
+        step["execution_seconds"] = time.monotonic() - start
+    step["execution"] = {"status": "operation_returned", "application_success": None}
+
+
+def stop_reason(error: Exception, phase: str, escaped: bool) -> str:
+    if isinstance(error, TimeoutError):
+        return "timeout"
+    if escaped or isinstance(error, OriginError):
+        return "origin_violation"
+    return f"{phase}_error"
+
+
+async def finalize(run: Attempt, browser: VisualBrowser, recorder: Recorder) -> None:
+    """Save the evidence first, then close the browser even if saving failed."""
+    summary = run.summary
+    try:
+        if browser.page is not None:
+            try:
+                async with asyncio.timeout(5):
+                    summary["final_observation_id"] = await recorder.capture(
+                        browser.page, final=True
+                    )
+            except Exception as error:  # noqa: BLE001 - say that the image is missing
+                summary["final_evidence_error"] = type(error).__name__
+        if browser.escaped and summary["stop_reason"] in {"done", "decision_limit"}:
+            summary["stop_reason"] = "origin_violation"
+        step = run.interrupted_decision()
+        if step is not None:
+            step["next_observation_id"] = summary["final_observation_id"]
+            recorder.record_decision(step)
+        recorder.record({"event": "terminal_pending_cleanup", "summary": summary})
+        recorder.save_summary()
+    finally:
+        summary["cleanup_errors"].extend(await browser.close())
+    run.add_totals()
+
+
+def new_summary(provider: Provider, limits: Message) -> Message:
+    """Everything still unknown stays null; the grade is never set here."""
+    return {
+        "agent_mode": "visual",
+        "stop_reason": None,
+        "grade": None,
+        "decisions": 0,
+        **describe_provider(provider),
+        "usage": None,
+        "cost_usd": None,
+        "cleanup_errors": [],
+        "browser": None,
+        "playwright": version("playwright"),
+        "viewport": {"width": WIDTH, "height": HEIGHT},
+        "device_scale_factor": 1,
+        "locale": "en-US",
+        "timezone": "UTC",
+        "color_scheme": "light",
+        "reduced_motion": "reduce",
+        "browser_platform": sys.platform,
+        "limits": limits,
+        "initial_observation_id": None,
+        "final_observation_id": None,
+    }
+
+
 async def run_visual(
     provider: Provider,
     instruction: str,
@@ -217,123 +479,20 @@ async def run_visual(
     Cancellation is re-raised after bounded evidence/cleanup. Final evidence and
     cleanup may use up to 5 and 6 extra seconds respectively beyond the deadline.
     """
-    # Reject invalid limits and require a fresh artifact directory before starting.
     approved = approved_origin(url)
-    if type(action_limit) is not int or action_limit < 1:
-        raise ValueError("action_limit must be a positive integer")
-    if any(
-        not math.isfinite(t) or t <= 0
-        for t in (timeout, provider_timeout, operation_timeout)
-    ):
-        raise ValueError("timeouts must be finite and positive")
-    artifacts.mkdir(parents=True, exist_ok=False)
-    # Create a new trajectory log.
-    log = (artifacts / "trajectory.jsonl").open("x", encoding="utf-8")
-    start = time.monotonic()  # Record the run start time.
-    deadline = start + timeout  # Set the overall time limit.
-    summary: Message = {
-        "agent_mode": "visual",  # Identify the agent interaction mode.
-        "stop_reason": None,  # Filled when the run stops.
-        "grade": None,  # Filled after evaluating the run.
-        "decisions": 0,  # Count decisions during the run.
-        "model": getattr(provider, "model", None),  # Model name, if available.
-        "provider_class": type(provider).__name__,  # Record the provider class name.
-        "routing": getattr(provider, "routing", None),  # Routing details, if available.
-        "usage": None,  # Filled with reported resource usage.
-        "cost_usd": None,  # Filled with cost in dollars.
-        "cleanup_errors": [],  # Collect errors encountered during cleanup.
-        "browser": None,  # Filled with browser details later.
-        "playwright": version("playwright"),  # Record the installed Playwright version.
-        "viewport": {"width": WIDTH, "height": HEIGHT},  # Browser viewport dimensions.
-        "device_scale_factor": 1,  # One device pixel per CSS pixel.
-        "locale": "en-US",  # Use US English browser settings.
-        "timezone": "UTC",  # Use UTC for browser time.
-        "color_scheme": "light",  # Request the light color scheme.
-        "reduced_motion": "reduce",  # Request reduced animation and motion.
-        "browser_platform": sys.platform,  # Record the host operating system.
-        "limits": {  # Record configured run limits.
-            "decisions": action_limit,  # Maximum number of agent decisions.
-            "seconds": timeout,  # Maximum overall run duration.
-            "provider_seconds": provider_timeout,  # Maximum duration per provider call.
-            "operation_seconds": operation_timeout,  # Maximum duration per browser operation.
-        },
-        "initial_observation_id": None,  # First saved observation identifier.
-        "final_observation_id": None,  # Final saved observation identifier.
+    check_limits(action_limit, timeout, provider_timeout, operation_timeout)
+    limits: Message = {
+        "decisions": action_limit,
+        "seconds": timeout,
+        "provider_seconds": provider_timeout,
+        "operation_seconds": operation_timeout,
     }
-    page: Page | None = None  # Browser page, assigned after creation.
-    browser: Browser | None = None  # Browser instance, assigned after launch.
-    context: BrowserContext | None = None  # Isolated browser session and settings.
-    manager = async_playwright()  # Prepare the asynchronous Playwright manager.
-    observation: str | None = None  # Hold the current observation identifier.
-    count = 0  # Count saved observations, not decisions.
-    decision_start = start  # Initialize the decision timing baseline.
-    escaped = False  # Track navigation beyond the approved origin.
-    active: Message | None = None  # Hold the current decision record.
-    phase = "browser"  # Track execution phase for error reporting.
-    cancelled = False  # Track whether execution was cancelled.
-    calls_start = len(
-        getattr(provider, "calls", [])
-    )  # Exclude calls from earlier attempts.
-
-    # Restrict provider telemetry to calls made during this attempt.
-    def supplied_calls() -> list[Message]:
-        return [
-            {"provider": call.get("provider"), "usage": call.get("usage") or None}
-            for call in getattr(provider, "calls", [])[calls_start:]
-        ]
-
-    # Flush sanitized evidence as it occurs, including matching provider telemetry.
-    def record(row: Message) -> None:
-        if row.get("event") == "decision":
-            telemetry = supplied_calls()
-            row = {
-                **row,
-                "model": summary["model"],
-                "provider_class": summary["provider_class"],
-                "provider_call": telemetry[-1]
-                if telemetry and len(telemetry) == row["decision"]
-                else None,
-            }
-        log.write(
-            json.dumps(sanitize({"agent_mode": "visual", **row}), allow_nan=False)
-            + "\n"
-        )
-        log.flush()
-
-    # Each operation shares the overall deadline as well as its own time cap.
-    async def bounded[T](awaitable: Awaitable[T], cap: float) -> T:
-        remaining = deadline - time.monotonic()
-        async with asyncio.timeout(max(0, min(cap, remaining))):
-            return await awaitable
-
-    # Stop as soon as a main-frame navigation leaves the approved origin.
-    def guard() -> None:
-        if escaped or (page is not None and origin(page.url) != approved):
-            raise OriginError()
-
-    # Save a viewport image and record its observation identifier.
-    async def capture(*, final: bool = False) -> str:
-        nonlocal count
-        assert page is not None
-        count += 1
-        ident = f"obs-{count:04d}"
-        path = artifacts / f"{ident}.png"
-        # Capture the saved bytes unchanged; screenshot timeouts stay finite.
-        await page.screenshot(
-            path=path, full_page=False, scale="css", type="png", timeout=4000
-        )
-        record(
-            {
-                "event": "observation",
-                "observation_id": ident,
-                "image": path.name,
-                "final": final,
-            }
-        )
-        return ident
-
+    summary = new_summary(provider, limits)
+    run = Attempt(provider, summary, timeout=timeout, phase="browser")
+    recorder = Recorder(artifacts, run)
+    browser = VisualBrowser(approved, run, operation_timeout)
     try:
-        record(
+        recorder.record(
             {
                 "event": "attempt",
                 "instruction": instruction,
@@ -343,240 +502,54 @@ async def run_visual(
                 "metadata": summary,
             }
         )
-        # Create a deterministic browser context with downloads and service workers disabled.
-        playwright = await bounded(manager.start(), operation_timeout)
-        browser = await bounded(
-            playwright.chromium.launch(headless=True), operation_timeout
-        )
-        summary["browser"] = {"engine": "chromium", "version": browser.version}
-        context = await bounded(
-            browser.new_context(
-                viewport={"width": WIDTH, "height": HEIGHT},
-                device_scale_factor=1,
-                locale="en-US",
-                timezone_id="UTC",
-                color_scheme="light",
-                reduced_motion="reduce",
-                service_workers="block",
-                accept_downloads=False,
-            ),
-            operation_timeout,
-        )
-        record({"event": "browser_configured", "metadata": summary})
-        context.set_default_timeout(operation_timeout * 1000)
-        context.set_default_navigation_timeout(operation_timeout * 1000)
-
-        # Block cross-origin requests and flag main-frame navigation away from the target.
-        async def route(request: Route) -> None:
-            nonlocal escaped
-            target = request.request
-            allowed = origin(target.url) == approved
-            if (
-                page is not None
-                and target.is_navigation_request()
-                and target.frame == page.main_frame
-                and not allowed
-            ):
-                escaped = True
-            if allowed:
-                await request.continue_()
-            else:
-                await request.abort()
-
-        await bounded(context.route("**/*", route), operation_timeout)
-        # No app websocket endpoints are currently needed by this synthetic runner.
-        await bounded(
-            context.route_web_socket("**/*", lambda socket: socket.close()),
-            operation_timeout,
-        )
-        page = await bounded(context.new_page(), operation_timeout)
-
-        # Also detect main-frame origin changes that bypass request interception.
-        def navigation(frame: Any) -> None:
-            nonlocal escaped
-            if frame == page.main_frame and origin(frame.url) != approved:
-                escaped = True
-
-        page.on("framenavigated", navigation)
-        await bounded(page.goto(url, wait_until="domcontentloaded"), operation_timeout)
-        if ready:
-            await bounded(ready(page), operation_timeout)
-        await bounded(asyncio.sleep(0.1), operation_timeout)
-        guard()
-        observation = await bounded(capture(), operation_timeout)
+        context = await browser.launch()
+        recorder.record({"event": "browser_configured", "metadata": summary})
+        page = await browser.open(context, url, ready)
+        observation = await browser.bounded(recorder.capture(page))
         summary["initial_observation_id"] = observation
-        messages: list[Message] = [
+        run.messages = [
             {"role": "system", "content": SYSTEM},
             {"role": "user", "content": instruction},
             observation_message(artifacts, observation),
         ]
         # Each decision sees the current screenshot and may dispatch at most one action.
         for turn in range(1, action_limit + 1):
-            guard()
-            summary["decisions"] = turn
-            active = {
-                "event": "decision",
-                "decision": turn,
-                "started_at": datetime.now(UTC).isoformat(),
-                "observation_id": observation,
-                "next_observation_id": None,
-                "parsed_action": None,
-                "execution": {"status": "not_dispatched"},
-            }
-            decision_start = time.monotonic()
-            phase = "provider"
-            reply = await bounded(provider.complete(messages, TOOLS), provider_timeout)
-            active["provider_seconds"] = time.monotonic() - decision_start
-            phase = "protocol"
-            active["reply"] = decision_snapshot(reply)
-            normalized, calls = decision(reply)
-            active["reply"] = normalized
-            messages.append(normalized)
-            action = None
-            rejection = None
-            # Reject malformed or multiple calls without dispatching any browser action.
-            if len(calls) != 1:
-                rejection = "rejected: exactly one computer_action is required"
+            browser.guard()
+            step = run.begin(
+                turn,
+                event="decision",
+                observation_id=observation,
+                next_observation_id=None,
+                parsed_action=None,
+            )
+            calls = await run.ask(step, TOOLS, provider_timeout)
+            action, rejection = choose_action(calls)
+            if action is None:
+                step["execution"] = {"status": "rejected", "error": rejection}
+                run.answer(step, calls, rejection)
             else:
-                try:
-                    action = parse_action(calls[0])
-                except (ValueError, TypeError, ValidationError):
-                    rejection = (
-                        "rejected: invalid computer_action arguments or tool name"
-                    )
-            if action is not None:
-                active["parsed_action"] = action.model_dump()
-                guard()
-                if isinstance(action, Done):
-                    active["execution"] = {
-                        "status": "done_declared",
-                        "application_success": None,
-                    }
-                else:
-                    phase = "browser"
-                    # A timeout can leave a mutation's outcome unknown; do not retry it.
-                    active["execution"] = {
-                        "status": "unknown",
-                        "application_success": None,
-                    }
-                    execution_start = time.monotonic()
-                    try:
-                        await bounded(execute(page, action), operation_timeout)
-                    finally:
-                        active["execution_seconds"] = time.monotonic() - execution_start
-                    active["execution"] = {
-                        "status": "operation_returned",
-                        "application_success": None,
-                    }
-                result = json.dumps(active["execution"])
-            else:
-                result = rejection or "rejected"
-                active["execution"] = {"status": "rejected", "error": result}
-            # Return operation status, then capture fresh evidence for the next turn.
-            tool_results = [
-                {"role": "tool", "tool_call_id": call["id"], "content": result}
-                for call in calls
-            ]
-            messages.extend(tool_results)
-            active["tool_results"] = tool_results
-            phase = "browser"
-            guard()
-            await bounded(asyncio.sleep(0.1), operation_timeout)
-            observation = await bounded(capture(), operation_timeout)
-            active["next_observation_id"] = observation
-            guard()
-            active["duration_seconds"] = time.monotonic() - decision_start
-            record(active)
-            active = None
+                await perform(run, browser, page, step, action)
+                run.answer(step, calls, json.dumps(step["execution"]))
+            run.phase = "browser"
+            browser.guard()
+            await browser.settle()
+            observation = await browser.bounded(recorder.capture(page))
+            step["next_observation_id"] = observation
+            browser.guard()
+            recorder.record_decision(run.end_decision())
             if isinstance(action, Done):
                 summary["stop_reason"] = "done"
                 break
-            messages.append(observation_message(artifacts, observation))
+            run.messages.append(observation_message(artifacts, observation))
         else:
             summary["stop_reason"] = "decision_limit"
-    # Record the failure phase while preserving cancellation for the caller.
     except asyncio.CancelledError:
-        cancelled = True
-        summary["stop_reason"] = "cancelled"
-    except TimeoutError:
-        summary["stop_reason"] = "timeout"
-        summary["error"] = {"phase": phase, "type": "TimeoutError"}
+        run.cancel()
     except Exception as error:  # noqa: BLE001 - terminal evidence precedes cleanup
-        summary["stop_reason"] = (
-            "origin_violation"
-            if escaped or isinstance(error, OriginError)
-            else f"{phase}_error"
-        )
-        summary["error"] = {"phase": phase, "type": type(error).__name__}
+        run.fail(stop_reason(error, run.phase, browser.escaped), error)
     finally:
-        # Preserve terminal evidence first, then close resources with bounded waits.
-        async def finalize() -> None:
-            try:
-                if page is not None:
-                    try:
-                        async with asyncio.timeout(5):
-                            summary["final_observation_id"] = await capture(final=True)
-                    except Exception as error:  # noqa: BLE001
-                        summary["final_evidence_error"] = type(error).__name__
-                if escaped and summary["stop_reason"] in {"done", "decision_limit"}:
-                    summary["stop_reason"] = "origin_violation"
-                if active is not None:
-                    active["terminal_error"] = summary.get(
-                        "error", summary["stop_reason"]
-                    )
-                    active["next_observation_id"] = summary["final_observation_id"]
-                    active["duration_seconds"] = time.monotonic() - decision_start
-                    record(active)
-                # Preserve evidence before closing owned resources, then append the final totals.
-                record({"event": "terminal_pending_cleanup", "summary": summary})
-                (artifacts / "summary.json").write_text(
-                    json.dumps(sanitize(summary), indent=2, allow_nan=False) + "\n"
-                )
-            finally:
-                closers: list[tuple[str, Callable[[], Awaitable[None]]]] = []
-                if context is not None:
-                    closers.append(("context", context.close))
-                if browser is not None:
-                    closers.append(("browser", browser.close))
-                # The manager also owns a driver when startup was interrupted.
-                closers.append(("playwright", manager.__aexit__))
-                for name, close in closers:
-                    try:
-                        async with asyncio.timeout(2):
-                            await close()
-                    except Exception as error:  # noqa: BLE001
-                        summary["cleanup_errors"].append(
-                            {"resource": name, "type": type(error).__name__}
-                        )
-            telemetry = supplied_calls()
-            summary["provider_calls"] = telemetry
-            usage = [call.get("usage") for call in telemetry]
-            summary["usage"] = usage or None
-            # Report a total only when every decision has a known finite cost.
-            costs = [
-                item.get("cost") if isinstance(item, dict) else None for item in usage
-            ]
-            known_costs = [
-                cost
-                for cost in costs
-                if isinstance(cost, (int, float))
-                and not isinstance(cost, bool)
-                and math.isfinite(cost)
-            ]
-            if costs and len(known_costs) == len(costs) == summary["decisions"]:
-                summary["cost_usd"] = sum(known_costs)
-
-        # Shield cleanup from repeated cancellation, then propagate it afterward.
-        finalizer = asyncio.create_task(finalize())
-        while True:
-            try:
-                await asyncio.shield(finalizer)
-                break
-            except asyncio.CancelledError:
-                cancelled = True
-                summary["stop_reason"] = "cancelled"
-        summary["duration_seconds"] = time.monotonic() - start
-        record(
+        await run.finish(finalize(run, browser, recorder))
+        recorder.record(
             {
                 "event": "terminal",
                 "stop_reason": summary["stop_reason"],
@@ -584,10 +557,8 @@ async def run_visual(
                 "summary": summary,
             }
         )
-        (artifacts / "summary.json").write_text(
-            json.dumps(sanitize(summary), indent=2, allow_nan=False) + "\n"
-        )
-        log.close()
-    if cancelled:
+        recorder.save_summary()
+        recorder.log.close()
+    if run.cancelled:
         raise asyncio.CancelledError()
     return summary
