@@ -105,7 +105,7 @@ async def main() -> None:
                 1,
                 "execute_browser_code",
                 {
-                    "code": f"await page.get_by_role('button', name='Send message', exact=True).click()\nawait page.get_by_text({TEXT!r}, exact=True).wait_for()\nawait observe()"
+                    "code": f"await page.get_by_role('button', name='Send now', exact=True).click()\nawait page.get_by_text({TEXT!r}, exact=True).wait_for()\nawait observe()"
                 },
             ),
             reply(2, "finish", {}),
