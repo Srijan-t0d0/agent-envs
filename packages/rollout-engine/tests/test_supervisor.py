@@ -11,7 +11,7 @@ import pytest
 from rollout_engine.attempt import AttemptOptions
 from rollout_engine.queue import Queue
 from rollout_engine.settings import ClusterSettings
-from rollout_engine.supervisor import SupervisorLock, run_queue
+from rollout_engine.supervisor import MAX_RECOVERING, SupervisorLock, run_queue
 
 TASK = str(Path(__file__).resolve().parents[3] / "tasks" / "refund-over-limit")
 
@@ -125,6 +125,51 @@ def test_a_stopped_engine_leaves_the_retry_waiting(
     rows = asyncio.run(stop_during_the_attempt())
     assert [row["status"] for row in rows] == ["interrupted", "queued"]
     assert rows[1]["predecessor"] == rows[0]["id"]
+
+
+def test_lost_attempts_are_cleaned_up_together_up_to_a_limit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cleaning = most = 0
+
+    async def recover(root: Path, row: dict[str, Any]) -> dict[str, Any]:
+        nonlocal cleaning, most
+        cleaning += 1
+        most = max(most, cleaning)
+        await asyncio.sleep(0.05)
+        cleaning -= 1
+        return finished()
+
+    monkeypatch.setattr("rollout_engine.supervisor.recover_attempt", recover)
+    queue = Queue(tmp_path)
+    queue.submit(config(repeats=MAX_RECOVERING + 5))
+    while queue.claim("killed"):
+        pass
+    rows = asyncio.run(run_queue(tmp_path))
+    assert most == MAX_RECOVERING
+    assert {row["status"] for row in rows} == {"interrupted"}
+
+
+def test_a_stuck_cleanup_does_not_keep_the_others_waiting(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    queue = Queue(tmp_path)
+    queue.submit(config(repeats=4))
+    stuck = queue.claim("killed")
+    assert stuck is not None
+    while len(queue.running()) < 3:
+        queue.claim("killed")
+
+    async def recover(root: Path, row: dict[str, Any]) -> dict[str, Any]:
+        return finished(cleanup="failed" if row["id"] == stuck["id"] else "complete")
+
+    monkeypatch.setattr("rollout_engine.supervisor.recover_attempt", recover)
+    with pytest.raises(RuntimeError, match="operator attention"):
+        asyncio.run(run_queue(tmp_path))
+    assert [row["status"] for row in queue.rows()] == [
+        *("needs_attention", "interrupted", "interrupted"),
+        "queued",  # nothing new starts
+    ]
 
 
 def test_only_a_cluster_may_run_more_than_sixteen(tmp_path: Path) -> None:

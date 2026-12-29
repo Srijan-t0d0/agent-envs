@@ -259,7 +259,9 @@ async def remove_everything(ident: str, settings: ClusterSettings) -> list[str]:
     name = project_name(ident)
     try:
         async with asyncio.timeout(90):
-            await Cluster(settings, name).delete_namespace(ident)
+            # Connecting may run a program that logs in, which would hold up the others.
+            cluster = await asyncio.to_thread(Cluster, settings, name)
+            await cluster.delete_namespace(ident)
     except TimeoutError:
         return [f"namespace {name}"]
     return []

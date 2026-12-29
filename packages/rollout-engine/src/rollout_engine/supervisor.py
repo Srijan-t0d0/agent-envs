@@ -23,6 +23,8 @@ Message = dict[str, Any]
 MAX_RUNNING_DOCKER = 16
 MAX_RUNNING_CLUSTER = 200
 POLL_SECONDS = 1
+# Removing a world is mostly waiting, but each one also asks the cluster or Docker for work.
+MAX_RECOVERING = 20
 
 
 def interrupted_result(stopped: bool) -> Message:
@@ -146,14 +148,22 @@ class Controller:
         self.stuck_count = self.queue.count("needs_attention")
         if self.stuck_count > self.max_stuck:
             raise RuntimeError("Unresolved resources require explicit reconciliation")
-        for row in self.queue.running():
-            result = await recover_attempt(self.queue.root, row)
+        places = asyncio.Semaphore(MAX_RECOVERING)
+
+        async def recover(row: Message) -> None:
+            async with places:
+                result = await recover_attempt(self.queue.root, row)
             self.queue.interrupt(row["id"], row["token"], result)
-            self.stuck_count = self.queue.count("needs_attention")
-            if self.stuck_count > self.max_stuck:
-                raise RuntimeError(
-                    "Recovery needs operator attention; no replacement work started"
-                )
+
+        # One that gets stuck does not keep the others from being cleaned up.
+        async with asyncio.TaskGroup() as group:
+            for row in self.queue.running():
+                group.create_task(recover(row))
+        self.stuck_count = self.queue.count("needs_attention")
+        if self.stuck_count > self.max_stuck:
+            raise RuntimeError(
+                "Recovery needs operator attention; no replacement work started"
+            )
 
     def check_queued_agents(self) -> None:
         if self.cluster is None:
