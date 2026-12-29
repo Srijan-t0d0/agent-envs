@@ -9,6 +9,7 @@ import {
 } from "@/components/ui/table";
 import { formatBytes, formatDuration } from "@/lib/format.ts";
 
+import { NetworkReport } from "./NetworkReport.tsx";
 import { NotRecorded } from "./ReportSection.tsx";
 import { StepUsageTable } from "./StepUsageTable.tsx";
 import { UsageChart } from "./UsageChart.tsx";
@@ -60,6 +61,7 @@ export function ResourceReport({
         formatValue={formatCores}
         {...sharedChartProps}
       />
+      <NetworkReport network={resources.network} />
       {resources.steps.length > 0 ? (
         <StepUsageTable
           stepUsages={resources.steps}

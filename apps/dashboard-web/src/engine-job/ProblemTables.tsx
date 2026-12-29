@@ -36,7 +36,9 @@ export function WarningTable({ warnings }: { warnings: WarningGroup[] }) {
               {warning.attempts || "–"}
             </TableCell>
             <TableCell className="min-w-64 whitespace-normal">
-              {warning.latest_message}
+              <div className="line-clamp-2" title={warning.latest_message}>
+                {warning.latest_message}
+              </div>
               <div className="text-xs text-muted-foreground">
                 {warning.objects.join(", ")}
               </div>

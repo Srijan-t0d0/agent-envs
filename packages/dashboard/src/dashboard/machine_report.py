@@ -1,10 +1,15 @@
-"""Lays out the CPU and memory of each machine over a job's time."""
+"""Lays out what each machine was measured to do over a job's time."""
 
-from collections.abc import Callable
 from datetime import timedelta
 from itertools import pairwise
 
-from dashboard.engine_job_models import ComputerUsage, JobWindow, MachineReport
+from dashboard.engine_job_models import (
+    ComputerUsage,
+    JobWindow,
+    MachineMeasure,
+    MachineReport,
+    MeasureOverTime,
+)
 from dashboard.monitor_files import ComputerReading, MonitorSample
 
 # The monitor samples about every 5 seconds. After a longer silence it was not running.
@@ -80,18 +85,17 @@ def _describe_computer(
     name: str, readings: list[ComputerReading | None]
 ) -> ComputerUsage:
     known = [reading for reading in readings if reading]
-
-    def list_values(
-        read_value: Callable[[ComputerReading], float | None], decimals: int
-    ) -> list[float | None]:
-        values = [read_value(reading) if reading else None for reading in readings]
-        return [None if value is None else round(value, decimals) for value in values]
-
-    return ComputerUsage(
-        name=name,
-        type=known[-1].type,
-        cpu_total_cores=known[-1].cpu_total_cores,
-        memory_total_bytes=known[-1].memory_total_bytes,
-        cpu_used_cores=list_values(lambda reading: reading.cpu_used_cores, 2),
-        memory_used_bytes=list_values(lambda reading: reading.memory_used_bytes, 0),
-    )
+    measures = []
+    for measure in MachineMeasure:
+        values = [reading.values[measure] if reading else None for reading in readings]
+        if any(value is not None for value in values):
+            measures.append(
+                MeasureOverTime(
+                    measure=measure,
+                    values=[
+                        None if value is None else round(value, 3) for value in values
+                    ],
+                    size=known[-1].sizes.get(measure),
+                )
+            )
+    return ComputerUsage(name=name, type=known[-1].type, measures=measures)

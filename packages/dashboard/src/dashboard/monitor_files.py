@@ -5,6 +5,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from dashboard.engine_job_models import MachineMeasure
 from dashboard.files import read_json_lines, read_json_object
 from dashboard.json_values import (
     nested_value,
@@ -13,15 +14,19 @@ from dashboard.json_values import (
     time_or_none,
 )
 
+SIZE_NAMES = {
+    MachineMeasure.CPU: "cpu_total_cores",
+    MachineMeasure.MEMORY: "memory_total_bytes",
+    MachineMeasure.DISK_USED: "disk_total_bytes",
+}
+
 
 @dataclass(frozen=True)
 class ComputerReading:
     name: str
     type: str | None
-    cpu_used_cores: float | None
-    cpu_total_cores: float | None
-    memory_used_bytes: float | None
-    memory_total_bytes: float | None
+    values: dict[MachineMeasure, float | None]
+    sizes: dict[MachineMeasure, float | None]
 
 
 @dataclass(frozen=True)
@@ -96,10 +101,13 @@ def _parse_computer(computer: dict[str, Any], name: str) -> ComputerReading:
     return ComputerReading(
         name=name,
         type=text_or_none(computer.get("type")),
-        cpu_used_cores=number_or_none(computer.get("cpu_used_cores")),
-        cpu_total_cores=number_or_none(computer.get("cpu_total_cores")),
-        memory_used_bytes=number_or_none(computer.get("memory_used_bytes")),
-        memory_total_bytes=number_or_none(computer.get("memory_total_bytes")),
+        values={
+            measure: number_or_none(computer.get(measure)) for measure in MachineMeasure
+        },
+        sizes={
+            measure: number_or_none(computer.get(name))
+            for measure, name in SIZE_NAMES.items()
+        },
     )
 
 

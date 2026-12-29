@@ -4,15 +4,11 @@ import type { AttemptBars, AttemptSummary } from "@/client/types.gen.ts";
 import { ATTEMPT_STATUSES, isUnfinished } from "@/engine/attemptStatus.ts";
 import { formatMoment } from "@/lib/format.ts";
 import { attemptHref } from "@/lib/route.ts";
+import { toPercent } from "@/performance/axisTicks.ts";
 
 import { AttemptBarCard } from "./AttemptBarCard.tsx";
 import { STAGE_COLORS } from "./stageStyle.ts";
-import {
-  jobTimeTicks,
-  LABEL_WIDTH_PX,
-  RIGHT_MARGIN_PX,
-  toPercent,
-} from "./timeAxis.ts";
+import { jobTimeTicks, LABEL_WIDTH_PX, RIGHT_MARGIN_PX } from "./timeAxis.ts";
 
 const MOST_TALL_ROWS = 40;
 

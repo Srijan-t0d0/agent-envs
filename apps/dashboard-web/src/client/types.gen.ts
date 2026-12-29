@@ -280,6 +280,24 @@ export type AttemptTimeline = {
 };
 
 /**
+ * AttemptTraffic
+ */
+export type AttemptTraffic = {
+    /**
+     * Attempt Id
+     */
+    attempt_id: string;
+    /**
+     * Received Bytes
+     */
+    received_bytes: number | null;
+    /**
+     * Sent Bytes
+     */
+    sent_bytes: number | null;
+};
+
+/**
  * CheckCounts
  *
  * Scripts that test the task itself, each judged by its latest graded run.
@@ -304,8 +322,6 @@ export type CheckState = 'ok' | 'warning' | 'problem' | 'not_recorded';
  * ComputerUsage
  *
  * A machine of the cluster, or the engine's own computer.
- *
- * The lists have one value for each of the report's moments.
  */
 export type ComputerUsage = {
     /**
@@ -317,21 +333,9 @@ export type ComputerUsage = {
      */
     type: string | null;
     /**
-     * Cpu Total Cores
+     * Measures
      */
-    cpu_total_cores: number | null;
-    /**
-     * Memory Total Bytes
-     */
-    memory_total_bytes: number | null;
-    /**
-     * Cpu Used Cores
-     */
-    cpu_used_cores: Array<number | null>;
-    /**
-     * Memory Used Bytes
-     */
-    memory_used_bytes: Array<number | null>;
+    measures: Array<MeasureOverTime>;
 };
 
 /**
@@ -435,6 +439,7 @@ export type EngineJobReport = {
      */
     steps: Array<StepSummary>;
     pods: PodReport | null;
+    network: JobNetwork | null;
     machines: MachineReport | null;
     cost: JobCost | null;
     /**
@@ -607,6 +612,24 @@ export type JobEvent = {
      */
     trial_name?: string | null;
     trial_status?: TrialStatus | null;
+};
+
+/**
+ * JobNetwork
+ */
+export type JobNetwork = {
+    /**
+     * Measured Attempts
+     */
+    measured_attempts: number;
+    /**
+     * Services
+     */
+    services: Array<ServiceTraffic>;
+    /**
+     * Busiest Attempts
+     */
+    busiest_attempts: Array<AttemptTraffic>;
 };
 
 /**
@@ -825,6 +848,13 @@ export type LiveRollout = {
 };
 
 /**
+ * MachineMeasure
+ *
+ * What the monitor measures of a machine, by its own names.
+ */
+export type MachineMeasure = 'cpu_used_cores' | 'memory_used_bytes' | 'cpu_waiting_share' | 'memory_waiting_share' | 'disk_waiting_share' | 'network_received_bytes_per_second' | 'network_sent_bytes_per_second' | 'disk_read_bytes_per_second' | 'disk_written_bytes_per_second' | 'disk_used_bytes';
+
+/**
  * MachinePods
  */
 export type MachinePods = {
@@ -859,6 +889,35 @@ export type MachineReport = {
      * Most Pods Pending
      */
     most_pods_pending: number | null;
+};
+
+/**
+ * MeasureOverTime
+ */
+export type MeasureOverTime = {
+    measure: MachineMeasure;
+    /**
+     * Values
+     */
+    values: Array<number | null>;
+    /**
+     * Size
+     */
+    size: number | null;
+};
+
+/**
+ * NetworkUse
+ */
+export type NetworkUse = {
+    /**
+     * Seconds
+     */
+    seconds: Array<number>;
+    /**
+     * Services
+     */
+    services: Array<ServiceNetworkUse>;
 };
 
 /**
@@ -1052,6 +1111,7 @@ export type ResourceUsage = {
      * Samples
      */
     samples: Array<ResourceSample>;
+    network: NetworkUse | null;
     /**
      * Steps
      */
@@ -1269,6 +1329,32 @@ export type ScreenRegion = {
 };
 
 /**
+ * ServiceNetworkUse
+ */
+export type ServiceNetworkUse = {
+    /**
+     * Service
+     */
+    service: string;
+    /**
+     * Received Bytes
+     */
+    received_bytes: number | null;
+    /**
+     * Sent Bytes
+     */
+    sent_bytes: number | null;
+    /**
+     * Received Bytes Per Second
+     */
+    received_bytes_per_second: Array<number | null>;
+    /**
+     * Sent Bytes Per Second
+     */
+    sent_bytes_per_second: Array<number | null>;
+};
+
+/**
  * ServicePods
  *
  * The pods of one service, such as the database, over all attempts.
@@ -1291,6 +1377,26 @@ export type ServicePods = {
      */
     phases: Array<PodPhaseSummary>;
     until_ready: TypicalTime | null;
+};
+
+/**
+ * ServiceTraffic
+ *
+ * What one service received and sent, over all attempts.
+ */
+export type ServiceTraffic = {
+    /**
+     * Service
+     */
+    service: string;
+    /**
+     * Received Bytes
+     */
+    received_bytes: number | null;
+    /**
+     * Sent Bytes
+     */
+    sent_bytes: number | null;
 };
 
 /**

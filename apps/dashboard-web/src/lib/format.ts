@@ -45,6 +45,10 @@ export function formatBytes(bytes: number): string {
   return `${size.toFixed(size < 10 && unit > 1 ? 1 : 0)} ${SIZE_UNITS[unit]}`;
 }
 
+export function formatByteRate(bytesPerSecond: number): string {
+  return `${formatBytes(bytesPerSecond)}/s`;
+}
+
 /** Short enough for a table: 1,284,697 becomes 1.3M. */
 export function formatCount(count: number): string {
   return new Intl.NumberFormat("en", {

@@ -4,6 +4,7 @@ from collections import defaultdict
 from collections.abc import Iterable
 from datetime import datetime
 
+from dashboard.attempt_records import AttemptRecord
 from dashboard.attempt_timeline import STEPS
 from dashboard.engine_job_models import (
     EngineJobReport,
@@ -19,6 +20,7 @@ from dashboard.engine_models import (
 )
 from dashboard.engine_queue import QueueRow
 from dashboard.job_cost import estimate_cost
+from dashboard.job_network import summarize_network
 from dashboard.job_problems import group_warnings, list_problems
 from dashboard.job_waterfall import place_attempts
 from dashboard.job_window import count_worlds, find_job_window, has_overlap
@@ -32,19 +34,20 @@ NOT_MEASURED = "Not measured"
 
 
 def measure_job(
-    rows: list[QueueRow],
+    records: list[AttemptRecord],
     attempts: list[AttemptSummary],
-    timelines: list[AttemptTimeline],
     monitor: MonitorFiles,
     other_rows: list[QueueRow],
     now: datetime,
 ) -> EngineJobReport:
-    """The timelines are in the order of the rows. Other rows are of other jobs."""
+    """The other rows are those of other jobs."""
+    rows = [record.row for record in records]
+    timelines = [record.timeline for record in records]
     window = find_job_window(rows, now)
     graded = sum(row.status in GRADED for row in rows)
     worlds = count_worlds(rows, window) if window else []
     samples = cut_to_window(monitor.samples, window) if window else []
-    attempt_ids = [row.attempt_id for row in rows]
+    attempt_ids = {row.attempt_id for row in rows}
     return EngineJobReport(
         window=window,
         graded=graded,
@@ -56,10 +59,10 @@ def measure_job(
         stages=add_up_stages(timelines),
         steps=summarize_steps(timelines),
         pods=summarize_pods(
-            {
-                attempt_id: timeline.pods
-                for attempt_id, timeline in zip(attempt_ids, timelines, strict=True)
-            }
+            {record.row.attempt_id: record.timeline.pods for record in records}
+        ),
+        network=summarize_network(
+            {record.row.attempt_id: record.network for record in records}
         ),
         machines=report_machines(samples, window) if window else None,
         cost=estimate_cost(
@@ -67,7 +70,7 @@ def measure_job(
         )
         if window
         else None,
-        warnings=group_warnings(monitor.warnings, set(attempt_ids), window)
+        warnings=group_warnings(monitor.warnings, attempt_ids, window)
         if window and monitor.warnings is not None
         else None,
         problems=list_problems(rows),

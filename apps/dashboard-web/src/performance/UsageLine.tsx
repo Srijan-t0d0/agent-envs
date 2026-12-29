@@ -1,6 +1,6 @@
 import type { PointerEvent } from "react";
 
-import { toPercent } from "./timeAxis.ts";
+import { toPercent } from "./axisTicks.ts";
 
 /** Of the drawing. Browsers draw numbers as large as a memory's bytes wrongly. */
 const HEIGHT = 100;
@@ -9,14 +9,14 @@ type UsageLineProps = {
   name: string;
   seconds: number[];
   values: (number | null)[];
-  /** The top edge: the machine's size, or the peak if that is not known. */
+  /** The amount at the top edge, such as the size of the machine. */
   top: number;
   lastSecond: number;
   pointedIndex: number | null;
   onPoint: (second: number | null) => void;
 };
 
-/** One amount over the job's time, against the size of the machine. */
+/** One amount over time, small enough for a table. */
 export function UsageLine({
   name,
   seconds,

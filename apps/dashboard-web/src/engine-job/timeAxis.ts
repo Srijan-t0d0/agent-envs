@@ -9,7 +9,3 @@ export const RIGHT_MARGIN_PX = 16;
 export function jobTimeTicks(lastSecond: number): number[] {
   return timeTicks(lastSecond, MOST_TIME_GAPS);
 }
-
-export function toPercent(seconds: number, wholeSeconds: number): string {
-  return `${(seconds / wholeSeconds) * 100}%`;
-}

@@ -11,7 +11,7 @@ import { formatDuration } from "@/lib/format.ts";
 
 import { ColorKey } from "./ColorLegend.tsx";
 import { STAGE_COLORS } from "./stageStyle.ts";
-import { toPercent } from "./timeAxis.ts";
+import { toPercent } from "@/performance/axisTicks.ts";
 
 /** How long each step takes over a job's attempts. */
 export function StepSummaryTable({ steps }: { steps: StepSummary[] }) {

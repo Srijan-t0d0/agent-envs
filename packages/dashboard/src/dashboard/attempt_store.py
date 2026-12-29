@@ -8,6 +8,7 @@ from dashboard.attempt_reader import (
     read_attempt_performance,
     read_attempt_summary,
 )
+from dashboard.attempt_records import AttemptRecords
 from dashboard.engine_job import measure_job
 from dashboard.engine_job_models import EngineJobReport
 from dashboard.engine_models import (
@@ -22,14 +23,13 @@ from dashboard.files import find_file_inside
 from dashboard.models import StepPage
 from dashboard.monitor_files import read_monitor_files
 from dashboard.screen_changes import add_screen_changes
-from dashboard.timeline_cache import TimelineCache
 
 
 class AttemptStore:
     def __init__(self, root: Path, queue: EngineQueue) -> None:
         self.root = root.resolve()
         self.queue = queue
-        self._timelines = TimelineCache()
+        self._records = AttemptRecords()
 
     def read_queue(self) -> QueueOverview:
         rows = self.queue.read_rows()
@@ -47,12 +47,11 @@ class AttemptStore:
         if not rows:
             raise NotFoundError("No such job")
         return measure_job(
-            rows,
+            [self._records.read(row, self._folder_of(row)) for row in rows],
             attempts=[
                 read_attempt_summary(row, self._folder_of(row))
                 for row in reversed(rows)
             ],
-            timelines=[self._timelines.read(row, self._folder_of(row)) for row in rows],
             monitor=read_monitor_files(self.root),
             other_rows=[row for row in all_rows if row.job_id != job_id],
             now=datetime.now(UTC),

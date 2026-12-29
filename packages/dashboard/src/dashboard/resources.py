@@ -15,6 +15,7 @@ from dashboard.models import (
     Step,
     StepUsage,
 )
+from dashboard.network_use import measure_network
 
 
 @dataclass
@@ -25,10 +26,9 @@ class _Reading:
 
 
 def read_resource_usage(path: Path, steps: list[Step]) -> ResourceUsage | None:
+    lines = read_json_lines(path)
     readings = [
-        reading
-        for line in read_json_lines(path)
-        if (reading := _parse_reading(line)) is not None
+        reading for line in lines if (reading := _parse_reading(line)) is not None
     ]
     if not readings:
         return None
@@ -39,6 +39,7 @@ def read_resource_usage(path: Path, steps: list[Step]) -> ResourceUsage | None:
         cpu_seconds=sum(container.cpu_seconds for container in containers),
         containers=containers,
         samples=samples,
+        network=measure_network(lines),
         steps=_measure_steps(steps, readings[0].at, samples),
     )
 

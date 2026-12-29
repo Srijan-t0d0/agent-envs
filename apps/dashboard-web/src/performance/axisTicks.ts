@@ -20,6 +20,11 @@ export function timeTicks(lastSecond: number, mostGaps: number): number[] {
   return multiplesOf(step, Math.floor(lastSecond / step));
 }
 
+/** Where something is on an axis, for a CSS position or width. */
+export function toPercent(part: number, whole: number): string {
+  return `${(part / whole) * 100}%`;
+}
+
 function multiplesOf(step: number, count: number): number[] {
   return Array.from({ length: count + 1 }, (_, index) => index * step);
 }

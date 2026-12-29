@@ -113,18 +113,53 @@ class PodReport(BaseModel):
     machines: list[MachinePods]
 
 
-class ComputerUsage(BaseModel):
-    """A machine of the cluster, or the engine's own computer.
+class ServiceTraffic(BaseModel):
+    """What one service received and sent, over all attempts."""
 
-    The lists have one value for each of the report's moments.
-    """
+    service: str
+    received_bytes: float | None
+    sent_bytes: float | None
+
+
+class AttemptTraffic(BaseModel):
+    attempt_id: str
+    received_bytes: float | None
+    sent_bytes: float | None
+
+
+class JobNetwork(BaseModel):
+    measured_attempts: int
+    services: list[ServiceTraffic]  # the busiest first
+    busiest_attempts: list[AttemptTraffic]
+
+
+class MachineMeasure(StrEnum):
+    """What the monitor measures of a machine, by its own names."""
+
+    CPU = "cpu_used_cores"
+    MEMORY = "memory_used_bytes"
+    CPU_WAITING = "cpu_waiting_share"  # of the time, something waited for the CPU
+    MEMORY_WAITING = "memory_waiting_share"
+    DISK_WAITING = "disk_waiting_share"
+    NETWORK_RECEIVED = "network_received_bytes_per_second"
+    NETWORK_SENT = "network_sent_bytes_per_second"
+    DISK_READ = "disk_read_bytes_per_second"
+    DISK_WRITTEN = "disk_written_bytes_per_second"
+    DISK_USED = "disk_used_bytes"
+
+
+class MeasureOverTime(BaseModel):
+    measure: MachineMeasure
+    values: list[float | None]  # one for each of the report's moments
+    size: float | None  # what the machine has of it, if there is a limit
+
+
+class ComputerUsage(BaseModel):
+    """A machine of the cluster, or the engine's own computer."""
 
     name: str
     type: str | None
-    cpu_total_cores: float | None
-    memory_total_bytes: float | None
-    cpu_used_cores: list[float | None]
-    memory_used_bytes: list[float | None]
+    measures: list[MeasureOverTime]  # only what was measured
 
 
 class MachineReport(BaseModel):
@@ -176,6 +211,7 @@ class EngineJobReport(BaseModel):
     stages: list[StageTotal]
     steps: list[StepSummary]
     pods: PodReport | None
+    network: JobNetwork | None
     machines: MachineReport | None
     cost: JobCost | None
     warnings: list[WarningGroup] | None

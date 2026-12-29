@@ -18,7 +18,7 @@ import { attemptHref } from "@/lib/route.ts";
 import { SectionLabel } from "@/shared/Labels.tsx";
 
 import { POD_PHASE_COLORS } from "./stageStyle.ts";
-import { toPercent } from "./timeAxis.ts";
+import { toPercent } from "@/performance/axisTicks.ts";
 
 const PHASES = Object.keys(POD_PHASE_COLORS) as PodPhase[];
 
@@ -74,7 +74,13 @@ function ServiceTable({ services }: { services: ServicePods[] }) {
                 />
               </TableCell>
               {service.phases.map(({ phase, time }) => (
-                <TypicalTimeCell key={phase} time={time} />
+                <TypicalTimeCell
+                  key={phase}
+                  time={time}
+                  nameOfZero={
+                    phase === "Pull the image" ? "already there" : undefined
+                  }
+                />
               ))}
               <TypicalTimeCell time={service.until_ready} isStrong />
             </TableRow>
@@ -133,9 +139,20 @@ function SlowestPodTable({ pods }: { pods: SlowPod[] }) {
   );
 }
 
-type TypicalTimeCellProps = { time: TypicalTime | null; isStrong?: boolean };
+type TypicalTimeCellProps = {
+  time: TypicalTime | null;
+  isStrong?: boolean;
+  /** Kubernetes gives whole seconds, so its 0 means less than one. */
+  nameOfZero?: string;
+};
 
-function TypicalTimeCell({ time, isStrong = false }: TypicalTimeCellProps) {
+function TypicalTimeCell({
+  time,
+  isStrong = false,
+  nameOfZero = "< 1 s",
+}: TypicalTimeCellProps) {
+  const describe = (seconds: number) =>
+    seconds === 0 ? nameOfZero : formatDuration(seconds);
   if (!time)
     return (
       <TableCell className="text-right text-muted-foreground">
@@ -145,11 +162,11 @@ function TypicalTimeCell({ time, isStrong = false }: TypicalTimeCellProps) {
   return (
     <TableCell className="text-right tabular-nums">
       <div className={isStrong ? "font-medium" : ""}>
-        {formatPodTime(time.median_seconds)}
+        {describe(time.median_seconds)}
       </div>
       <div className="text-xs text-muted-foreground">
         {!time.is_percentile && "slowest "}
-        {formatPodTime(time.slow_seconds)}
+        {describe(time.slow_seconds)}
       </div>
     </TableCell>
   );
@@ -189,9 +206,4 @@ function readAverages(phases: ServicePods["phases"]): PhaseSeconds[] {
 
 function addSeconds(phases: PhaseSeconds[]): number {
   return phases.reduce((total, { seconds }) => total + (seconds ?? 0), 0);
-}
-
-/** Kubernetes gives whole seconds, so its 0 means less than one. */
-function formatPodTime(seconds: number): string {
-  return seconds === 0 ? "< 1 s" : formatDuration(seconds);
 }

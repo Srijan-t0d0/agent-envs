@@ -10,7 +10,9 @@ import { ColorLegend } from "@/engine-job/ColorLegend.tsx";
 import { JobHeadline } from "@/engine-job/JobHeadline.tsx";
 import { JobSection } from "@/engine-job/JobSection.tsx";
 import { LazyWorldsChart } from "@/engine-job/LazyWorldsChart.tsx";
-import { describeMachines, MachineTable } from "@/engine-job/MachineTable.tsx";
+import { MachineUsage } from "@/engine-job/MachineUsage.tsx";
+import { describeLongestWait } from "@/engine-job/machineViews.ts";
+import { NetworkTables } from "@/engine-job/NetworkTables.tsx";
 import { PodTables } from "@/engine-job/PodTables.tsx";
 import {
   AttemptProblemTable,
@@ -23,6 +25,7 @@ import { formatShare } from "@/lib/format.ts";
 import { QUEUE_HREF } from "@/lib/route.ts";
 import { useDocumentTitle } from "@/lib/useDocumentTitle.ts";
 import { useRequest } from "@/lib/useRequest.ts";
+import { NotRecorded } from "@/performance/ReportSection.tsx";
 import { ListPage } from "@/shared/ListPage.tsx";
 import { RequestNotice } from "@/shared/Notices.tsx";
 
@@ -131,10 +134,15 @@ function JobReport({ job, onChange }: JobReportProps) {
         legend={pods && <ColorLegend colors={POD_PHASE_COLORS} />}
       >
         {pods && <PodTables pods={pods} />}
+        {job.network ? (
+          <NetworkTables network={job.network} />
+        ) : (
+          pods && <NotRecorded>Network: not measured.</NotRecorded>
+        )}
       </JobSection>
       <JobSection title="Machines" summary={describeMachines(job)}>
         {machines && (
-          <MachineTable
+          <MachineUsage
             report={machines}
             machinePods={pods?.machines ?? []}
             lastSecond={lastSecond}
@@ -178,6 +186,14 @@ function describePods({ pods, machines }: EngineJobReport): string {
   return `How long ${total} pods took to become ready.${
     most == null ? "" : ` At most ${most} ran at once in the cluster.`
   }`;
+}
+
+function describeMachines({ machines }: EngineJobReport): string {
+  if (!machines)
+    return "Not measured: the monitor saved no samples of this job.";
+  return (
+    describeLongestWait(machines) ?? "How busy they were over the job’s time."
+  );
 }
 
 function describeWork({ stages, working_share }: EngineJobReport): string {
