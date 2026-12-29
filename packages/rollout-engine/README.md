@@ -216,7 +216,7 @@ takes little with it:
 | `progress.jsonl` | when a stage starts |
 | `steps.jsonl` | when a step ends, also if it failed: its name, start and seconds |
 | `pods.jsonl` | in a cluster, once the pods are ready: each one's machine and how long it took to start |
-| `resources.jsonl` | every second while the agent runs: CPU time and memory of each container |
+| `resources.jsonl` | every second while the agent runs: CPU time and memory of each container, and the bytes it received and sent |
 | `agent/output.txt` | as the agent prints it |
 | `agent/episode.jsonl` | for `tools`, copied out of the container every 3 seconds |
 | `agent/browser/`, `agent/desktop/` | as the agent acts; these agents run on this machine |
@@ -262,6 +262,32 @@ together. A cluster forgets this as soon as it is destroyed.
   attempt. Those from up to an hour before the run can be there too, with their own time.
   One that comes and goes between two samples is missed.
 
+#### Network and disks
+
+A kubelet does not measure these. Install
+[node-exporter](https://github.com/prometheus/node_exporter) once in each cluster, always
+naming the cluster:
+
+```sh
+kubectl --kubeconfig runs/kind/config --context kind-rollout \
+  apply --filename packages/rollout-engine/infra/node-exporter.yaml
+kubectl --kubeconfig runs/kind/config --context kind-rollout \
+  --namespace node-exporter rollout status daemonset/node-exporter
+```
+
+Each machine in `samples.jsonl` then also has its network and disk traffic, how full its
+root disk is, and the share of the time in which something waited for the CPU, memory or
+disk. Without node-exporter these are `null`, and the rest works as before.
+
+- **It listens only inside its own pod.** Agents may reach the internet, and with it every
+  address in the cluster, so an open port would show them the machine. The monitor asks
+  the kubelet to read it there, which needs `create` on `nodes/proxy`.
+- **The rates are between two samples,** so the first is `null`, and so is the one after a
+  machine started again.
+- **The waiting shares need a kernel that counts them** (`/proc/pressure`).
+- **On kind, the disk is Docker's.** Every other container on the computer uses it too.
+- **An attempt's own traffic is in its `resources.jsonl`,** with or without node-exporter.
+
 ### Keep a copy elsewhere
 
 If this machine can disappear too, add `--evidence-bucket NAME` to `attempt` or `run`. It
@@ -302,6 +328,7 @@ what happens when something goes wrong:
 | `docker_world.py` | a world on this machine, through Docker Compose |
 | `kubernetes_world.py`, `cluster.py` | a world in a cluster; only `cluster.py` uses the Kubernetes SDK |
 | `cluster_state.py` | what a whole cluster says about its machines, pods and warnings |
+| `node_exporter.py` | turn what node-exporter counts into rates |
 | `manifests.py`, `images.py` | translate the Compose file; send images to the cluster |
 | `agent.py` | run the agent, in a process of its own |
 | `attempt.py` | the order of the steps |

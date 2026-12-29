@@ -55,3 +55,17 @@ def test_a_late_container_keeps_its_last_sample(
         {"db": database, "main": {"cpu_seconds": 2.0, "memory_bytes": 200}},
         {"db": database, "main": {"cpu_seconds": 3.0, "memory_bytes": 300}},
     ]
+
+
+def test_only_what_left_the_container_counts_as_network() -> None:
+    lines = [
+        "Inter-|   Receive          |  Transmit",
+        " face |bytes    packets errs|bytes    packets",
+        "    lo:  900 1 0 0 0 0 0 0  900 1 0 0 0 0 0 0",
+        "  eth0:  100 1 0 0 0 0 0 0   20 1 0 0 0 0 0 0",
+        "  eth1:123456789 1 0 0 0 0 0 0 5 1 0 0 0 0 0 0",
+    ]
+    sample = printed(5).decode().replace("end\n", "\n".join(lines))
+    assert resources.parse_network(sample) == resources.NetworkCounters(123456889, 25)
+    assert resources.parse_sample(sample).cpu_seconds == 5
+    assert resources.parse_network(printed(5).decode()) is None

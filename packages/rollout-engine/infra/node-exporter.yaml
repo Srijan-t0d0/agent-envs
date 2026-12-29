@@ -1,0 +1,76 @@
+# Measures each machine's network, disks and pressure for the engine's monitor.
+#   kubectl --context CONTEXT apply --filename packages/rollout-engine/infra/node-exporter.yaml
+#
+# The agents' pods may reach the internet, and with it every address in the cluster. So
+# this listens only inside its own pod, and the monitor asks the kubelet to read it there.
+apiVersion: v1
+kind: Namespace
+metadata: {name: node-exporter}
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata: {name: node-exporter, namespace: node-exporter}
+spec:
+  selector: {matchLabels: {app: node-exporter}}
+  template:
+    metadata: {labels: {app: node-exporter}}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: node-exporter
+          image: docker.io/prom/node-exporter:v1.10.2@sha256:3ac34ce007accad95afed72149e0d2b927b7e42fd1c866149b945b84737c62c3
+          command:
+            - sh
+            - -c
+            # What it calls /proc/net is always its own pod's network. Process 1 is in the
+            # machine's, so give it a folder that has process 1's in that place. A kernel
+            # may lack "pressure"; then only that is not measured.
+            - |
+              mkdir -p /view/proc/net
+              ln -sf /machine/proc/1/net/dev /view/proc/net/dev
+              ln -sfn /machine/proc/1 /view/proc/1
+              ln -sf /machine/proc/diskstats /view/proc/diskstats
+              ln -sfn /machine/proc/pressure /view/proc/pressure
+              exec node_exporter "$@"
+            - node_exporter
+          args:
+            - --web.listen-address=127.0.0.1:9100
+            - --web.disable-exporter-metrics
+            - --path.procfs=/view/proc
+            - --path.rootfs=/machine/root
+            - --collector.disable-defaults
+            - --collector.netdev
+            # Over netlink it would see the network of its own pod.
+            - --no-collector.netdev.netlink
+            # Real cards. EKS calls its pods' virtual ones "eni" and a number.
+            - --collector.netdev.device-include=^(eth|ens|eno|enp)[0-9]
+            - --collector.diskstats
+            # Whole disks, because a partition's traffic is in its disk's too.
+            - --collector.diskstats.device-exclude=
+            - --collector.diskstats.device-include=^(nvme[0-9]+n[0-9]+|(s|v|xv)d[a-z]+)$
+            - --collector.filesystem
+            - --collector.filesystem.mount-points-include=^/$
+            # The default leaves out overlay, which is what a kind machine's root is.
+            - --collector.filesystem.fs-types-exclude=^rootfs$
+            - --collector.pressure
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          resources:
+            requests: {cpu: 10m, memory: 16Mi}
+            limits: {cpu: 100m, memory: 64Mi}
+          volumeMounts:
+            - {name: view, mountPath: /view}
+            - {name: processes, mountPath: /machine/proc, readOnly: true}
+            - {name: root, mountPath: /machine/root, readOnly: true}
+      volumes:
+        - {name: view, emptyDir: {sizeLimit: 1Mi}}
+        - {name: processes, hostPath: {path: /proc, type: Directory}}
+        # Any folder on the root filesystem tells how full it is. This one has no secrets.
+        - {name: root, hostPath: {path: /usr/share, type: Directory}}

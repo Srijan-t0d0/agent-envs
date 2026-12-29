@@ -7,9 +7,11 @@ import asyncio
 import json
 import logging
 import threading
-from collections import Counter
-from collections.abc import Callable
+import time
+from collections import Counter, defaultdict
+from collections.abc import Awaitable, Callable
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import asdict
 from typing import Any
 
 from kubernetes import client, config, dynamic
@@ -23,6 +25,7 @@ from rollout_engine.cluster_state import (
     read_warning,
 )
 from rollout_engine.manifests import ATTEMPT_LABEL, Manifest
+from rollout_engine.node_exporter import LoadMeter, MachineLoad
 from rollout_engine.pod_times import PodTimes, read_pod_times
 from rollout_engine.settings import ClusterSettings
 
@@ -31,6 +34,9 @@ logger = logging.getLogger(__name__)
 STDOUT, STDERR = 1, 2
 CALL_SECONDS = 30
 READ_STATE_SECONDS = 5
+# Both are named in infra/node-exporter.yaml.
+EXPORTER = "node-exporter"
+EXPORTER_URL = "http://127.0.0.1:9100/metrics"
 POLL_SECONDS = 0.25
 # These do not get better by waiting.
 HOPELESS = {
@@ -230,6 +236,10 @@ class Cluster:
         return await asyncio.to_thread(collect)
 
 
+class NotInstalledError(Exception):
+    pass
+
+
 class ClusterReader:
     """Reads the whole cluster, for all attempts together.
 
@@ -240,31 +250,50 @@ class ClusterReader:
 
     def __init__(self, settings: ClusterSettings) -> None:
         self.settings = settings
-        self.threads = ThreadPoolExecutor(max_workers=8, thread_name_prefix="monitor")
+        self.threads = ThreadPoolExecutor(max_workers=16, thread_name_prefix="monitor")
         self.connecting = threading.Lock()
         self.client: Any = None
-        self.unmeasured_machines: set[str] = set()
+        self.load_meters: defaultdict[str, LoadMeter] = defaultdict(LoadMeter)
+        self.unread: set[str] = set()  # what could not be read the last time
 
     async def read_machines(self) -> list[Machine]:
-        nodes = await self._get("/api/v1/nodes", resourceVersion="0")
+        nodes, exporters = await asyncio.gather(
+            self._get("/api/v1/nodes", resourceVersion="0"),
+            self._read_or_none("node-exporter", self._find_exporters()),
+        )
         return await asyncio.gather(
-            *(self._read_machine(node) for node in nodes["items"])
+            *(
+                self._read_machine(
+                    node, (exporters or {}).get(node["metadata"]["name"])
+                )
+                for node in nodes["items"]
+            )
         )
 
-    async def _read_machine(self, node: dict[str, Any]) -> Machine:
+    async def _find_exporters(self) -> dict[str, str]:
+        """The name of node-exporter's pod on each machine."""
+        pods = await self._get(
+            f"/api/v1/namespaces/{EXPORTER}/pods", resourceVersion="0"
+        )
+        if not pods["items"]:
+            raise NotInstalledError
+        return {
+            pod["spec"]["nodeName"]: pod["metadata"]["name"]
+            for pod in pods["items"]
+            if pod["status"].get("phase") == "Running"
+        }
+
+    async def _read_machine(
+        self, node: dict[str, Any], exporter: str | None
+    ) -> Machine:
         name = node["metadata"]["name"]
-        try:
-            # Its kubelet measures it, so the cluster needs no metrics-server.
-            summary = await self._get(
-                f"/api/v1/nodes/{name}/proxy/stats/summary", only_cpu_and_memory="true"
-            )
-            usage = summary["node"]
-            self.unmeasured_machines.discard(name)
-        except Exception as error:  # noqa: BLE001 - the other machines still count
-            usage = {}
-            if name not in self.unmeasured_machines:
-                logger.warning("Cannot measure %s: %s", name, type(error).__name__)
-            self.unmeasured_machines.add(name)
+        usage, load = await asyncio.gather(
+            self._read_or_none(f"the kubelet of {name}", self._read_usage(name)),
+            self._read_or_none(
+                f"node-exporter on {name}", self._read_load(name, exporter)
+            ),
+        )
+        usage = usage or {}
         used_nanocores = usage.get("cpu", {}).get("usageNanoCores")
         capacity = node["status"]["capacity"]
         return Machine(
@@ -274,7 +303,43 @@ class ClusterReader:
             cpu_total_cores=float(parse_quantity(capacity["cpu"])),
             memory_used_bytes=usage.get("memory", {}).get("workingSetBytes"),
             memory_total_bytes=int(parse_quantity(capacity["memory"])),
+            **asdict(load or MachineLoad()),
         )
+
+    async def _read_usage(self, machine: str) -> dict[str, Any]:
+        """The kubelet measures its machine, so the cluster needs no metrics-server."""
+        summary = await self._get(
+            f"/api/v1/nodes/{machine}/proxy/stats/summary", only_cpu_and_memory="true"
+        )
+        usage: dict[str, Any] = summary["node"]
+        return usage
+
+    async def _read_load(self, machine: str, exporter: str | None) -> MachineLoad:
+        """node-exporter listens only inside its own pod, where no agent can reach it.
+
+        The kubelet runs a program there with one plain request. The usual way to run
+        one needs a new connection each time, and that has no time limit.
+        """
+        if exporter is None:
+            return MachineLoad()
+        text = await self._request(
+            "POST",
+            f"/api/v1/nodes/{machine}/proxy/run/{EXPORTER}/{exporter}/{EXPORTER}",
+            cmd=f"wget -q -O - {EXPORTER_URL}",
+        )
+        return self.load_meters[machine].measure(text.decode(), time.monotonic())
+
+    async def _read_or_none[T](self, source: str, reading: Awaitable[T]) -> T | None:
+        """The rest still counts. A failure that goes on is logged only once."""
+        try:
+            value = await reading
+        except Exception as error:  # noqa: BLE001 - a missing measurement is no failure
+            if source not in self.unread:
+                logger.warning("Cannot read %s: %s", source, type(error).__name__)
+            self.unread.add(source)
+            return None
+        self.unread.discard(source)
+        return value
 
     async def count_pods(self) -> PodCounts:
         pods = await self._get(
@@ -288,20 +353,23 @@ class ClusterReader:
         return [read_warning(event) for event in events["items"]]
 
     async def _get(self, path: str, **query: str) -> Any:
-        def get() -> Any:
+        return json.loads(await self._request("GET", path, **query))
+
+    async def _request(self, method: str, path: str, **query: str) -> bytes:
+        def request() -> bytes:
             api = self._connect_once()
-            request = api.param_serialize(
-                *("GET", path),
+            serialized = api.param_serialize(
+                *(method, path),
                 query_params=list(query.items()),
                 auth_settings=["BearerToken"],
             )
-            response = api.call_api(*request, _request_timeout=READ_STATE_SECONDS)
-            body = response.read()
+            response = api.call_api(*serialized, _request_timeout=READ_STATE_SECONDS)
+            body: bytes = response.read()
             if response.status != 200:
                 raise client.ApiException(response.status, response.reason)
-            return json.loads(body)
+            return body
 
-        return await asyncio.get_running_loop().run_in_executor(self.threads, get)
+        return await asyncio.get_running_loop().run_in_executor(self.threads, request)
 
     def _connect_once(self) -> Any:
         """Connecting may run a program that logs in, so it is done in a thread."""
