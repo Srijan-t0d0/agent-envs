@@ -9,6 +9,7 @@ import re
 from graphlib import TopologicalSorter
 from typing import Any
 
+from harness import desktop_server
 from rollout_engine.world import project_name
 
 Manifest = dict[str, Any]
@@ -116,6 +117,21 @@ def _network_policy(network: str, *, internal: bool) -> Manifest:
         members["podSelector"],
         ingress=[{"from": [members]}],
         egress=egress,
+    )
+
+
+def desktop_server_policy(service: str, engine: str) -> Manifest:
+    """Lets the engine's machine, and nothing else, connect to the desktop's server."""
+    return _policy(
+        "desktop-server",
+        {"matchLabels": {SERVICE_LABEL: service}},
+        ingress=[
+            {
+                "from": [{"ipBlock": {"cidr": engine}}],
+                "ports": [{"protocol": "TCP", "port": desktop_server.PORT}],
+            }
+        ],
+        egress=[],
     )
 
 

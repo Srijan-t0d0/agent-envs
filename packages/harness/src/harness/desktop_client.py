@@ -4,13 +4,46 @@ The runner (Harbor or the rollout engine) starts the desktop, saves its files, g
 them and removes it. run_desktop_agent only gets the screen, mouse and keyboard.
 """
 
+import asyncio
+import base64
 import json
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
-from harness.desktop import Executor
+import httpx
+
+from harness.desktop import Executor, RunInside
 from harness.desktop_files import Tree
 from harness.desktop_profiles import XFCE
+
+
+@asynccontextmanager
+async def desktop_server_opened(url: str, password: str) -> AsyncGenerator[RunInside]:
+    """Reach the desktop through its desktop_server.py.
+
+    Only connecting is tried again. A request that was sent may have been carried out,
+    so it is never repeated.
+    """
+    async with httpx.AsyncClient(
+        base_url=url,
+        headers={"Authorization": f"Bearer {password}"},
+        timeout=None,  # each request brings its own
+        transport=httpx.AsyncHTTPTransport(retries=3),
+    ) as client:
+
+        async def run_inside(
+            container: str, /, *args: str, data: bytes = b"", timeout: float
+        ) -> bytes:
+            request = {"args": args, "data": base64.b64encode(data).decode()}
+            async with asyncio.timeout(timeout):
+                response = await client.post("/", json=request)
+            if response.status_code != 200:
+                raise RuntimeError(f"{args[0]} failed on the desktop: {response.text}")
+            return response.content
+
+        yield run_inside
 
 
 class TaskDesktop:

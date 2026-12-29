@@ -25,12 +25,20 @@ def add_cluster_options(command: argparse.ArgumentParser) -> None:
     )
     command.add_argument("--registry", help="where the cluster gets its images")
     command.add_argument("--kubeconfig", help="the file that describes the cluster")
+    command.add_argument(
+        "--desktop-access",
+        metavar="HOW",
+        help="reach desktops through exec (the default) or forward, or directly from "
+        "this machine's address range, such as 10.0.1.5/32",
+    )
 
 
 def read_cluster_options(args: argparse.Namespace) -> ClusterSettings | None:
     if args.cluster is None:
-        if args.registry or args.kubeconfig:
-            raise SystemExit("--registry and --kubeconfig need --cluster")
+        if args.registry or args.kubeconfig or args.desktop_access:
+            raise SystemExit(
+                "--registry, --kubeconfig and --desktop-access need --cluster"
+            )
         return None
     if args.registry is None:
         raise SystemExit("--cluster needs --registry")
@@ -38,6 +46,7 @@ def read_cluster_options(args: argparse.Namespace) -> ClusterSettings | None:
         context=args.cluster,
         registry=args.registry,
         kubeconfig=args.kubeconfig and str(Path(args.kubeconfig).resolve()),
+        desktop_access=args.desktop_access or "exec",
     )
 
 

@@ -1,7 +1,8 @@
 """The XFCE desktop as the main container of a task; runs inside that container.
 
 start   is the container's command. It seeds the observer password, which is what lets
-        the desktop start, and stays up after the desktop has been stopped.
+        the desktop start, and stays up after the desktop has been stopped. If it gets
+        a password for desktop_server.py, it starts that too.
 finish  is the task's collect hook, run once the agent has ended. It stops everything
         on the desktop, so nothing can still write, and saves the workspace.
 
@@ -20,6 +21,7 @@ import time
 from pathlib import Path
 
 from harness.desktop_files import READ_TREE
+from harness.desktop_server import PASSWORD_NAME
 
 GUEST = ("/usr/bin/python3", "/opt/desktop/guest.py")
 EVIDENCE = Path("/desktop-evidence")
@@ -31,7 +33,11 @@ def start() -> None:
     subprocess.run(
         [*GUEST, "password"], input=secrets.token_urlsafe(6).encode(), check=True
     )
-    desktop = subprocess.Popen([*GUEST, "start"])
+    if PASSWORD_NAME in os.environ:
+        subprocess.Popen([sys.executable, "-m", "harness.desktop_server"])
+    # Programs on the desktop inherit the environment, and none needs the password.
+    env = {key: value for key, value in os.environ.items() if key != PASSWORD_NAME}
+    desktop = subprocess.Popen([*GUEST, "start"], env=env)
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     # As process 1 this also collects every process the desktop leaves behind.
     while True:

@@ -6,6 +6,7 @@ USER root
 COPY packages/harness/src/harness/__init__.py packages/harness/src/harness/desktop_files.py \
      packages/harness/src/harness/desktop_tasks.py packages/harness/src/harness/desktop_seed.py \
      packages/harness/src/harness/desktop_trial.py packages/harness/src/harness/desktop_verify.py \
+     packages/harness/src/harness/desktop_server.py \
      /opt/harness/harness/
 RUN mkdir /desktop-evidence && chown 1000:1000 /desktop-evidence
 # A page at http://app would lose browser features that http://127.0.0.1 has, and

@@ -4,6 +4,7 @@ import asyncio
 import fcntl
 import json
 import os
+import time
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
@@ -23,6 +24,8 @@ Message = dict[str, Any]
 MAX_RUNNING_DOCKER = 16
 MAX_RUNNING_CLUSTER = 200
 POLL_SECONDS = 1
+# Each start asks the cluster for a namespace, its rules and its pods.
+CLUSTER_STARTS_PER_SECOND = 3
 # Removing a world is mostly waiting, but each one also asks the cluster or Docker for work.
 MAX_RECOVERING = 20
 
@@ -119,6 +122,8 @@ class Controller:
         self.owner = uuid.uuid4().hex
         self.running: list[RunningAttempt] = []
         self.stuck_count = 0
+        self.start_gap = 0 if cluster is None else 1 / CLUSTER_STARTS_PER_SECOND
+        self.next_start = 0.0
 
     @property
     def stopping(self) -> bool:
@@ -186,6 +191,8 @@ class Controller:
 
     def claim_attempts(self) -> None:
         while not self.stopping and self.has_room:
+            if time.monotonic() < self.next_start:
+                return
             row = self.queue.claim(self.owner, self.max_stuck)
             if row is None:
                 return
@@ -193,6 +200,7 @@ class Controller:
                 run_claimed(self.queue.root, row, self.cluster, self.evidence_store)
             )
             self.running.append(RunningAttempt(row["id"], row["token"], execution))
+            self.next_start = time.monotonic() + self.start_gap
 
     def cancel_unwanted(self) -> None:
         to_cancel = self.queue.running_to_cancel()
@@ -211,9 +219,11 @@ class Controller:
         if self.running:
             await asyncio.wait(
                 [item.execution for item in self.running],
-                timeout=POLL_SECONDS,
+                timeout=self.start_gap or POLL_SECONDS,
                 return_when=asyncio.FIRST_COMPLETED,
             )
+        else:
+            await asyncio.sleep(self.start_gap)
 
     async def stop_running(self) -> None:
         """Leave nothing behind when the loop itself ends early."""

@@ -1,5 +1,6 @@
 """What to run: which agent, and the jobs that combine agents with tasks."""
 
+import ipaddress
 import math
 from dataclasses import asdict, dataclass, fields
 from pathlib import Path
@@ -86,6 +87,14 @@ class ClusterSettings:
     context: str
     registry: str  # where the cluster gets its images, such as localhost:5001
     kubeconfig: str | None = None  # without one, kubectl's own file
+    # How an agent reaches a desktop: "exec" and "forward" go through the cluster's API,
+    # with a new connection for each program or one for the whole attempt. An address
+    # range, such as 10.0.1.5/32, is where the engine runs and may connect directly.
+    desktop_access: str = "exec"
+
+    def __post_init__(self) -> None:
+        if self.desktop_access not in {"exec", "forward"}:
+            ipaddress.ip_network(self.desktop_access)
 
     @classmethod
     def read(cls, value: Any) -> "ClusterSettings | None":

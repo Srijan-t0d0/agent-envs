@@ -5,14 +5,19 @@ import io
 import json
 import logging
 import posixpath
+import secrets
 import shutil
 import tarfile
 import tempfile
-from collections.abc import Callable, Iterable
+from collections.abc import AsyncGenerator, Callable, Iterable
+from contextlib import asynccontextmanager, nullcontext
 from dataclasses import asdict
 from pathlib import Path
 
+from harness import desktop_server
+from harness.desktop import RunInside
 from harness.desktop import command as docker
+from harness.desktop_client import desktop_server_opened
 from rollout_engine import images, manifests
 from rollout_engine.cluster import Cluster
 from rollout_engine.compose import compose_arguments, save_base
@@ -32,6 +37,7 @@ from rollout_engine.world import (
 logger = logging.getLogger(__name__)
 
 GRADER = "grader"
+DESKTOP_COMMAND = "harness.desktop_trial"  # what a desktop's container runs
 COPY_SECONDS = 60
 # What an attempt may need on top of the task's own limits, before its pods are ended.
 SPARE_SECONDS = 1800
@@ -59,6 +65,15 @@ class KubernetesWorld(TaskWorld):
         services = compose["services"]
         manifests.refuse_untranslated(services)
         await self._check_process_limits(services)
+        policies = manifests.network_policies(compose.get("networks") or {})
+        access = self.cluster.settings.desktop_access
+        if access != "exec" and DESKTOP_COMMAND in (services[MAIN]["command"] or []):
+            services[MAIN]["environment"] = {
+                **(services[MAIN].get("environment") or {}),
+                desktop_server.PASSWORD_NAME: secrets.token_urlsafe(32),
+            }
+            if access != "forward":
+                policies.append(manifests.desktop_server_policy(MAIN, access))
         with step_timed(self.folder, Step.PUSH_IMAGES):
             image_names = await self._push_images(services)
         async with asyncio.timeout(START_SECONDS):
@@ -66,7 +81,7 @@ class KubernetesWorld(TaskWorld):
                 await self.cluster.create(manifests.namespace(self.ident))
                 # The rules come first, so no pod is ever without them.
                 await self.cluster.create(
-                    *manifests.network_policies(compose.get("networks") or {}),
+                    *policies,
                     *(manifests.host_name(name) for name in services),
                 )
             try:
@@ -189,6 +204,27 @@ class KubernetesWorld(TaskWorld):
             message = errors.getvalue().decode(errors="replace")[:300]
             raise RuntimeError(f"{command[0]} failed in {service}: {message}")
         return output.getvalue()
+
+    @asynccontextmanager
+    async def desktop_opened(self) -> AsyncGenerator[RunInside]:
+        """How the agent runs a program on the desktop, as the settings say."""
+        access = self.cluster.settings.desktop_access
+        if access == "exec":
+            yield self.run_checked
+            return
+        port = desktop_server.PORT
+        address, password = await self.cluster.read_pod_value(
+            MAIN, desktop_server.PASSWORD_NAME
+        )
+        async with (
+            (
+                self.cluster.port_forwarded(MAIN, port)
+                if access == "forward"
+                else nullcontext(f"http://{address}:{port}")
+            ) as url,
+            desktop_server_opened(url, password) as run_inside,
+        ):
+            yield run_inside
 
     async def _run_hook(self, service: str, command: str) -> None:
         await self.run_checked(service, "sh", "-c", command, timeout=HOOK_SECONDS)

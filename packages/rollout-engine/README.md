@@ -78,7 +78,13 @@ because that may be somebody's production cluster.
   agent could open the database and change what is graded.
 - **A setting that is not translated is refused.** Agents that use a browser on
   this machine (`visual`, `browser_code`) still need Docker. The `desktop` agent does not:
-  it reaches its pod as `kubectl exec` does.
+  it reaches its pod as `kubectl exec` does, with a new connection through the cluster's
+  API for every action and every screenshot. For many desktops, `--desktop-access` uses
+  a small server in the pod instead. `forward` keeps one connection through the API for
+  each attempt. An address range such as `10.0.1.5/32` connects directly and leaves the
+  API out; it must be this machine's address, on a network that reaches the pods. Rebuild
+  the desktop image first if it is older than this option.
+- **At most three attempts start each second**, to go easy on the cluster's API.
 - **Pods end by themselves** some time after the task's limits, even if the engine never
   comes back.
 - **This does not contain hostile code.** Pods share the machine's kernel. Running code

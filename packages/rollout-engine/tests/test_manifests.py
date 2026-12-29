@@ -96,3 +96,15 @@ def test_a_pod_keeps_the_meaning_of_its_service() -> None:
 def test_an_unknown_duration_is_refused(duration: str) -> None:
     with pytest.raises(ValueError, match="duration"):
         manifests.seconds(duration)
+
+
+def test_only_the_engine_may_reach_the_desktops_server() -> None:
+    policy = manifests.desktop_server_policy("main", "10.0.1.5/32")["spec"]
+    assert policy["podSelector"]["matchLabels"] == {"rollout/service": "main"}
+    assert policy["ingress"] == [
+        {
+            "from": [{"ipBlock": {"cidr": "10.0.1.5/32"}}],
+            "ports": [{"protocol": "TCP", "port": 8081}],
+        }
+    ]
+    assert policy["egress"] == []

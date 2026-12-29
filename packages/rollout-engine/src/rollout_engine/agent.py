@@ -225,17 +225,19 @@ async def browser_code(world: World) -> Message:
 
 async def desktop(world: World) -> Message:
     """Screenshots, mouse and keyboard on the task's Linux desktop."""
+    if isinstance(world.services, KubernetesWorld):
+        async with world.services.desktop_opened() as run_inside:
+            return await drive_desktop(world, MAIN, run_inside)
+    assert isinstance(world.services, DockerWorld)
+    return await drive_desktop(world, await world.services.container(MAIN), docker_exec)
+
+
+async def drive_desktop(world: World, main: str, run_inside: RunInside) -> Message:
     from harness.desktop_agent import FULL, FULL_ONE_ACTION, run_desktop_agent
     from harness.desktop_client import TaskDesktop
 
     folder = world.logs / "desktop"
     folder.mkdir()
-    main = MAIN
-    run_inside: RunInside = docker_exec
-    if isinstance(world.services, KubernetesWorld):
-        run_inside = world.services.run_checked
-    elif isinstance(world.services, DockerWorld):
-        main = await world.services.container(MAIN)
     executor = Executor(
         main, world.ident, folder, operation_timeout=20, run_inside=run_inside
     )

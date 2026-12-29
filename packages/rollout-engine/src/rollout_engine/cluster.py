@@ -6,11 +6,13 @@ The SDK waits on the network, so every call runs in a thread.
 import asyncio
 import json
 import logging
+import re
 import threading
 import time
 from collections import Counter, defaultdict
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncGenerator, Awaitable, Callable
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import asynccontextmanager
 from dataclasses import asdict
 from typing import Any
 
@@ -37,7 +39,8 @@ READ_STATE_SECONDS = 5
 # Both are named in infra/node-exporter.yaml.
 EXPORTER = "node-exporter"
 EXPORTER_URL = "http://127.0.0.1:9100/metrics"
-POLL_SECONDS = 0.25
+# A hundred pods may start at once, and each is asked about this often.
+POLL_SECONDS = 1
 # These do not get better by waiting.
 HOPELESS = {
     *("ErrImagePull", "ImagePullBackOff", "InvalidImageName"),
@@ -123,6 +126,44 @@ class Cluster:
             return read_pod_times(pod, [event.message for event in events.items])
 
         return await asyncio.to_thread(read)
+
+    async def read_pod_value(self, pod: str, name: str) -> tuple[str, str]:
+        """The pod's address, and one value from its environment."""
+        found = await self._find(self.core.read_namespaced_pod, pod, self.namespace)
+        if found is None:
+            raise RuntimeError(f"pod {pod} is gone")
+        env = {item.name: item.value for item in found.spec.containers[0].env or []}
+        return found.status.pod_ip, env[name]
+
+    @asynccontextmanager
+    async def port_forwarded(self, pod: str, port: int) -> AsyncGenerator[str]:
+        """Reach a pod's port at the URL this gives, over one connection to the API."""
+        options = ["--context", self.settings.context, "--namespace", self.namespace]
+        if self.settings.kubeconfig:
+            options += ["--kubeconfig", self.settings.kubeconfig]
+        process = await asyncio.create_subprocess_exec(
+            *("kubectl", *options, "port-forward", f"pod/{pod}", f":{port}"),
+            stdin=asyncio.subprocess.DEVNULL,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.DEVNULL,
+        )
+        try:
+            assert process.stdout is not None
+            async with asyncio.timeout(CALL_SECONDS):
+                line = (await process.stdout.readline()).decode()
+            found = re.search(r"127\.0\.0\.1:(\d+)", line)
+            if found is None:
+                raise RuntimeError(f"kubectl could not forward a port of {pod}")
+            # It prints a line for each connection, and stops if nobody reads them.
+            reading = asyncio.create_task(process.stdout.read())
+            try:
+                yield f"http://127.0.0.1:{found[1]}"
+            finally:
+                reading.cancel()
+        finally:
+            if process.returncode is None:
+                process.kill()
+            await process.wait()
 
     async def is_running(self, name: str) -> bool:
         pod = await self._find(self.core.read_namespaced_pod, name, self.namespace)

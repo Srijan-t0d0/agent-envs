@@ -3,6 +3,7 @@
 import asyncio
 import subprocess
 import sys
+import time
 from pathlib import Path
 from typing import Any
 
@@ -11,7 +12,12 @@ import pytest
 from rollout_engine.attempt import AttemptOptions
 from rollout_engine.queue import Queue
 from rollout_engine.settings import ClusterSettings
-from rollout_engine.supervisor import MAX_RECOVERING, SupervisorLock, run_queue
+from rollout_engine.supervisor import (
+    MAX_RECOVERING,
+    Controller,
+    SupervisorLock,
+    run_queue,
+)
 
 TASK = str(Path(__file__).resolve().parents[3] / "tasks" / "refund-over-limit")
 
@@ -177,3 +183,22 @@ def test_only_a_cluster_may_run_more_than_sixteen(tmp_path: Path) -> None:
     assert asyncio.run(run_queue(tmp_path, 200, cluster=cluster)) == []
     with pytest.raises(ValueError, match="16"):
         asyncio.run(run_queue(tmp_path, 17))
+
+
+def test_attempts_in_a_cluster_do_not_all_start_at_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    started: list[float] = []
+
+    async def attempt(options: AttemptOptions) -> dict[str, Any]:
+        started.append(time.monotonic())
+        return finished()
+
+    monkeypatch.setattr("rollout_engine.supervisor.run_attempt", attempt)
+    monkeypatch.setattr("rollout_engine.supervisor.CLUSTER_STARTS_PER_SECOND", 20)
+    queue = Queue(tmp_path)
+    queue.submit(config(repeats=4))
+    cluster = ClusterSettings(context="unused", registry="unused")
+    asyncio.run(Controller(queue, 4, 0, asyncio.Event(), cluster, None).run())
+    assert len(started) == 4
+    assert started[-1] - started[0] >= 3 / 20
