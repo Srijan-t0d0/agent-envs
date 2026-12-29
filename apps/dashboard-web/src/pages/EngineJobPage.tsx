@@ -21,7 +21,7 @@ import {
 import { StageShares } from "@/engine-job/StageShares.tsx";
 import { POD_PHASE_COLORS, STAGE_COLORS } from "@/engine-job/stageStyle.ts";
 import { StepSummaryTable } from "@/engine-job/StepSummaryTable.tsx";
-import { formatShare } from "@/lib/format.ts";
+import { countOf, formatShare } from "@/lib/format.ts";
 import { QUEUE_HREF } from "@/lib/route.ts";
 import { useDocumentTitle } from "@/lib/useDocumentTitle.ts";
 import { useRequest } from "@/lib/useRequest.ts";
@@ -209,7 +209,7 @@ function describeProblems({ warnings, problems }: EngineJobReport): string {
   const attempts =
     problems.length === 0
       ? "No attempt broke."
-      : `${problems.length} attempts broke or were run again. They are not counted as failed.`;
+      : `Broke or run again: ${countOf(problems.length, "attempt")}. A broken one is not counted as failed.`;
   if (warnings === null)
     return `${attempts} Kubernetes warnings were not recorded.`;
   return warnings.length === 0
