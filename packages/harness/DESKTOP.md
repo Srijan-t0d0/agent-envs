@@ -264,6 +264,13 @@ limit, deadline, provider/protocol/executor error or cancellation. Invalid
 actions are rejected before dispatch and returned to the model as the tool
 result; a timed-out input stops the executor and is never repeated.
 
+On the XFCE desktop one reply may hold up to five actions, such as click, type and
+Enter. They run in order and stop at the first refusal. Every action's screenshot is
+saved, but the model sees only the last. Each action counts towards the action limit.
+The decision row lists them in `actions`; its own fields describe the first one. Turn
+this off with `batch_actions: false` in an engine job or `--ak batch_actions=false` in
+Harbor. The Openbox desktop always takes one action per reply.
+
 The model's budget is its steps. The time limit (15 minutes by default) only
 catches slow infrastructure. So a model fails by finishing wrong, using up its
 steps or sending malformed replies. Any other stop sets `infrastructure_failure`

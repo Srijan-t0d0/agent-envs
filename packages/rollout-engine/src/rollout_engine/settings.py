@@ -30,6 +30,8 @@ class AgentSettings:
     cost_approved: bool = False
     image: str | None = None
     action_limit: int = 30
+    # Whether one reply of the desktop agent may hold several actions.
+    batch_actions: bool = True
     timeout: float = 300
     provider_timeout: float = 60
 
@@ -58,6 +60,8 @@ class AgentSettings:
             raise ValueError("the tools agent calls OpenRouter or a model server only")
         if self.model_server is not None and self.only is not None:
             raise ValueError("only picks a host of OpenRouter, not of a model server")
+        if type(self.batch_actions) is not bool:
+            raise ValueError("batch_actions must be true or false")
         if self.action_limit < 1 or self.timeout <= 0 or self.provider_timeout <= 0:
             raise ValueError("limits must be positive")
 

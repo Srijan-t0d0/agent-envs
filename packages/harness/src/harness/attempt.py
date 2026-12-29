@@ -146,11 +146,14 @@ class Attempt:
         self.messages.append(normalized)
         return calls
 
-    def answer(self, step: Message, calls: list[Message], content: str) -> None:
+    def answer(
+        self, step: Message, calls: list[Message], content: str | list[str]
+    ) -> None:
         """Every call needs an answer, including each one in a refused reply."""
+        contents = [content] * len(calls) if isinstance(content, str) else content
         step["tool_results"] = [
-            {"role": "tool", "tool_call_id": call["id"], "content": content}
-            for call in calls
+            {"role": "tool", "tool_call_id": call["id"], "content": text}
+            for call, text in zip(calls, contents, strict=True)
         ]
         self.messages.extend(step["tool_results"])
 

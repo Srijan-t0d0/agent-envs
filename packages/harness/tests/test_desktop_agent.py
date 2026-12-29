@@ -497,3 +497,84 @@ def test_drag_converts_both_ends() -> None:
     )
     assert (value["to_x"], value["to_y"]) == (640, 360)
     assert raw == {"x": 0, "y": 0, "to_x": 500, "to_y": 500}
+
+
+# Several actions in one reply
+
+
+def batch(*actions: dict[str, Any]) -> Message:
+    calls = [action(a, f"b{i}")["tool_calls"][0] for i, a in enumerate(actions)]
+    return {"role": "assistant", "content": None, "tool_calls": calls}
+
+
+CLICK = {"kind": "click", "x": 200, "y": 180}
+TYPE = {"kind": "type", "text": "invoice"}
+ENTER = {"kind": "press", "key": "Enter"}
+DONE = {"kind": "done"}
+XFCE = desktop_agent.FULL
+
+
+def test_a_batch_runs_in_order_and_shows_only_the_last_screen(tmp_path: Path) -> None:
+    fake = FakeDesktop(tmp_path / "attempt")
+    provider = ScriptedProvider([batch(CLICK, TYPE, ENTER), action(DONE)])
+    summary = run(provider, fake, surface=XFCE)
+    assert (summary["decisions"], summary["actions"]) == (2, 4)
+    assert [call[1] for call in fake.dispatched()] == [
+        "mousemove",
+        "/opt/desktop/guest.py",
+        "key",
+    ]
+    assert [m["role"] for m in provider.seen[1][3:]] == ["assistant", *["tool"] * 3] + [
+        "user"
+    ]
+    assert provider.seen[1][-1] == evidence.observation_message(fake.path, "obs-0004")
+    first = fake.rows("agent_decision")[0]
+    assert first["parsed_action"] == CLICK
+    assert [row["parsed_action"] for row in first["actions"]] == [CLICK, TYPE, ENTER]
+    assert [row["next_observation_id"] for row in first["actions"]] == [
+        "obs-0002",
+        "obs-0003",
+        "obs-0004",
+    ]
+
+
+def test_a_refused_action_stops_the_rest_of_its_batch(tmp_path: Path) -> None:
+    fake = FakeDesktop(tmp_path / "attempt")
+    outside = {"kind": "click", "x": 1280, "y": 0}
+    provider = ScriptedProvider([batch(CLICK, outside, DONE), action(DONE)])
+    summary = run(provider, fake, surface=XFCE)
+    assert len(fake.dispatched()) == 1
+    assert (summary["actions"], summary["rejected_actions"]) == (3, 1)
+    done, refused, skipped = (m["content"] for m in provider.seen[1][-4:-1])
+    assert "operation_returned" in done
+    assert refused.startswith("rejected:") and skipped.startswith("not run:")
+
+
+def test_every_action_of_a_batch_counts_towards_the_limit(tmp_path: Path) -> None:
+    fake = FakeDesktop(tmp_path / "attempt")
+    provider = ScriptedProvider([batch(CLICK, TYPE), batch(CLICK, TYPE)])
+    summary = run(provider, fake, surface=XFCE, action_limit=3)
+    assert summary["stop_reason"] == "action_limit"
+    assert (summary["decisions"], summary["actions"]) == (2, 3)
+    assert len(fake.dispatched()) == 3
+
+
+@pytest.mark.parametrize(
+    ("surface", "size"), [(XFCE, 6), (desktop_agent.FULL_ONE_ACTION, 2)]
+)
+def test_a_batch_that_is_too_large_does_nothing(
+    tmp_path: Path, surface: desktop_agent.Surface, size: int
+) -> None:
+    fake = FakeDesktop(tmp_path / "attempt")
+    provider = ScriptedProvider([batch(*[CLICK] * size), action(DONE)])
+    summary = run(provider, fake, surface=surface)
+    assert summary["rejected_actions"] == 1
+    assert fake.dispatched() == []
+
+
+def test_an_input_that_times_out_ends_its_batch(tmp_path: Path) -> None:
+    fake = FakeDesktop(tmp_path / "attempt", hang=True)
+    fake.executor.timeout = 0.05
+    summary = run(ScriptedProvider([batch(CLICK, CLICK)]), fake, surface=XFCE)
+    assert summary["stop_reason"] == "executor_error"
+    assert len(fake.dispatched()) == 1

@@ -30,28 +30,33 @@ class ScriptedProvider:
 
 
 def load_script(path: Path) -> list[Message]:
-    """Turn a reviewed JSON script into assistant replies for ScriptedProvider."""
+    """Turn a reviewed JSON script into assistant replies for ScriptedProvider.
+
+    An item is text, a tool call, or a list of tool calls that one reply makes.
+    """
     replies: list[Message] = []
     for number, item in enumerate(json.loads(path.read_text())):
-        if set(item) == {"content"}:
+        if isinstance(item, dict) and set(item) == {"content"}:
             replies.append({"role": "assistant", "content": item["content"]})
-        elif set(item) == {"tool", "arguments"}:
-            replies.append(
-                {
-                    "role": "assistant",
-                    "content": None,
-                    "tool_calls": [
-                        {
-                            "id": f"call_{number}",
-                            "type": "function",
-                            "function": {
-                                "name": item["tool"],
-                                "arguments": json.dumps(item["arguments"]),
-                            },
-                        }
-                    ],
-                }
-            )
-        else:
-            raise ValueError(f"script item {number} must be a tool call or content")
+            continue
+        calls = item if isinstance(item, list) else [item]
+        if not calls or any(set(call) != {"tool", "arguments"} for call in calls):
+            raise ValueError(f"script item {number} must be tool calls or content")
+        replies.append(
+            {
+                "role": "assistant",
+                "content": None,
+                "tool_calls": [
+                    {
+                        "id": f"call_{number}" + (f"_{index}" if index else ""),
+                        "type": "function",
+                        "function": {
+                            "name": call["tool"],
+                            "arguments": json.dumps(call["arguments"]),
+                        },
+                    }
+                    for index, call in enumerate(calls)
+                ],
+            }
+        )
     return replies

@@ -17,7 +17,13 @@ from harbor.environments.base import BaseEnvironment
 from harbor.models.agent.context import AgentContext
 
 from harness.desktop import Executor
-from harness.desktop_agent import FRAMES, FULL, Frame, run_desktop_agent
+from harness.desktop_agent import (
+    FRAMES,
+    FULL,
+    FULL_ONE_ACTION,
+    Frame,
+    run_desktop_agent,
+)
 from harness.desktop_client import TaskDesktop
 
 # Harbor's exec starts Docker Compose each time, which is slower than docker exec.
@@ -60,11 +66,15 @@ class DesktopAgent(BrowserAgent):
         action_limit: int | str = 50,
         timeout: float | str = 900,
         provider_timeout: float | str = 60,
+        batch_actions: bool | str = True,
         **kwargs: Any,
     ) -> None:
         if frame not in FRAMES:
             raise ValueError(f"frame must be one of {FRAMES}")
         self.frame = frame
+        # Harbor's command line passes text.
+        batch = {"true": True, "false": False}[str(batch_actions).lower()]
+        self.surface = FULL if batch else FULL_ONE_ACTION
         super().__init__(
             logs_dir=logs_dir,
             action_limit=action_limit,
@@ -98,7 +108,7 @@ class DesktopAgent(BrowserAgent):
                 self.desktop,
                 b"",
                 frame=self.frame,
-                surface=FULL,
+                surface=self.surface,
                 action_limit=self.action_limit,
                 timeout=self.timeout,
                 provider_timeout=self.provider_timeout,

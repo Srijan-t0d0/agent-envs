@@ -225,7 +225,7 @@ async def browser_code(world: World) -> Message:
 
 async def desktop(world: World) -> Message:
     """Screenshots, mouse and keyboard on the task's Linux desktop."""
-    from harness.desktop_agent import FULL, run_desktop_agent
+    from harness.desktop_agent import FULL, FULL_ONE_ACTION, run_desktop_agent
     from harness.desktop_client import TaskDesktop
 
     folder = world.logs / "desktop"
@@ -248,7 +248,7 @@ async def desktop(world: World) -> Message:
             target,
             b"",
             frame="pixels",
-            surface=FULL,
+            surface=FULL if world.agent.batch_actions else FULL_ONE_ACTION,
             action_limit=world.agent.action_limit,
             timeout=world.agent.timeout,
             provider_timeout=world.agent.provider_timeout,
