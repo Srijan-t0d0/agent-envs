@@ -144,14 +144,28 @@ queue.
 - **Pods:** in a cluster, a table says when each found a machine, started and was ready.
   Kubernetes gives these in whole seconds.
 
-The "Job" column of the queue opens a job's page:
+### One job, live
 
+The "Job" column of the queue opens a job's page. It updates itself until the job ends.
+
+- **Worlds over time:** how many ran and waited, from the queue's own times.
+- **Every attempt:** one row each on the same time axis, coloured by stage.
+- **Pods:** how long they took to find a machine, pull the image, start and become ready,
+  and which services and attempts used the network most.
+- **Machines:** CPU and memory, waiting, network and disk of each machine, from the
+  engine's `monitor/` folder. Waiting is the clearest sign of an overloaded machine.
+- **Where the time went:** the share of each stage, and each step's median and slowest
+  tenth. With fewer than 10 values, it shows the slowest one. Failed steps are left out.
 - **Agent was working:** the seconds of "Agent works" divided by the seconds from leaving
   the queue to the end, over all finished attempts. `measure_working_share` defines it.
-- **Each step:** its median, its slowest tenth and the number of attempts behind them.
-  With fewer than 10 attempts, it shows the slowest one. Steps that failed are left out.
-- **Speed:** graded attempts per hour, the most that ran at once, and broken worlds, which
-  are not failures.
+- **Problems:** Kubernetes warnings by reason, and attempts that broke or were run again.
+  They are not counted as failures.
+
+**The cost is an estimate:** the machine hours in the monitor's samples times the machine
+price, plus the hours times the cluster price. Gaps of more than 30 seconds between
+samples are not counted. If another job ran at the same time, the cost covers both. It
+leaves out what a model costs. Without prices there is no cost, and a part that was not
+measured says so.
 
 "Cancel" stops a queued or running attempt. "Retry" queues a finished one again.
 A retry, by you or by the engine, links to the attempt it replaces.
@@ -214,7 +228,19 @@ Python, in `src/dashboard/`:
 | `attempt_store.py` | Finds the engine's attempts and their folders. |
 | `attempt_reader.py` | Describes one attempt from its queue row and its folder. |
 | `attempt_timeline.py` | Lays out one attempt's stages, steps and unmeasured time. |
+| `attempt_records.py` | Reads what a job's page needs of each attempt, and a finished one only once. |
 | `engine_job.py` | Adds up one job: its speed, and how long each step takes. |
+| `job_window.py` | Finds when a job ran, and counts its worlds at each moment. |
+| `job_waterfall.py` | Places every attempt's stages on the job's time axis. |
+| `job_cost.py` | Estimates what a job's machines and cluster cost. |
+| `job_problems.py` | Groups warnings, and lists attempts that broke or were run again. |
+| `job_network.py` | Finds which services and attempts used the network most. |
+| `pod_report.py` | Adds up how long pods took to start, and where they ran. |
+| `machine_report.py` | Lays out what each machine was measured to do. |
+| `monitor_files.py` | Reads the samples, warnings and prices that the engine saves. |
+| `network_use.py` | Turns network counters into amounts and speeds. |
+| `typical_time.py` | Describes many durations by their median and the slow ones. |
+| `engine_job_models.py` | The shapes the API returns about one engine job. |
 | `job_planner.py` | Offers tasks and scripts, and checks a job before it is queued. |
 | `engine_models.py` | The shapes the API returns about the engine. |
 | `response_security.py` | Allowed hosts and response security headers. |
@@ -256,7 +282,8 @@ TypeScript, in `apps/dashboard-web/src/`:
 | `environments/` | The table of tasks. |
 | `rollouts/` | Lists of rollouts: table, filter, results by model, likely cause. |
 | `rollout/` | One rollout: diagnosis, transcript, evidence tabs, timeline. |
-| `engine/` | The engine's queue: statuses, table, one attempt, step times, the job form. |
+| `engine/` | The engine's queue: statuses, table, one attempt, the job form. |
+| `engine-job/` | One engine job: headline, worlds, waterfall, pods, machines, problems. |
 | `performance/` | The Performance tab: time, tools, tokens, and the usage graphs. |
 | `entities/` | One component for each thing a run records: message, reasoning, tool call, screen action, error, JSON, code. |
 | `shared/` | Badges, labels, notices and `Disclosure`, the one way detail folds. |

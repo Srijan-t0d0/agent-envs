@@ -18,7 +18,7 @@ type PerformanceReportProps = {
   onSelectStep: (stepNumber: number) => void;
 };
 
-/** What ran, and what it took: time, tokens, money, processor and memory. */
+/** What ran, and what it took: time, tokens, money, processor, memory and network. */
 export function PerformanceReport({
   performance,
   time,
@@ -40,7 +40,7 @@ export function PerformanceReport({
       <ReportSection title="Tokens and price">
         <TokenReport performance={performance} turnCount={steps.length} />
       </ReportSection>
-      <ReportSection title="Processor and memory">
+      <ReportSection title="Processor, memory and network">
         <ResourceReport
           resources={performance.resources}
           steps={steps}

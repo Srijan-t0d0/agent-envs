@@ -271,11 +271,25 @@ class StepUsage(BaseModel):
     peak_memory_bytes: int
 
 
+class ServiceNetworkUse(BaseModel):
+    service: str
+    received_bytes: float | None
+    sent_bytes: float | None
+    received_bytes_per_second: list[float | None]  # one for each moment
+    sent_bytes_per_second: list[float | None]
+
+
+class NetworkUse(BaseModel):
+    seconds: list[float]  # the moments, since the first sample
+    services: list[ServiceNetworkUse]
+
+
 class ResourceUsage(BaseModel):
     peak_memory_bytes: int  # of all containers at the same moment
     cpu_seconds: float
     containers: list[ContainerUsage]
     samples: list[ResourceSample]
+    network: NetworkUse | None  # null if it was not measured
     steps: list[StepUsage]  # empty when the run did not save when its steps started
 
 

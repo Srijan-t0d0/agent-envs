@@ -13,6 +13,8 @@ type ListPageProps = {
   title: string;
   /** Beside the title, such as a state or a filter. */
   aside?: ReactNode;
+  /** For charts, which gain from every pixel of a large screen. */
+  isWide?: boolean;
   children: ReactNode;
 };
 
@@ -22,11 +24,14 @@ export function ListPage({
   parents,
   title,
   aside,
+  isWide = false,
   children,
 }: ListPageProps) {
   const isEngineConnected = useIsEngineConnected();
   return (
-    <main className="mx-auto max-w-6xl space-y-6 p-6">
+    <main
+      className={`mx-auto space-y-6 p-6 ${isWide ? "max-w-screen-2xl" : "max-w-6xl"}`}
+    >
       <nav aria-label="Sections" className="flex gap-1">
         <SectionLink href={HOME_HREF} isCurrent={section === "environments"}>
           Environments

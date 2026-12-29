@@ -108,6 +108,7 @@ class PodStart(BaseModel):
     """Seconds since the pod was created, or null where Kubernetes did not say."""
 
     pod: str
+    machine: str | None  # the machine that it ran on
     machine_found_seconds: float | None
     pull_seconds: float | None  # the pull alone; 0 if the image was already there
     container_started_seconds: float | None
@@ -124,27 +125,6 @@ class AttemptTimeline(BaseModel):
 
 class AttemptPerformance(Performance):
     timeline: AttemptTimeline
-
-
-class StepSummary(BaseModel):
-    """One step over the attempts that finished it."""
-
-    stage: AttemptStage
-    name: str
-    attempts: int
-    median_seconds: float
-    slow_seconds: float
-    is_percentile: bool  # false: slow_seconds is the slowest, as there are too few
-
-
-class EngineJobReport(BaseModel):
-    working_share: float | None  # null if no agent saved its turns
-    steps: list[StepSummary]
-    graded: int
-    graded_per_hour: float | None
-    most_running: int
-    broken_worlds: int
-    attempts: list[AttemptSummary]  # newest first
 
 
 class UnpaidAgent(StrEnum):

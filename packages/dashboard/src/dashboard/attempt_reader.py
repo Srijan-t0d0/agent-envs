@@ -74,7 +74,7 @@ def read_attempt_detail(row: QueueRow, folder: Path) -> AttemptDetail:
         **read_attempt_summary(row, folder).model_dump(),
         instruction=_read_text(row.task_folder, "instruction.md"),
         stop_reason=text_or_none(nested_value(row.result, "primary", "stop_reason")),
-        problem=_describe_problem(row.result),
+        problem=describe_problem(row.result),
         leftovers=_list_leftovers(row.result),
         agent_output=_read_text(folder, "agent/output.txt")
         or _read_text(folder, "logs/agent.txt"),
@@ -122,7 +122,7 @@ def _read_attempt_stage(folder: Path) -> Stage | None:
     )
 
 
-def _describe_problem(result: dict[str, Any] | None) -> str | None:
+def describe_problem(result: dict[str, Any] | None) -> str | None:
     """Why there is no result, or why the agent's program ended early."""
     primary = nested_value(result, "primary")
     message = nested_value(primary, "message") or nested_value(primary, "error")

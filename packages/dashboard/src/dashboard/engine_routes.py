@@ -6,13 +6,13 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Query
 from fastapi.responses import FileResponse
 
 from dashboard.attempt_store import AttemptStore
+from dashboard.engine_job_models import EngineJobReport
 from dashboard.engine_models import (
     ATTEMPT_ID_PATTERN,
     AttemptDetail,
     AttemptPerformance,
     AttemptReference,
     EngineConnection,
-    EngineJobReport,
     JobChoices,
     JobReference,
     JobRequest,

@@ -19,7 +19,7 @@ from dashboard.engine_models import (
 )
 from dashboard.engine_queue import QueueRow
 from dashboard.files import read_json_lines
-from dashboard.json_values import number_or_none, time_or_none
+from dashboard.json_values import number_or_none, text_or_none, time_or_none
 from dashboard.models import Step
 
 WAIT_IN_QUEUE = "wait-in-queue"
@@ -264,6 +264,7 @@ def _read_pods(folder: Path) -> list[PodStart]:
     return [
         PodStart(
             pod=str(record.get("pod")),
+            machine=text_or_none(record.get("machine")),
             machine_found_seconds=number_or_none(record.get("machine_found_seconds")),
             pull_seconds=number_or_none(record.get("pull_seconds")),
             container_started_seconds=number_or_none(

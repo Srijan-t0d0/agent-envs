@@ -6,6 +6,7 @@ from typing import Any
 
 import pytest
 
+from dashboard.network_use import measure_network
 from dashboard.resources import read_resource_usage
 from dashboard.trajectory import read_trajectory
 
@@ -89,3 +90,20 @@ def test_tool_time(
     [step] = read_trajectory(path, lambda _: None).steps
     assert step.tool_seconds == step_seconds
     assert [call.seconds for call in step.tool_calls] == call_seconds
+
+
+def test_network_counters_that_restart_still_add_up() -> None:
+    counts: list[int | None] = [100, 300, None, 50, 90]  # the pod restarted
+    lines = [
+        {
+            "at": f"2026-01-01T00:00:{2 * index:02}+00:00",
+            "network": {"app": {"received_bytes": count}},
+        }
+        for index, count in enumerate(counts)
+    ]
+    use = measure_network(lines)
+    assert use is not None
+    (app,) = use.services
+    assert app.received_bytes == 390
+    assert app.received_bytes_per_second == [None, 100, None, 25, 20]
+    assert app.sent_bytes is None  # never measured, so not zero
