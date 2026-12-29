@@ -94,13 +94,15 @@ Watch the machine's memory during the run of 50 before starting the run of 100.
 
 ```sh
 bucket=$(terraform -chdir=$infra/evidence output -raw bucket)
+machine_price=0.2445               # with its disk and address; 0.1278 for m7g.xlarge
 engine() { uv run --no-sync python -m rollout_engine "$@"; }
 run_attempts() {                   # run_attempts HOW_MANY AT_ONCE
   echo "{\"tasks\": [\"tasks/chatter-post\"], \"agents\": [{\"kind\": \"solution\"}], \"repeats\": $1}" >"runs/eks/$1.json"
   engine --root "runs/eks/$1" submit "runs/eks/$1.json"
   engine --root "runs/eks/$1" run --max-running "$2" \
     --cluster rollout-eks --kubeconfig "$KUBECONFIG" --registry "$registry" \
-    --evidence-bucket "$bucket"
+    --evidence-bucket "$bucket" \
+    --machine-usd-per-hour "$machine_price" --cluster-usd-per-hour 0.10
 }
 
 run_attempts 10 10
