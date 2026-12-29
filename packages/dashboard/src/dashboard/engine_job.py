@@ -3,42 +3,74 @@
 from collections import defaultdict
 from collections.abc import Iterable
 from datetime import datetime
-from statistics import median, quantiles
 
 from dashboard.attempt_timeline import STEPS
+from dashboard.engine_job_models import (
+    EngineJobReport,
+    JobWindow,
+    StageTotal,
+    StepSummary,
+)
 from dashboard.engine_models import (
     AttemptStage,
     AttemptStatus,
     AttemptSummary,
     AttemptTimeline,
-    EngineJobReport,
-    StepSummary,
 )
 from dashboard.engine_queue import QueueRow
+from dashboard.job_cost import estimate_cost
+from dashboard.job_problems import group_warnings, list_problems
+from dashboard.job_waterfall import place_attempts
+from dashboard.job_window import count_worlds, find_job_window, has_overlap
+from dashboard.machine_report import cut_to_window, report_machines
+from dashboard.monitor_files import MonitorFiles
+from dashboard.pod_report import summarize_pods
+from dashboard.typical_time import describe_typical_time
 
 GRADED = {AttemptStatus.SUCCEEDED, AttemptStatus.TASK_FAILED}
-BROKEN_WORLD = {
-    AttemptStatus.SETUP_ERROR,
-    AttemptStatus.VERIFICATION_ERROR,
-    AttemptStatus.INTERRUPTED,
-}
 NOT_MEASURED = "Not measured"
-FEWEST_FOR_PERCENTILE = 10
 
 
 def measure_job(
     rows: list[QueueRow],
     attempts: list[AttemptSummary],
     timelines: list[AttemptTimeline],
+    monitor: MonitorFiles,
+    other_rows: list[QueueRow],
+    now: datetime,
 ) -> EngineJobReport:
+    """The timelines are in the order of the rows. Other rows are of other jobs."""
+    window = find_job_window(rows, now)
     graded = sum(row.status in GRADED for row in rows)
+    worlds = count_worlds(rows, window) if window else []
+    samples = cut_to_window(monitor.samples, window) if window else []
+    attempt_ids = [row.attempt_id for row in rows]
     return EngineJobReport(
-        working_share=measure_working_share(timelines),
-        steps=summarize_steps(timelines),
+        window=window,
         graded=graded,
-        graded_per_hour=_measure_rate(graded, rows),
-        most_running=count_most_running(rows),
-        broken_worlds=sum(row.status in BROKEN_WORLD for row in rows),
+        graded_per_hour=_measure_rate(graded, window),
+        most_running=max((count.running for count in worlds), default=0),
+        working_share=measure_working_share(timelines),
+        worlds=worlds,
+        waterfall=place_attempts(rows, timelines, window) if window else [],
+        stages=add_up_stages(timelines),
+        steps=summarize_steps(timelines),
+        pods=summarize_pods(
+            {
+                attempt_id: timeline.pods
+                for attempt_id, timeline in zip(attempt_ids, timelines, strict=True)
+            }
+        ),
+        machines=report_machines(samples, window) if window else None,
+        cost=estimate_cost(
+            samples, monitor.prices, graded, has_overlap(window, other_rows, now)
+        )
+        if window
+        else None,
+        warnings=group_warnings(monitor.warnings, set(attempt_ids), window)
+        if window and monitor.warnings is not None
+        else None,
+        problems=list_problems(rows),
         attempts=attempts,
     )
 
@@ -83,46 +115,36 @@ def summarize_steps(timelines: Iterable[AttemptTimeline]) -> list[StepSummary]:
     ]
     stages = list(AttemptStage)
     return [
-        _summarize_step(stage, name, seconds[stage, name])
+        StepSummary(
+            stage=stage,
+            name=name,
+            attempts=len(seconds[stage, name]),
+            **describe_typical_time(seconds[stage, name]).model_dump(),
+        )
         for stage, name in sorted(in_order, key=lambda step: stages.index(step[0]))
         if (stage, name) in seconds
     ]
 
 
-def _summarize_step(
-    stage: AttemptStage, name: str, seconds: list[float]
-) -> StepSummary:
-    has_enough = len(seconds) >= FEWEST_FOR_PERCENTILE
-    return StepSummary(
-        stage=stage,
-        name=name,
-        attempts=len(seconds),
-        median_seconds=median(seconds),
-        slow_seconds=quantiles(seconds, n=10, method="inclusive")[-1]
-        if has_enough
-        else max(seconds),
-        is_percentile=has_enough,
-    )
+def add_up_stages(timelines: Iterable[AttemptTimeline]) -> list[StageTotal]:
+    """Over finished attempts, from leaving the queue to the end."""
+    seconds: dict[AttemptStage, float] = defaultdict(float)
+    for timeline in timelines:
+        if timeline.total_seconds is None:
+            continue
+        for stage in timeline.stages:
+            if stage.name is not AttemptStage.QUEUE:
+                seconds[stage.name] += stage.seconds or 0
+    total = sum(seconds.values())
+    return [
+        StageTotal(stage=stage, seconds=seconds[stage], share=seconds[stage] / total)
+        for stage in AttemptStage
+        if seconds[stage] > 0
+    ]
 
 
-def _measure_rate(graded: int, rows: list[QueueRow]) -> float | None:
-    """Per hour, from the first attempt that left the queue to the last that ended."""
-    starts = [row.started_at for row in rows if row.started_at]
-    ends = [row.finished_at for row in rows if row.started_at and row.finished_at]
-    if not ends or max(ends) <= min(starts):
+def _measure_rate(graded: int, window: JobWindow | None) -> float | None:
+    """Unknown until something was graded: at the start of a job that says nothing."""
+    if window is None or not graded or not window.seconds:
         return None
-    return graded / ((max(ends) - min(starts)).total_seconds() / 3600)
-
-
-def count_most_running(rows: list[QueueRow]) -> int:
-    changes: list[tuple[datetime, int]] = []
-    for row in rows:
-        if row.started_at:
-            changes.append((row.started_at, 1))
-            if row.finished_at:
-                changes.append((row.finished_at, -1))
-    running = most = 0
-    for _, change in sorted(changes):  # an end comes before a start at the same time
-        running += change
-        most = max(most, running)
-    return most
+    return graded / (window.seconds / 3600)

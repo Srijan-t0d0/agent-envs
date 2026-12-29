@@ -1,5 +1,6 @@
 """Finds the rollout engine's attempts, in its queue and in its folders."""
 
+from datetime import UTC, datetime
 from pathlib import Path
 
 from dashboard.attempt_reader import (
@@ -7,13 +8,11 @@ from dashboard.attempt_reader import (
     read_attempt_performance,
     read_attempt_summary,
 )
-from dashboard.attempt_timeline import read_timeline
 from dashboard.engine_job import measure_job
+from dashboard.engine_job_models import EngineJobReport
 from dashboard.engine_models import (
     AttemptDetail,
     AttemptPerformance,
-    AttemptTimeline,
-    EngineJobReport,
     QueueOverview,
 )
 from dashboard.engine_queue import EngineQueue, QueueRow
@@ -21,13 +20,16 @@ from dashboard.errors import NotFoundError
 from dashboard.evidence import read_evidence
 from dashboard.files import find_file_inside
 from dashboard.models import StepPage
+from dashboard.monitor_files import read_monitor_files
 from dashboard.screen_changes import add_screen_changes
+from dashboard.timeline_cache import TimelineCache
 
 
 class AttemptStore:
     def __init__(self, root: Path, queue: EngineQueue) -> None:
         self.root = root.resolve()
         self.queue = queue
+        self._timelines = TimelineCache()
 
     def read_queue(self) -> QueueOverview:
         rows = self.queue.read_rows()
@@ -40,7 +42,8 @@ class AttemptStore:
         )
 
     def read_job(self, job_id: str) -> EngineJobReport:
-        rows = [row for row in self.queue.read_rows() if row.job_id == job_id]
+        all_rows = self.queue.read_rows()
+        rows = [row for row in all_rows if row.job_id == job_id]
         if not rows:
             raise NotFoundError("No such job")
         return measure_job(
@@ -49,12 +52,11 @@ class AttemptStore:
                 read_attempt_summary(row, self._folder_of(row))
                 for row in reversed(rows)
             ],
-            timelines=[self._read_timeline(row) for row in rows],
+            timelines=[self._timelines.read(row, self._folder_of(row)) for row in rows],
+            monitor=read_monitor_files(self.root),
+            other_rows=[row for row in all_rows if row.job_id != job_id],
+            now=datetime.now(UTC),
         )
-
-    def _read_timeline(self, row: QueueRow) -> AttemptTimeline:
-        folder = self._folder_of(row)
-        return read_timeline(row, folder, read_evidence(folder, []).trajectory.steps)
 
     def read_attempt(self, attempt_id: str) -> AttemptDetail:
         row = self._find_row(attempt_id)
