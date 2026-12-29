@@ -1,4 +1,4 @@
-"""Write the CPU time and memory of an attempt's containers to resources.jsonl.
+"""Write the CPU time, memory and network use of an attempt's containers to resources.jsonl.
 
 One small program per container prints a sample each second for as long as the agent
 runs. Starting a new program for every sample would be costly in a cluster.
@@ -22,7 +22,9 @@ from rollout_engine.world import TaskWorld
 PRINT_SAMPLES = """
 echo "pid $$"
 cd /sys/fs/cgroup || exit 1
-while sample=$(cat cpu.stat memory.current memory.stat); do
+network=/proc/net/dev
+[ -r $network ] || network=
+while sample=$(cat cpu.stat memory.current memory.stat $network); do
   printf '%s\\nend\\n' "$sample"
   sleep 1
 done
@@ -44,8 +46,33 @@ class ContainerSample:
     memory_bytes: int
 
 
+@dataclass(frozen=True)
+class NetworkCounters:
+    """Since the container started, without what stayed inside it."""
+
+    received_bytes: int
+    sent_bytes: int
+
+
+def parse_network(text: str) -> NetworkCounters | None:
+    """Reads the lines of /proc/net/dev; None if there are none."""
+    cards = {}
+    for line in text.splitlines():
+        name, colon, counters = line.partition(":")
+        if colon:
+            cards[name.strip()] = [int(counter) for counter in counters.split()]
+    if not cards:
+        return None
+    cards.pop("lo", None)
+    return NetworkCounters(
+        received_bytes=sum(counters[0] for counters in cards.values()),
+        sent_bytes=sum(counters[8] for counters in cards.values()),
+    )
+
+
 def parse_sample(text: str) -> ContainerSample:
-    values = dict(line.split() for line in text.splitlines() if " " in line)
+    pairs = (line.split() for line in text.splitlines())
+    values = {pair[0]: pair[1] for pair in pairs if len(pair) == 2}
     (memory_in_use,) = (line for line in text.splitlines() if line.isdecimal())
     return ContainerSample(
         cpu_seconds=int(values["usage_usec"]) / 1e6,
@@ -61,6 +88,7 @@ class ContainerSampler:
         self.world = world
         self.service = service
         self.latest: ContainerSample | None = None
+        self.latest_network: NetworkCounters | None = None
         self.is_recorded = True  # there is nothing new to record yet
         self.last_heard_at = time.monotonic()
         self._is_stopping = False
@@ -98,6 +126,10 @@ class ContainerSampler:
                 self.latest = parse_sample(text)
             except (KeyError, ValueError):
                 continue
+            try:
+                self.latest_network = parse_network(text)
+            except (IndexError, ValueError):
+                self.latest_network = None
             self.last_heard_at = time.monotonic()
             self.is_recorded = False
 
@@ -130,12 +162,14 @@ class ResourceRecorder:
             waiting_for and waited_seconds < LONGEST_WAIT_SECONDS
         ):
             return
-        containers = {}
+        containers, network = {}, {}
         for sampler in expected:
             sampler.is_recorded = True
             if sampler.latest is not None:
                 containers[sampler.service] = asdict(sampler.latest)
-        append_record(self.path, containers=containers)
+            if sampler.latest_network is not None:
+                network[sampler.service] = asdict(sampler.latest_network)
+        append_record(self.path, containers=containers, network=network)
         self.last_line_at = time.monotonic()
 
 

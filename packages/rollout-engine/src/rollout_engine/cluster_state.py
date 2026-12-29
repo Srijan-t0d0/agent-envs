@@ -5,6 +5,7 @@ from datetime import datetime
 from typing import Any, Protocol
 
 from rollout_engine.evidence.computer_usage import ComputerUsage
+from rollout_engine.node_exporter import MachineLoad
 from rollout_engine.world import read_attempt_id
 
 # Events hold text from outside, such as what a task's own programs printed.
@@ -12,7 +13,7 @@ LONGEST_MESSAGE = 1024
 
 
 @dataclass(frozen=True, kw_only=True)
-class Machine(ComputerUsage):
+class Machine(ComputerUsage, MachineLoad):
     name: str
     type: str | None  # as its cloud calls it, such as m7g.xlarge
 

@@ -78,10 +78,28 @@ engine's rules and ignores them, and every attempt still looks normal.
 The second must say `arm64` and `110`. If it says `58`, the machines hold half as many
 attempts as the table below says.
 
+## Measure the machines' network and disks
+
+This is not needed to run attempts, but what is not measured now is lost with the cluster.
+
+```sh
+kubectl --context rollout-eks apply --filename $infra/node-exporter.yaml
+kubectl --context rollout-eks --namespace node-exporter rollout status daemonset/node-exporter
+```
+
+Machines that are added later get it by themselves. After the run of 10, check that
+`disk_total_bytes` and `network_sent_bytes_per_second` are not all `null`:
+
+```sh
+tail -n 1 runs/eks/10/monitor/samples.jsonl
+```
+
+If they are, the runs still work; the engine says once why it cannot read them.
+
 ## Run
 
 An attempt has 4 pods, and a fifth while it is graded. A machine holds 110 pods, of which
-about 4 belong to the cluster itself.
+about 5 belong to the cluster itself.
 
 | Attempts at once | Pods | `node_count` |
 | --- | --- | --- |
@@ -235,4 +253,5 @@ how long creating and destroying take. The cluster is billed during both.
 - The deadline: whether AWS accepts the names in both calls. Let it end the first session,
   with `-var hours_to_live=1` or by waiting, before relying on it.
 - Isolation with the EKS network plugin, pushing images to ECR, and uploading to S3.
+- node-exporter on EKS, and whether that kernel counts how long things waited.
 - More than 3 attempts at once, on the cluster or on your own machine.
