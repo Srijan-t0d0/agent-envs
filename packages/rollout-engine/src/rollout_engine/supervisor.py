@@ -10,10 +10,12 @@ from pathlib import Path
 from typing import Any
 
 from rollout_engine.attempt import AttemptOptions, run_attempt
+from rollout_engine.cluster import ClusterReader
+from rollout_engine.evidence.monitor import monitored
 from rollout_engine.evidence.store import EvidenceStore
 from rollout_engine.queue import Queue
 from rollout_engine.recovery import recover_attempt
-from rollout_engine.settings import AgentSettings, ClusterSettings
+from rollout_engine.settings import AgentSettings, ClusterSettings, Prices
 
 Message = dict[str, Any]
 
@@ -223,6 +225,7 @@ async def run_queue(
     stop: asyncio.Event | None = None,
     cluster: ClusterSettings | None = None,
     evidence_store: EvidenceStore | None = None,
+    prices: Prices | None = None,
 ) -> list[Message]:
     """Run until the queue is empty, the engine is stopped or too many are stuck."""
     limit = MAX_RUNNING_DOCKER if cluster is None else MAX_RUNNING_CLUSTER
@@ -242,7 +245,9 @@ async def run_queue(
             cluster,
             evidence_store,
         )
-        await controller.run()
+        reader = None if cluster is None else ClusterReader(cluster)
+        async with monitored(root, reader, prices, evidence_store):
+            await controller.run()
         return queue.rows()
     finally:
         lock.close()

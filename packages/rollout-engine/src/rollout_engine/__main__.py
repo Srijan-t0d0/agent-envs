@@ -12,7 +12,7 @@ from rollout_engine.evidence.store import open_evidence_store
 from rollout_engine.export import export_attempts
 from rollout_engine.queue import Queue
 from rollout_engine.recovery import recover_attempt
-from rollout_engine.settings import KINDS, AgentSettings, ClusterSettings
+from rollout_engine.settings import KINDS, AgentSettings, ClusterSettings, Prices
 from rollout_engine.summary import summarize
 from rollout_engine.supervisor import SupervisorLock, run_queue
 
@@ -39,6 +39,30 @@ def read_cluster_options(args: argparse.Namespace) -> ClusterSettings | None:
         registry=args.registry,
         kubeconfig=args.kubeconfig and str(Path(args.kubeconfig).resolve()),
     )
+
+
+def add_price_options(command: argparse.ArgumentParser) -> None:
+    command.add_argument(
+        "--machine-usd-per-hour",
+        type=float,
+        metavar="USD",
+        help="what one machine of the cluster costs, to save it with the results",
+    )
+    command.add_argument(
+        "--cluster-usd-per-hour",
+        type=float,
+        metavar="USD",
+        help="what the cluster itself costs, without its machines",
+    )
+
+
+def read_prices(args: argparse.Namespace) -> Prices | None:
+    prices = (args.machine_usd_per_hour, args.cluster_usd_per_hour)
+    if prices == (None, None):
+        return None
+    if None in prices or args.cluster is None:
+        raise SystemExit("the two prices go together, and need --cluster")
+    return Prices(machine_usd_per_hour=prices[0], cluster_usd_per_hour=prices[1])
 
 
 def read_model_server(args: argparse.Namespace) -> ModelServer | None:
@@ -126,6 +150,7 @@ def parser() -> argparse.ArgumentParser:
     )
     add_cluster_options(run)
     add_evidence_option(run)
+    add_price_options(run)
     status = sub.add_parser(
         "status",
         help="show attempt status",
@@ -218,6 +243,7 @@ async def main() -> int:
             stop=stop,
             cluster=read_cluster_options(args),
             evidence_store=open_evidence_store(args.evidence_bucket),
+            prices=read_prices(args),
         )
         print(
             json.dumps(

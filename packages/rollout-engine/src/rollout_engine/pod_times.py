@@ -1,4 +1,4 @@
-"""How long a pod took to start, as far as Kubernetes says.
+"""Where a pod runs and how long it took to start, as far as Kubernetes says.
 
 Kubernetes gives its times in whole seconds, except the time that a pull took.
 """
@@ -16,6 +16,7 @@ DURATION = r"(?:\d+(?:\.\d+)?(?:h|ms|µs|m|s))+"
 class PodTimes:
     """Seconds since the pod was created. What Kubernetes does not say is None."""
 
+    machine: str | None
     machine_found_seconds: float | None
     pull_seconds: float | None  # the pull alone; 0 if the machine had the image
     container_started_seconds: float | None
@@ -41,6 +42,7 @@ def read_pod_times(pod: Any, event_messages: list[str]) -> PodTimes:
         if container.state.running is not None
     ]
     return PodTimes(
+        machine=pod.spec.node_name,
         machine_found_seconds=seconds_until(became_true.get("PodScheduled")),
         pull_seconds=read_pull_seconds(event_messages),
         container_started_seconds=seconds_until(running[0] if running else None),

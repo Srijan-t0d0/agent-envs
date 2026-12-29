@@ -15,6 +15,10 @@ class EvidenceStore(ABC):
         """
 
     @abstractmethod
+    async def save_monitor(self, run_name: str, folder: Path) -> None:
+        """Save what changed in the folder that is about all of a run's attempts."""
+
+    @abstractmethod
     async def load_result(self, attempt_id: str) -> Message | None:
         """The receipt of a finished attempt, or None if it is not known to have ended."""
 

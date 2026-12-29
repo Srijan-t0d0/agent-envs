@@ -1,29 +1,44 @@
-"""One namespace in a Kubernetes cluster. Only this file uses the Kubernetes SDK.
+"""A Kubernetes cluster: one attempt's namespace, or all of it. Only this file uses the Kubernetes SDK.
 
 The SDK waits on the network, so every call runs in a thread.
 """
 
 import asyncio
+import json
+import logging
 import threading
+from collections import Counter
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 from kubernetes import client, config, dynamic
 from kubernetes.stream import stream
+from kubernetes.utils import parse_quantity as untyped_parse_quantity
 
+from rollout_engine.cluster_state import (
+    ClusterWarning,
+    Machine,
+    PodCounts,
+    read_warning,
+)
 from rollout_engine.manifests import ATTEMPT_LABEL, Manifest
 from rollout_engine.pod_times import PodTimes, read_pod_times
 from rollout_engine.settings import ClusterSettings
 
+logger = logging.getLogger(__name__)
+
 STDOUT, STDERR = 1, 2
 CALL_SECONDS = 30
+READ_STATE_SECONDS = 5
 POLL_SECONDS = 0.25
 # These do not get better by waiting.
 HOPELESS = {
     *("ErrImagePull", "ImagePullBackOff", "InvalidImageName"),
     *("CreateContainerConfigError", "CreateContainerError", "RunContainerError"),
 }
+
+parse_quantity: Any = untyped_parse_quantity  # Kubernetes' numbers, such as 16Gi
 
 
 class Cluster:
@@ -213,3 +228,90 @@ class Cluster:
             return "\n".join([*parts, "== events", *lines]) + "\n"
 
         return await asyncio.to_thread(collect)
+
+
+class ClusterReader:
+    """Reads the whole cluster, for all attempts together.
+
+    It has threads of its own, so it never takes one that an attempt is waiting for.
+    Lists stay plain JSON: the SDK's objects take far longer to build, and with
+    hundreds of pods that would hold up the engine.
+    """
+
+    def __init__(self, settings: ClusterSettings) -> None:
+        self.settings = settings
+        self.threads = ThreadPoolExecutor(max_workers=8, thread_name_prefix="monitor")
+        self.connecting = threading.Lock()
+        self.client: Any = None
+        self.unmeasured_machines: set[str] = set()
+
+    async def read_machines(self) -> list[Machine]:
+        nodes = await self._get("/api/v1/nodes", resourceVersion="0")
+        return await asyncio.gather(
+            *(self._read_machine(node) for node in nodes["items"])
+        )
+
+    async def _read_machine(self, node: dict[str, Any]) -> Machine:
+        name = node["metadata"]["name"]
+        try:
+            # Its kubelet measures it, so the cluster needs no metrics-server.
+            summary = await self._get(
+                f"/api/v1/nodes/{name}/proxy/stats/summary", only_cpu_and_memory="true"
+            )
+            usage = summary["node"]
+            self.unmeasured_machines.discard(name)
+        except Exception as error:  # noqa: BLE001 - the other machines still count
+            usage = {}
+            if name not in self.unmeasured_machines:
+                logger.warning("Cannot measure %s: %s", name, type(error).__name__)
+            self.unmeasured_machines.add(name)
+        used_nanocores = usage.get("cpu", {}).get("usageNanoCores")
+        capacity = node["status"]["capacity"]
+        return Machine(
+            name=name,
+            type=node["metadata"]["labels"].get("node.kubernetes.io/instance-type"),
+            cpu_used_cores=None if used_nanocores is None else used_nanocores / 1e9,
+            cpu_total_cores=float(parse_quantity(capacity["cpu"])),
+            memory_used_bytes=usage.get("memory", {}).get("workingSetBytes"),
+            memory_total_bytes=int(parse_quantity(capacity["memory"])),
+        )
+
+    async def count_pods(self) -> PodCounts:
+        pods = await self._get(
+            "/api/v1/pods", labelSelector=ATTEMPT_LABEL, resourceVersion="0"
+        )
+        phases = Counter(pod["status"].get("phase") for pod in pods["items"])
+        return PodCounts(pending=phases["Pending"], running=phases["Running"])
+
+    async def list_warnings(self) -> list[ClusterWarning]:
+        events = await self._get("/api/v1/events", fieldSelector="type=Warning")
+        return [read_warning(event) for event in events["items"]]
+
+    async def _get(self, path: str, **query: str) -> Any:
+        def get() -> Any:
+            api = self._connect_once()
+            request = api.param_serialize(
+                *("GET", path),
+                query_params=list(query.items()),
+                auth_settings=["BearerToken"],
+            )
+            response = api.call_api(*request, _request_timeout=READ_STATE_SECONDS)
+            body = response.read()
+            if response.status != 200:
+                raise client.ApiException(response.status, response.reason)
+            return json.loads(body)
+
+        return await asyncio.get_running_loop().run_in_executor(self.threads, get)
+
+    def _connect_once(self) -> Any:
+        """Connecting may run a program that logs in, so it is done in a thread."""
+        with self.connecting:
+            if self.client is None:
+                # The next sample is the retry.
+                once: Any = client.Configuration(retries=False)
+                self.client = config.new_client_from_config(  # type: ignore[no-untyped-call]
+                    config_file=self.settings.kubeconfig,
+                    context=self.settings.context,
+                    client_configuration=once,
+                )
+            return self.client
