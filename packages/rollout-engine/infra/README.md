@@ -17,12 +17,13 @@ needs it.
 
 **Ask for more machines.** A new AWS account may run
 [5 vCPUs](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-on-demand-instances.html#ec2-on-demand-instances-limits),
-and one of these machines has 8. Without a higher limit, not even the first one starts:
+and one of these machines has 8. Without a higher limit, not even the first one starts, but a run of 10 fits on one smaller
+machine, with `-var instance_type=m7g.xlarge`. Limits are per region:
 
 ```sh
-aws service-quotas get-service-quota --service-code ec2 --quota-code L-1216C47A \
+aws service-quotas get-service-quota --region ap-south-1 --service-code ec2 --quota-code L-1216C47A \
   --query Quota.Value                                    # 40 is enough for 5 machines
-aws service-quotas request-service-quota-increase --service-code ec2 \
+aws service-quotas request-service-quota-increase --region ap-south-1 --service-code ec2 \
   --quota-code L-1216C47A --desired-value 40             # may take days
 ```
 
@@ -121,6 +122,23 @@ kubectl get namespaces --selector rollout/attempt     # must be empty
 agents use no key, but uploads are not checked for secrets. For a run with a paid model,
 leave the option out and upload what `export` made, because it refuses files with keys.
 
+## The deadline
+
+AWS deletes the machines and then the cluster by itself, `hours_to_live` hours (4 unless
+you say otherwise) after the cluster was created. It works with your computer switched
+off. Two schedules in `deadline.tf` repeat both deletions every 10 minutes from then on,
+so a failed one is tried again. An AWS budget cannot do this: its numbers are hours old,
+and it only sends a message or stops machines that the cluster then replaces.
+
+For a longer session, move the deadline before it comes:
+
+```sh
+terraform -chdir=$infra/cluster apply -var hours_to_live=6
+```
+
+The deadline leaves the network, the images and the roles, which cost cents a month at
+most. `destroy` is still the normal end, and still needed after a deadline.
+
 ## Destroy, the same day
 
 ```sh
@@ -157,27 +175,28 @@ next day as well.
 
 ## What it costs
 
-Prices for `us-east-1`, without tax, read on 2026-12-29. Pages marked * fill in their
+Prices for Mumbai (`ap-south-1`), the cheapest region for these machines, without tax, read on 2026-12-29. Pages marked * fill in their
 numbers with a script, so the value was read from the price file that the page itself loads.
 
 | What | Price | Source |
 | --- | --- | --- |
 | EKS cluster | $0.10 an hour | [EKS pricing](https://aws.amazon.com/eks/pricing/) |
-| `m7g.2xlarge`, 8 vCPUs and 32 GB | $0.3264 an hour each | [EC2 on-demand pricing](https://aws.amazon.com/ec2/pricing/on-demand/) * |
+| `m7g.2xlarge`, 8 vCPUs and 32 GB | $0.2333 an hour each | [EC2 on-demand pricing](https://aws.amazon.com/ec2/pricing/on-demand/) * |
+| `m7g.xlarge`, 4 vCPUs and 16 GB | $0.1166 an hour each | the same page |
 | public address of a machine | $0.005 an hour each | [VPC pricing](https://aws.amazon.com/vpc/pricing/) *, [announcement](https://aws.amazon.com/blogs/aws/new-aws-public-ipv4-address-charge-public-ip-insights/) |
-| 50 GB gp3 disk of a machine | $0.08 a GB-month, so $0.0055 an hour | [EBS pricing](https://aws.amazon.com/ebs/pricing/) * |
+| 50 GB gp3 disk of a machine | $0.0912 a GB-month, so $0.0062 an hour | [EBS pricing](https://aws.amazon.com/ebs/pricing/) * |
 | images in ECR | $0.10 a GB-month; pulls in the same region are free | [ECR pricing](https://aws.amazon.com/ecr/pricing/) |
-| evidence in S3 | $0.023 a GB-month | [S3 pricing](https://aws.amazon.com/s3/pricing/) * |
-| NAT gateway, not used | $0.045 an hour and $0.045 a GB | [VPC pricing](https://aws.amazon.com/vpc/pricing/) |
+| evidence in S3 | $0.025 a GB-month | [S3 pricing](https://aws.amazon.com/s3/pricing/) * |
 
-| Machines | An hour | 4 hours | Forgotten for a day |
+| Machines | An hour | 4 hours | Never destroyed: the deadline ends it after about 4.5 hours |
 | --- | --- | --- | --- |
-| 1 | $0.44 | $1.75 | $10 |
-| 3 | $1.11 | $4.44 | $27 |
-| 5 | $1.78 | $7.14 | $43 |
+| 1 `m7g.xlarge` | $0.23 | $0.91 | $1.03 |
+| 1 `m7g.2xlarge` | $0.34 | $1.38 | $1.55 |
+| 3 `m7g.2xlarge` | $0.83 | $3.33 | $3.75 |
+| 5 `m7g.2xlarge` | $1.32 | $5.29 | $5.95 |
 
 Nothing in the cluster adds machines by itself, so 5 machines are the most it can cost.
-Nothing removes them either: only `destroy` ends the bill.
+Only `destroy` or the deadline removes them.
 
 Not confirmed: the price of traffic out of AWS, which here is only logs and small files; and
 how long creating and destroying take. The cluster is billed during both.
@@ -204,7 +223,14 @@ how long creating and destroying take. The cluster is billed during both.
   program every second. That took 0.036 CPU seconds on an M-series Mac, without the cost of
   entering the container. 5 machines give an attempt 0.4 vCPU and 1.6 GB; what it really
   needs is not measured.
-- **No NAT gateway.** The machines have public addresses, and their security group lets
+- **No NAT gateway**, because it is billed by the hour. The machines have public addresses, and their security group lets
   nothing in from outside.
 - **Pods cannot take the machine's credentials.** The metadata service answers only one hop
   away, which a pod is not. The engine's own rules block its address as well.
+
+## Not proven until the first session
+
+- The deadline: whether AWS accepts the names in both calls. Let it end the first session,
+  with `-var hours_to_live=1` or by waiting, before relying on it.
+- Isolation with the EKS network plugin, pushing images to ECR, and uploading to S3.
+- More than 3 attempts at once, on the cluster or on your own machine.

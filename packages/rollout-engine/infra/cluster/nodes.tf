@@ -95,5 +95,6 @@ resource "aws_eks_node_group" "rollout" {
     aws_eks_addon.kube_proxy,
     aws_iam_role_policy_attachment.node,
     aws_route_table_association.public,
+    aws_scheduler_schedule.deadline, # no machine without an end
   ]
 }

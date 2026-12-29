@@ -1,6 +1,6 @@
 variable "region" {
   type    = string
-  default = "us-east-1"
+  default = "ap-south-1"
 }
 
 variable "my_address" {
@@ -28,6 +28,17 @@ variable "instance_type" {
   description = "An arm64 (Graviton) type, because the images are built on Apple Silicon."
   type        = string
   default     = "m7g.2xlarge"
+}
+
+variable "hours_to_live" {
+  description = "Hours after its creation at which AWS deletes the cluster by itself."
+  type        = number
+  default     = 4
+
+  validation {
+    condition     = contains([1, 2, 3, 4, 5, 6, 7, 8], var.hours_to_live)
+    error_message = "hours_to_live must be a whole number from 1 to 8."
+  }
 }
 
 variable "kubernetes_version" {

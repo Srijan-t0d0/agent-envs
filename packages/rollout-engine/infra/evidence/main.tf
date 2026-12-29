@@ -14,7 +14,7 @@ terraform {
 variable "region" {
   description = "The same region as the cluster."
   type        = string
-  default     = "us-east-1"
+  default     = "ap-south-1"
 }
 
 provider "aws" {
