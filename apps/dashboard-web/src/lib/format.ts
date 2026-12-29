@@ -58,8 +58,12 @@ export function formatShare(share: number): string {
   return `${(share * 100).toFixed(isTiny ? 1 : 0)}%`;
 }
 
-export function countOf(count: number, noun: string): string {
-  return `${count} ${noun}${count === 1 ? "" : "s"}`;
+export function countOf(
+  count: number,
+  noun: string,
+  plural = `${noun}s`,
+): string {
+  return `${count} ${count === 1 ? noun : plural}`;
 }
 
 export function formatTime(time: string | null): string {

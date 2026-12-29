@@ -81,6 +81,7 @@ class PodPhaseTime(BaseModel):
 class PodPhaseSummary(BaseModel):
     phase: PodPhase
     time: TypicalTime | None  # null if Kubernetes never said
+    average_seconds: float | None  # unlike medians, averages add up to a whole
 
 
 class ServicePods(BaseModel):

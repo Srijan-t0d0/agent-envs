@@ -2,6 +2,7 @@
 
 from collections import Counter, defaultdict
 from dataclasses import dataclass
+from statistics import mean
 
 from dashboard.engine_job_models import (
     MachinePods,
@@ -84,7 +85,9 @@ def _summarize_service(service: str, pods: list[JobPod]) -> ServicePods:
 def _summarize_phase(phase: PodPhase, pods: list[JobPod]) -> PodPhaseSummary:
     seconds = [known for pod in pods if (known := pod.phases[phase]) is not None]
     return PodPhaseSummary(
-        phase=phase, time=describe_typical_time(seconds) if seconds else None
+        phase=phase,
+        time=describe_typical_time(seconds) if seconds else None,
+        average_seconds=mean(seconds) if seconds else None,
     )
 
 

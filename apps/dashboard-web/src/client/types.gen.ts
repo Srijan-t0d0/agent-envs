@@ -5,6 +5,22 @@ export type ClientOptions = {
 };
 
 /**
+ * AttemptBars
+ *
+ * One attempt on the job's time axis. Time before the job's start is cut off.
+ */
+export type AttemptBars = {
+    /**
+     * Attempt Id
+     */
+    attempt_id: string;
+    /**
+     * Stages
+     */
+    stages: Array<StageBar>;
+};
+
+/**
  * AttemptDetail
  */
 export type AttemptDetail = {
@@ -126,6 +142,27 @@ export type AttemptPerformance = {
     cost_usd: number | null;
     resources: ResourceUsage | null;
     timeline: AttemptTimeline;
+};
+
+/**
+ * AttemptProblem
+ *
+ * An attempt that broke or was run again. A failed task alone is not a problem.
+ */
+export type AttemptProblem = {
+    /**
+     * Attempt Id
+     */
+    attempt_id: string;
+    status: AttemptStatus;
+    /**
+     * Problem
+     */
+    problem: string | null;
+    /**
+     * Retried As
+     */
+    retried_as: string | null;
 };
 
 /**
@@ -264,6 +301,40 @@ export type CheckCounts = {
 export type CheckState = 'ok' | 'warning' | 'problem' | 'not_recorded';
 
 /**
+ * ComputerUsage
+ *
+ * A machine of the cluster, or the engine's own computer.
+ *
+ * The lists have one value for each of the report's moments.
+ */
+export type ComputerUsage = {
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Type
+     */
+    type: string | null;
+    /**
+     * Cpu Total Cores
+     */
+    cpu_total_cores: number | null;
+    /**
+     * Memory Total Bytes
+     */
+    memory_total_bytes: number | null;
+    /**
+     * Cpu Used Cores
+     */
+    cpu_used_cores: Array<number | null>;
+    /**
+     * Memory Used Bytes
+     */
+    memory_used_bytes: Array<number | null>;
+};
+
+/**
  * ContainerUsage
  */
 export type ContainerUsage = {
@@ -330,14 +401,7 @@ export type EngineConnection = {
  * EngineJobReport
  */
 export type EngineJobReport = {
-    /**
-     * Working Share
-     */
-    working_share: number | null;
-    /**
-     * Steps
-     */
-    steps: Array<StepSummary>;
+    window: JobWindow | null;
     /**
      * Graded
      */
@@ -351,9 +415,36 @@ export type EngineJobReport = {
      */
     most_running: number;
     /**
-     * Broken Worlds
+     * Working Share
      */
-    broken_worlds: number;
+    working_share: number | null;
+    /**
+     * Worlds
+     */
+    worlds: Array<WorldCount>;
+    /**
+     * Waterfall
+     */
+    waterfall: Array<AttemptBars>;
+    /**
+     * Stages
+     */
+    stages: Array<StageTotal>;
+    /**
+     * Steps
+     */
+    steps: Array<StepSummary>;
+    pods: PodReport | null;
+    machines: MachineReport | null;
+    cost: JobCost | null;
+    /**
+     * Warnings
+     */
+    warnings: Array<WarningGroup> | null;
+    /**
+     * Problems
+     */
+    problems: Array<AttemptProblem>;
     /**
      * Attempts
      */
@@ -425,6 +516,34 @@ export type JobChoices = {
      * Tasks
      */
     tasks: Array<TaskChoice>;
+};
+
+/**
+ * JobCost
+ *
+ * An estimate: the hours that were measured times the prices.
+ */
+export type JobCost = {
+    /**
+     * Estimated Usd
+     */
+    estimated_usd: number;
+    /**
+     * Usd Per Graded Attempt
+     */
+    usd_per_graded_attempt: number | null;
+    /**
+     * Machine Hours
+     */
+    machine_hours: number;
+    /**
+     * Measured Seconds
+     */
+    measured_seconds: number;
+    /**
+     * Is Shared
+     */
+    is_shared: boolean;
 };
 
 /**
@@ -566,6 +685,30 @@ export type JobSummary = {
     cost: RecordedCost;
 };
 
+/**
+ * JobWindow
+ *
+ * From the first attempt that left the queue to the last that ended, or to now.
+ */
+export type JobWindow = {
+    /**
+     * Started At
+     */
+    started_at: string;
+    /**
+     * Ended At
+     */
+    ended_at: string;
+    /**
+     * Seconds
+     */
+    seconds: number;
+    /**
+     * Is Running
+     */
+    is_running: boolean;
+};
+
 export type JsonValue = unknown;
 
 /**
@@ -682,6 +825,43 @@ export type LiveRollout = {
 };
 
 /**
+ * MachinePods
+ */
+export type MachinePods = {
+    /**
+     * Machine
+     */
+    machine: string | null;
+    /**
+     * Pods
+     */
+    pods: number;
+};
+
+/**
+ * MachineReport
+ */
+export type MachineReport = {
+    /**
+     * Seconds
+     */
+    seconds: Array<number>;
+    /**
+     * Machines
+     */
+    machines: Array<ComputerUsage>;
+    engine_host: ComputerUsage | null;
+    /**
+     * Most Pods Running
+     */
+    most_pods_running: number | null;
+    /**
+     * Most Pods Pending
+     */
+    most_pods_pending: number | null;
+};
+
+/**
  * Performance
  *
  * What a run took. Anything it did not record is null or left out.
@@ -711,6 +891,54 @@ export type Performance = {
 };
 
 /**
+ * PodPhase
+ *
+ * In the order they happen, from the pod's creation until it is ready.
+ */
+export type PodPhase = 'Find a machine' | 'Pull the image' | 'Start the container' | 'Become ready';
+
+/**
+ * PodPhaseSummary
+ */
+export type PodPhaseSummary = {
+    phase: PodPhase;
+    time: TypicalTime | null;
+    /**
+     * Average Seconds
+     */
+    average_seconds: number | null;
+};
+
+/**
+ * PodPhaseTime
+ */
+export type PodPhaseTime = {
+    phase: PodPhase;
+    /**
+     * Seconds
+     */
+    seconds: number | null;
+};
+
+/**
+ * PodReport
+ */
+export type PodReport = {
+    /**
+     * Services
+     */
+    services: Array<ServicePods>;
+    /**
+     * Slowest
+     */
+    slowest: Array<SlowPod>;
+    /**
+     * Machines
+     */
+    machines: Array<MachinePods>;
+};
+
+/**
  * PodStart
  *
  * Seconds since the pod was created, or null where Kubernetes did not say.
@@ -720,6 +948,10 @@ export type PodStart = {
      * Pod
      */
     pod: string;
+    /**
+     * Machine
+     */
+    machine: string | null;
     /**
      * Machine Found Seconds
      */
@@ -1037,11 +1269,81 @@ export type ScreenRegion = {
 };
 
 /**
+ * ServicePods
+ *
+ * The pods of one service, such as the database, over all attempts.
+ */
+export type ServicePods = {
+    /**
+     * Service
+     */
+    service: string;
+    /**
+     * Pods
+     */
+    pods: number;
+    /**
+     * Pods Not Ready
+     */
+    pods_not_ready: number;
+    /**
+     * Phases
+     */
+    phases: Array<PodPhaseSummary>;
+    until_ready: TypicalTime | null;
+};
+
+/**
+ * SlowPod
+ */
+export type SlowPod = {
+    /**
+     * Attempt Id
+     */
+    attempt_id: string;
+    /**
+     * Service
+     */
+    service: string;
+    /**
+     * Machine
+     */
+    machine: string | null;
+    /**
+     * Phases
+     */
+    phases: Array<PodPhaseTime>;
+    /**
+     * Ready Seconds
+     */
+    ready_seconds: number;
+};
+
+/**
  * Stage
  *
  * What a running trial is busy with, in order.
  */
 export type Stage = 'starting' | 'agent' | 'grading';
+
+/**
+ * StageBar
+ */
+export type StageBar = {
+    stage: AttemptStage;
+    /**
+     * Start Seconds
+     */
+    start_seconds: number;
+    /**
+     * Seconds
+     */
+    seconds: number;
+    /**
+     * Has Ended
+     */
+    has_ended: boolean;
+};
 
 /**
  * StageTime
@@ -1055,6 +1357,23 @@ export type StageTime = {
      * Seconds
      */
     seconds: number;
+};
+
+/**
+ * StageTotal
+ *
+ * One stage, over all finished attempts together. The queue is left out.
+ */
+export type StageTotal = {
+    stage: AttemptStage;
+    /**
+     * Seconds
+     */
+    seconds: number;
+    /**
+     * Share
+     */
+    share: number;
 };
 
 /**
@@ -1188,15 +1507,6 @@ export type StepPage = {
  * One step over the attempts that finished it.
  */
 export type StepSummary = {
-    stage: AttemptStage;
-    /**
-     * Name
-     */
-    name: string;
-    /**
-     * Attempts
-     */
-    attempts: number;
     /**
      * Median Seconds
      */
@@ -1209,6 +1519,15 @@ export type StepSummary = {
      * Is Percentile
      */
     is_percentile: boolean;
+    stage: AttemptStage;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Attempts
+     */
+    attempts: number;
 };
 
 /**
@@ -1582,6 +1901,24 @@ export type TrialFile = {
 export type TrialStatus = 'passed' | 'failed' | 'no_result' | 'running' | 'cancelled';
 
 /**
+ * TypicalTime
+ */
+export type TypicalTime = {
+    /**
+     * Median Seconds
+     */
+    median_seconds: number;
+    /**
+     * Slow Seconds
+     */
+    slow_seconds: number;
+    /**
+     * Is Percentile
+     */
+    is_percentile: boolean;
+};
+
+/**
  * UnpaidAgent
  *
  * Who can do a task without calling a paid model.
@@ -1614,6 +1951,38 @@ export type ValidationError = {
     ctx?: {
         [key: string]: unknown;
     };
+};
+
+/**
+ * WarningGroup
+ *
+ * Kubernetes warnings with the same reason.
+ */
+export type WarningGroup = {
+    /**
+     * Reason
+     */
+    reason: string;
+    /**
+     * Count
+     */
+    count: number;
+    /**
+     * Attempts
+     */
+    attempts: number;
+    /**
+     * Objects
+     */
+    objects: Array<string>;
+    /**
+     * Latest Message
+     */
+    latest_message: string;
+    /**
+     * Latest At
+     */
+    latest_at: string;
 };
 
 /**
@@ -1650,6 +2019,26 @@ export type WorldChange = {
      * Seen In Passing Runs
      */
     seen_in_passing_runs: boolean | null;
+};
+
+/**
+ * WorldCount
+ *
+ * How many attempts ran and waited from this moment until the next one.
+ */
+export type WorldCount = {
+    /**
+     * Seconds
+     */
+    seconds: number;
+    /**
+     * Running
+     */
+    running: number;
+    /**
+     * Waiting
+     */
+    waiting: number;
 };
 
 export type GetEngineConnectionData = {
