@@ -18,7 +18,16 @@ SERVICE_LABEL = "rollout/service"
 TRANSLATED = {
     *("image", "build", "pull_policy", "entrypoint", "command", "environment"),
     *("healthcheck", "depends_on", "networks", "tmpfs"),
+    *("mem_limit", "cpus"),
+    "pids_limit",  # a machine's setting, which kubernetes_world.py checks
     "ports",  # only for screen agents on this machine, which a cluster does not run
+}
+# What a pod does for these values, and only for these.
+FIXED = {
+    "network_mode": "none",  # a pod in no network can reach nothing
+    "init": False,
+    "cap_drop": ["ALL"],
+    "security_opt": ["no-new-privileges:true"],
 }
 # Without a stop signal's grace, a sleeping container would take 30 seconds to end.
 STOP_SECONDS = 2
@@ -26,8 +35,16 @@ STOP_SECONDS = 2
 
 def refuse_untranslated(services: dict[str, Manifest]) -> None:
     for name, service in services.items():
-        given = {key for key, value in service.items() if value is not None}
-        if unknown := sorted(given - TRANSLATED):
+        # Pods get no swap, which Compose says by giving both limits the same value.
+        fixed = {**FIXED, "memswap_limit": service.get("mem_limit")}
+        unknown = sorted(
+            key
+            for key, value in service.items()
+            if value is not None
+            and key not in TRANSLATED
+            and (key not in fixed or value != fixed[key])
+        )
+        if unknown:
             raise ValueError(f"{name}: a cluster does not support {', '.join(unknown)}")
 
 
@@ -129,6 +146,17 @@ def pod(
         container["args"] = service["command"]
     if service.get("healthcheck"):
         container["readinessProbe"] = readiness_probe(service["healthcheck"])
+    limits = {"memory": service.get("mem_limit"), "cpu": service.get("cpus")}
+    container["resources"] = {
+        "limits": {name: str(limit) for name, limit in limits.items() if limit}
+    }
+    # Docker filters system calls unless told otherwise, and Kubernetes does not.
+    security: Manifest = {"seccompProfile": {"type": "RuntimeDefault"}}
+    if service.get("cap_drop"):
+        security["capabilities"] = {"drop": service["cap_drop"]}
+    if service.get("security_opt"):
+        security["allowPrivilegeEscalation"] = False
+    container["securityContext"] = security
     volumes = []
     for index, value in enumerate(service.get("tmpfs") or []):
         path, _, options = value.partition(":")

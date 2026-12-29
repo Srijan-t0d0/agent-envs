@@ -88,7 +88,7 @@ class ClusterSettings:
         return None if value is None else cls(**value)
 
     def check_agent(self, agent: AgentSettings) -> None:
-        if agent.kind not in {"solution", "nothing", "python", "tools"}:
+        if agent.kind not in {"solution", "nothing", "python", "tools", "desktop"}:
             raise ValueError(f"{agent.kind} runs only with Docker, not in a cluster")
 
 

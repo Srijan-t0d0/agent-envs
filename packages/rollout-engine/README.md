@@ -71,11 +71,14 @@ because that may be somebody's production cluster.
 | a network | a rule about which pods may talk; without one, a pod can reach nothing |
 | a health check | a readiness probe |
 | a file system in memory | a volume in memory |
+| limits of memory and CPU | the same limits, which are also reserved for the pod |
+| a limit of processes | `podPidsLimit` of every machine, which the engine checks |
 
 - **Each service is a pod of its own.** Containers in one pod share a network, so the
   agent could open the database and change what is graded.
-- **A setting that is not translated is refused.** That is why desktops, and agents that
-  use a screen, still need Docker.
+- **A setting that is not translated is refused.** Agents that use a browser on
+  this machine (`visual`, `browser_code`) still need Docker. The `desktop` agent does not:
+  it reaches its pod as `kubectl exec` does.
 - **Pods end by themselves** some time after the task's limits, even if the engine never
   comes back.
 - **This does not contain hostile code.** Pods share the machine's kernel. Running code

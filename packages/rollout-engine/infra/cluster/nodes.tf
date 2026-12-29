@@ -56,6 +56,7 @@ resource "aws_launch_template" "node" {
       kubelet:
         config:
           registryPullQPS: 0
+          podPidsLimit: 512 # a desktop's limit, which only a machine can set
 
     --//--
   EOT

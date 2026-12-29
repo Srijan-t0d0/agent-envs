@@ -93,6 +93,23 @@ class Cluster:
                 return
             await asyncio.sleep(POLL_SECONDS)
 
+    async def read_process_limits(self) -> dict[str, int]:
+        """How many processes each machine allows a pod; -1 is no limit."""
+
+        def read() -> dict[str, int]:
+            limits = {}
+            for node in self.core.list_node(_request_timeout=CALL_SECONDS).items:
+                name = node.metadata.name
+                answer = self.core.connect_get_node_proxy_with_path(
+                    *(name, "configz"),
+                    _preload_content=False,
+                    _request_timeout=CALL_SECONDS,
+                )
+                limits[name] = json.loads(answer.data)["kubeletconfig"]["podPidsLimit"]
+            return limits
+
+        return await asyncio.to_thread(read)
+
     async def read_pod_times(self, name: str) -> PodTimes:
         def read() -> PodTimes:
             pod = self.core.read_namespaced_pod(

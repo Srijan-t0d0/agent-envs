@@ -58,6 +58,7 @@ class KubernetesWorld(TaskWorld):
         compose = await self._read_compose()
         services = compose["services"]
         manifests.refuse_untranslated(services)
+        await self._check_process_limits(services)
         with step_timed(self.folder, Step.PUSH_IMAGES):
             image_names = await self._push_images(services)
         async with asyncio.timeout(START_SECONDS):
@@ -65,7 +66,7 @@ class KubernetesWorld(TaskWorld):
                 await self.cluster.create(manifests.namespace(self.ident))
                 # The rules come first, so no pod is ever without them.
                 await self.cluster.create(
-                    *manifests.network_policies(compose["networks"]),
+                    *manifests.network_policies(compose.get("networks") or {}),
                     *(manifests.host_name(name) for name in services),
                 )
             try:
@@ -73,6 +74,18 @@ class KubernetesWorld(TaskWorld):
             except Exception:
                 await self.save_logs()
                 raise
+
+    async def _check_process_limits(self, services: manifests.Manifest) -> None:
+        """A pod cannot have a limit of its own: its machine sets one for every pod."""
+        wanted = [limit for s in services.values() if (limit := s.get("pids_limit"))]
+        if not wanted:
+            return
+        for machine, limit in (await self.cluster.read_process_limits()).items():
+            if not 0 < limit <= min(wanted):
+                raise ValueError(
+                    f"{machine} allows a pod {limit} processes, not {min(wanted)}: "
+                    "set podPidsLimit in its kubelet"
+                )
 
     async def _read_compose(self) -> manifests.Manifest:
         """Compose itself reads the task's file, so its short forms need no parser here."""
@@ -158,9 +171,12 @@ class KubernetesWorld(TaskWorld):
             *(service, *command), write=write, write_error=lambda data: None
         )
 
-    async def _run_checked(
+    async def run_checked(
         self, service: str, *command: str, data: bytes = b"", timeout: float
     ) -> bytes:
+        if data:
+            # The input cannot be closed, so say how much of it there is.
+            command = ("sh", "-c", f'head -c {len(data)} | "$@"', "sh", *command)
         output, errors = io.BytesIO(), io.BytesIO()
         async with asyncio.timeout(timeout):
             code = await self.cluster.run(
@@ -175,7 +191,7 @@ class KubernetesWorld(TaskWorld):
         return output.getvalue()
 
     async def _run_hook(self, service: str, command: str) -> None:
-        await self._run_checked(service, "sh", "-c", command, timeout=HOOK_SECONDS)
+        await self.run_checked(service, "sh", "-c", command, timeout=HOOK_SECONDS)
 
     # Kubernetes has no copy of its own: files travel as a tar through a program's
     # input and output, which is also how "kubectl cp" does it.
@@ -189,15 +205,12 @@ class KubernetesWorld(TaskWorld):
             for target, source in sources.items():
                 archive.add(source, target.strip("/"))
         data = buffer.getvalue()
-        # The input cannot be closed, so say how much of it there is.
-        unpack = f"head -c {len(data)} | tar -xf - -C / --no-same-owner"
-        await self._run_checked(
-            service, "sh", "-c", unpack, data=data, timeout=COPY_SECONDS
-        )
+        unpack = ("tar", "-xf", "-", "-C", "/", "--no-same-owner")
+        await self.run_checked(service, *unpack, data=data, timeout=COPY_SECONDS)
 
     async def copy_out(self, service: str, source: str, target: Path) -> None:
         parent, name = posixpath.split(posixpath.normpath(source))
-        data = await self._run_checked(
+        data = await self.run_checked(
             *(service, "tar", "-cf", "-", "-C", parent, name), timeout=COPY_SECONDS
         )
         with tempfile.TemporaryDirectory(suffix=".tmp", dir=self.folder) as unpacked:

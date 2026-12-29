@@ -18,7 +18,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
-from harness.desktop import Executor
+from harness.desktop import Executor, RunInside, docker_exec
 from harness.evidence import save
 from harness.model_client import SERVICES, open_provider, pinned
 from harness.model_server import open_model_server, server_key
@@ -26,6 +26,7 @@ from harness.provider import Message, Provider, ScriptedProvider, load_script
 from rollout_engine.docker_world import DockerWorld
 from rollout_engine.evidence.agent_log import log_kept_copied
 from rollout_engine.evidence.steps import Step, step_timed
+from rollout_engine.kubernetes_world import KubernetesWorld
 from rollout_engine.open_world import open_world
 from rollout_engine.settings import AgentSettings, ClusterSettings
 from rollout_engine.task import MAIN, load_task
@@ -229,11 +230,16 @@ async def desktop(world: World) -> Message:
 
     folder = world.logs / "desktop"
     folder.mkdir()
-    assert isinstance(world.services, DockerWorld)
-    main = await world.services.container(MAIN)
-    target = TaskDesktop(
-        Executor(main, world.ident, folder, operation_timeout=20), folder
+    main = MAIN
+    run_inside: RunInside = docker_exec
+    if isinstance(world.services, KubernetesWorld):
+        run_inside = world.services.run_checked
+    elif isinstance(world.services, DockerWorld):
+        main = await world.services.container(MAIN)
+    executor = Executor(
+        main, world.ident, folder, operation_timeout=20, run_inside=run_inside
     )
+    target = TaskDesktop(executor, folder)
     await target.check()
     async with world.provider() as provider:
         return await run_desktop_agent(

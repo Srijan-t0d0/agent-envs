@@ -17,3 +17,10 @@ docker network connect kind rollout-registry 2>/dev/null || true
 docker exec rollout-control-plane sh -c '
   mkdir -p /etc/containerd/certs.d/localhost:5001
   echo "[host.\"http://rollout-registry:5000\"]" >/etc/containerd/certs.d/localhost:5001/hosts.toml'
+
+# Only a machine can limit the processes of a pod, and a desktop asks for this limit.
+docker exec rollout-control-plane sh -c '
+  grep -q ^podPidsLimit: /var/lib/kubelet/config.yaml || {
+    echo "podPidsLimit: 512" >>/var/lib/kubelet/config.yaml
+    systemctl restart kubelet
+  }'

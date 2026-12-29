@@ -37,8 +37,34 @@ def test_only_a_network_that_is_not_internal_reaches_the_internet() -> None:
 
 
 def test_a_setting_that_is_not_translated_is_refused() -> None:
-    with pytest.raises(ValueError, match="main: .* cap_drop"):
-        manifests.refuse_untranslated({"main": {"cap_drop": ["ALL"], "command": None}})
+    with pytest.raises(ValueError, match="main: .* cap_add, init$"):
+        manifests.refuse_untranslated(
+            {"main": {"cap_add": ["ALL"], "init": True, "command": None}}
+        )
+
+
+def test_swap_is_refused_because_pods_have_none() -> None:
+    limits = {"mem_limit": "1024", "memswap_limit": "1024"}
+    manifests.refuse_untranslated({"main": limits})
+    with pytest.raises(ValueError, match="memswap_limit"):
+        manifests.refuse_untranslated({"main": {**limits, "memswap_limit": "2048"}})
+
+
+def test_a_pod_keeps_the_limits_of_its_service() -> None:
+    service = {
+        "mem_limit": "1024",
+        "cpus": 2,
+        "cap_drop": ["ALL"],
+        "security_opt": ["no-new-privileges:true"],
+    }
+    made = manifests.pod("a" * 32, "main", service, "image", 60.0)
+    (container,) = made["spec"]["containers"]
+    assert container["resources"]["limits"] == {"memory": "1024", "cpu": "2"}
+    assert container["securityContext"] == {
+        "seccompProfile": {"type": "RuntimeDefault"},
+        "capabilities": {"drop": ["ALL"]},
+        "allowPrivilegeEscalation": False,
+    }
 
 
 def test_a_service_starts_after_what_it_depends_on() -> None:

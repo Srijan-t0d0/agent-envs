@@ -6,7 +6,7 @@ import math
 import os
 import sys
 from pathlib import Path
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, Protocol
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, field_validator
 
@@ -254,6 +254,23 @@ def input_args(
     return ["mousemove", str(action.x), str(action.y), "click", *click]
 
 
+class RunInside(Protocol):
+    """Run a program where the desktop is and return what it printed."""
+
+    async def __call__(
+        self, container: str, /, *args: str, data: bytes = b"", timeout: float
+    ) -> bytes: ...
+
+
+async def docker_exec(
+    container: str, *args: str, data: bytes = b"", timeout: float
+) -> bytes:
+    options = ["-i"] if data else []
+    return await command(
+        "exec", *options, container, *args, data=data or None, timeout=timeout
+    )
+
+
 class Executor:
     """Only this action surface is passed to a scripted driver."""
 
@@ -264,6 +281,7 @@ class Executor:
         artifacts: Path,
         *,
         operation_timeout: float = 5,
+        run_inside: RunInside = docker_exec,
     ) -> None:
         if not math.isfinite(operation_timeout) or operation_timeout <= 0:
             raise ValueError("invalid operation timeout")
@@ -273,6 +291,7 @@ class Executor:
             artifacts,
         )
         self.timeout = operation_timeout
+        self.run_inside = run_inside
         self.sequence = 0
         self.observations = 0
         self.stopped = False
@@ -300,13 +319,8 @@ class Executor:
             os.fsync(stream.fileno())
 
     async def guest(self, *args: str, data: bytes | None = None) -> bytes:
-        return await command(
-            "exec",
-            *(["-i"] if data is not None else []),
-            self.container,
-            *args,
-            data=data,
-            timeout=self.timeout,
+        return await self.run_inside(
+            self.container, *args, data=data or b"", timeout=self.timeout
         )
 
     async def capture(self, *, role: ObservationRole = "step") -> str:
