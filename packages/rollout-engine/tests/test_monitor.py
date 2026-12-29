@@ -70,5 +70,5 @@ def test_each_part_fails_alone_and_a_warning_is_saved_once_per_count(
         "attempt_id": ATTEMPT_ID,
         "object": "pod/app",
         "reason": "Unhealthy",
-        "message": "x" * 500,
+        "message": "x" * 1024,
     }

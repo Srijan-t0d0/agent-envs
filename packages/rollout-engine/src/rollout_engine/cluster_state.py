@@ -8,7 +8,7 @@ from rollout_engine.evidence.computer_usage import ComputerUsage
 from rollout_engine.world import read_attempt_id
 
 # Events hold text from outside, such as what a task's own programs printed.
-LONGEST_MESSAGE = 500
+LONGEST_MESSAGE = 1024
 
 
 @dataclass(frozen=True, kw_only=True)
