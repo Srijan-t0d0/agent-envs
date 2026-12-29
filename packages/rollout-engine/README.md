@@ -215,7 +215,7 @@ takes little with it:
 | `attempt.json` | at every step; the grade is final once `state` is `terminal` |
 | `progress.jsonl` | when a stage starts |
 | `steps.jsonl` | when a step ends, also if it failed: its name, start and seconds |
-| `pods.jsonl` | in a cluster, once the pods are ready: how long each took to start |
+| `pods.jsonl` | in a cluster, once the pods are ready: each one's machine and how long it took to start |
 | `resources.jsonl` | every second while the agent runs: CPU time and memory of each container |
 | `agent/output.txt` | as the agent prints it |
 | `agent/episode.jsonl` | for `tools`, copied out of the container every 3 seconds |
@@ -241,6 +241,29 @@ names are in `evidence/steps.py`. The engine and the agent's process both add to
 The dashboard draws both: see
 [where an attempt's time went](../dashboard/README.md#where-an-attempts-time-went).
 
+### How busy the machines were
+
+While `run` works, it also fills `monitor/` in the engine's root, for all attempts
+together. A cluster forgets this as soon as it is destroyed.
+
+| File | Written |
+| --- | --- |
+| `monitor/samples.jsonl` | about every 5 seconds: the CPU and memory of each machine and of this computer, and how many of the attempts' pods wait or run |
+| `monitor/warnings.jsonl` | for each warning of the cluster, such as `FailedScheduling`, and again when it happens more often |
+| `monitor/prices.json` | at the start, if you give `--machine-usd-per-hour` and `--cluster-usd-per-hour` |
+
+- **`null` means that it could not be read.** The monitor goes on, and never stops or
+  fails an attempt.
+- **With Docker there are no machines or pods,** so only this computer is measured.
+- **A machine's CPU and memory come from its kubelet,** through the cluster's API. No
+  metrics-server is needed, but your login must be allowed to `get` `nodes/proxy`.
+- **The kubelet measures only every 10 to 20 seconds,** so some samples repeat the last.
+- **Warnings are of the whole cluster.** `attempt_id` is `null` if one is not about an
+  attempt. Those from up to an hour before the run can be there too, with their own time.
+  One that comes and goes between two samples is missed.
+
+### Keep a copy elsewhere
+
 If this machine can disappear too, add `--evidence-bucket NAME` to `attempt` or `run`. It
 uploads the folder to `attempts/ID/` in that S3 bucket every 5 seconds and once at the
 end. It needs the `s3` extra, and finds AWS credentials the way the AWS tools do.
@@ -251,6 +274,9 @@ end. It needs the `s3` extra, and finds AWS credentials the way the AWS tools do
   one fails, `upload_error` says so, and the files are still in the folder.
 - **Uploads are not checked for secrets**, as `export` does. Links, hidden files outside
   `artifacts/` and the harness's own wheel are left out.
+- **`run` also uploads `monitor/`,** every 30 seconds and at the end, to
+  `monitor/ROOT-STARTED/`, such as `monitor/engine-20261229T091406Z/samples.jsonl`. A
+  second `run` on the same root gets a new place, with the lines of the first one too.
 
 ## What rebuilding it took
 
@@ -275,12 +301,14 @@ what happens when something goes wrong:
 | `world.py` | what every world can do, and saving its final state |
 | `docker_world.py` | a world on this machine, through Docker Compose |
 | `kubernetes_world.py`, `cluster.py` | a world in a cluster; only `cluster.py` uses the Kubernetes SDK |
+| `cluster_state.py` | what a whole cluster says about its machines, pods and warnings |
 | `manifests.py`, `images.py` | translate the Compose file; send images to the cluster |
 | `agent.py` | run the agent, in a process of its own |
 | `attempt.py` | the order of the steps |
 | `rollouts.py` | run attempts for a trainer, and return rewards and tokens |
 | `evidence/progress.py`, `evidence/resources.py`, `evidence/agent_log.py` | save the stages, the CPU and memory, and the agent's log as they happen |
 | `evidence/steps.py`, `pod_times.py` | save how long each step took, and how each pod started |
+| `evidence/monitor.py`, `evidence/computer_usage.py` | save how busy the machines and this computer are, and the cluster's warnings |
 | `evidence/store.py`, `evidence/upload.py` | keep a copy of the folder elsewhere |
 | `evidence/s3_store.py` | that copy in S3; only this file uses the AWS SDK |
 | `receipt.py`, `processes.py` | write down what was started, and stop it |

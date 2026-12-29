@@ -52,6 +52,11 @@ class S3EvidenceStore(EvidenceStore):
             Body=receipt,
         )
 
+    async def save_monitor(self, run_name: str, folder: Path) -> None:
+        for file in list_evidence(folder):
+            relative_path = file.relative_to(folder).as_posix()
+            await self._upload_if_changed(f"monitor/{run_name}/{relative_path}", file)
+
     async def _upload_if_changed(self, key: str, file: Path) -> None:
         try:
             status = file.lstat()

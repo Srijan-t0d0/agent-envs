@@ -69,6 +69,13 @@ def test_an_attempt_nobody_saved_has_no_result() -> None:
     assert asyncio.run(S3EvidenceStore(FakeS3(), "b").load_result("one")) is None
 
 
+def test_the_monitor_has_a_place_of_its_own(tmp_path: Path) -> None:
+    (tmp_path / "samples.jsonl").write_text("{}\n")
+    s3 = FakeS3()
+    asyncio.run(S3EvidenceStore(s3, "evidence").save_monitor("run", tmp_path))
+    assert s3.objects == {"monitor/run/samples.jsonl": b"{}\n"}
+
+
 def test_links_and_our_own_leftovers_stay_here(tmp_path: Path) -> None:
     folder = tmp_path / "attempt"
     for name in ("wheel/harness.whl", "agent/.password", "agent/outcome.tmp"):

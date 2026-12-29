@@ -1,5 +1,6 @@
 """What to run: which agent, and the jobs that combine agents with tasks."""
 
+import math
 from dataclasses import asdict, dataclass, fields
 from pathlib import Path
 from typing import Any
@@ -89,6 +90,19 @@ class ClusterSettings:
     def check_agent(self, agent: AgentSettings) -> None:
         if agent.kind not in {"solution", "nothing", "python", "tools"}:
             raise ValueError(f"{agent.kind} runs only with Docker, not in a cluster")
+
+
+@dataclass(frozen=True, kw_only=True)
+class Prices:
+    """What a cluster costs while it exists, whether or not attempts run."""
+
+    machine_usd_per_hour: float  # for each machine
+    cluster_usd_per_hour: float  # for the cluster itself, without its machines
+
+    def __post_init__(self) -> None:
+        for price in (self.machine_usd_per_hour, self.cluster_usd_per_hour):
+            if not 0 <= price < math.inf:
+                raise ValueError("a price must be a number of dollars, 0 or more")
 
 
 def plan_job(config: Any, folder: Path) -> list[tuple[str, dict[str, Any], int]]:

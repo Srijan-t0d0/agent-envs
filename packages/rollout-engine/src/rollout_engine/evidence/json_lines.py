@@ -7,7 +7,7 @@ from typing import Any
 
 
 def append_record(path: Path, **fields: Any) -> None:
-    """Write the record in one piece, with the time it was written."""
+    """Write the record in one piece. Without an "at", it gets the time of writing."""
     record = {"at": datetime.now(UTC).isoformat(), **fields}
     with path.open("a") as file:
         file.write(json.dumps(record) + "\n")

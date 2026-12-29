@@ -5,6 +5,7 @@ rest of the engine uses only what is here, so an attempt has the same steps in b
 """
 
 import json
+import re
 from abc import ABC, abstractmethod
 from collections.abc import Callable
 from pathlib import Path
@@ -20,6 +21,12 @@ HOOK_SECONDS = 90
 def project_name(ident: str) -> str:
     """Everything an attempt creates carries this name, so it can be found later."""
     return f"rollout-{ident}"
+
+
+def read_attempt_id(project: str) -> str | None:
+    """The attempt that the name belongs to, or None if it is not one of ours."""
+    found = re.fullmatch(r"rollout-([0-9a-f]{32})", project)
+    return found and found[1]
 
 
 class AgentContainerLost(Exception):
