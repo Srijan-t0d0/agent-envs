@@ -1,6 +1,6 @@
 # Run from the repository root:
 #   PYTHONPATH=evals .venv/bin/harbor run -c evals/jobs/desktop-checks.yaml
-# Build the images first: see "Desktop tasks" in evals/README.md.
+# Build the images first: see "Desktop tasks" in evals/DETAILS.md.
 # Offline checks, no model calls. Expected rewards on both tasks: good script 1,
 # near miss 0, oracle (solution/solve.sh) 1, nop 0.
 jobs_dir: runs/desktop-harbor/jobs

@@ -10,12 +10,10 @@ results/
 runs/
 jobs/
 !evals/jobs/
-.local/chatter-ui/
-.local/chatter-rollout/
+.local/
+.ua/
+.DS_Store
 !packages/rollout-engine/jobs/
-.local/chatter-comparison/
-.local/chatter-operational-*/
-.local/docker-sandboxes/
 # Generated desktop evidence; keep source, probe scripts and reports visible.
 /packages/harness/reports/desktop-evidence/
 /packages/harness/reports/desktop-topology-evidence/

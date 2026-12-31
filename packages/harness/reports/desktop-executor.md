@@ -2,6 +2,9 @@
 
 **Result: scripted executor/lifecycle proof passed. No model ability is claimed.**
 
+The evidence is not in git. File names below are inside `desktop-evidence/`, a folder on the
+machine where the checks ran.
+
 Date: 2026-11-12. Worktree:
 a separate git worktree, branch `desktop-executor`,
 base `fdc893c`.
@@ -91,7 +94,7 @@ that revision, including X11/scrot plumbing and its scaling path. This fixture
 uses neither its shell interface/scaling nor passwordless sudo/provider policy.
 Harbor upstream docs/source were inspected at
 `feea734de84bf2479b329dc6315a6d98d1596f4f`; runtime code came from installed 0.25.0.
-See [network research](desktop-network-research.md) for source links.
+See [network research](../../../docs/history/desktop-network-research.md) for source links.
 
 ## Exact proof command and result
 
@@ -112,26 +115,27 @@ sh packages/harness/desktop_firewall/build.sh
 
 **Exit 0:** acceptance passed, failure matrix passed, final owned-resource audit
 empty. The safe evidence copy is
-[`desktop-evidence/verified/check.json`](desktop-evidence/verified/check.json).
+`verified/check.json`.
 Original private runs retain observer passwords; the saved report copy excludes
 every `.observer-password` file.
 
 ## Readable trajectory: A
 
-Attempt `aef74c94fcb04913991db1724162b1b9`.
-[Action JSONL](desktop-evidence/verified/acceptance/aef74c94fcb04913991db1724162b1b9/trajectory.jsonl).
+Attempt `aef74c94fcb04913991db1724162b1b9`. Its files are in
+`verified/acceptance/aef74c94fcb04913991db1724162b1b9/`.
+Action JSONL (`trajectory.jsonl`).
 Every image is whole-display 1280×720, `desktop_pixels`, without resampling.
 
 | Sequence | Executor action | Observation |
 | --- | --- | --- |
-| 0 | Trusted setup: blank editor at fixed position | [Initial](desktop-evidence/verified/acceptance/aef74c94fcb04913991db1724162b1b9/obs-0001.png) |
-| 1 | Click editor content `(200,180)` | [Focused](desktop-evidence/verified/acceptance/aef74c94fcb04913991db1724162b1b9/obs-0002.png) |
-| 2 | Literal synthetic note, including quotes/newlines/Unicode | [Typed](desktop-evidence/verified/acceptance/aef74c94fcb04913991db1724162b1b9/obs-0003.png) |
-| 3 | Ctrl+S | [Native Save As dialog](desktop-evidence/verified/acceptance/aef74c94fcb04913991db1724162b1b9/obs-0004.png) |
-| 4 | Type `/workspace/note.txt` into Name | [Path entered](desktop-evidence/verified/acceptance/aef74c94fcb04913991db1724162b1b9/obs-0005.png) |
-| 5 | Click native Save `(1047,692)` | [Saved editor](desktop-evidence/verified/acceptance/aef74c94fcb04913991db1724162b1b9/obs-0006.png) |
-| 6 | Wait 500 ms | [Settled](desktop-evidence/verified/acceptance/aef74c94fcb04913991db1724162b1b9/obs-0007.png) |
-| Final | Drain action lock, final capture, freeze writers | [Final](desktop-evidence/verified/acceptance/aef74c94fcb04913991db1724162b1b9/obs-0008.png) |
+| 0 | Trusted setup: blank editor at fixed position | Initial (`obs-0001.png`) |
+| 1 | Click editor content `(200,180)` | Focused (`obs-0002.png`) |
+| 2 | Literal synthetic note, including quotes/newlines/Unicode | Typed (`obs-0003.png`) |
+| 3 | Ctrl+S | Native Save As dialog (`obs-0004.png`) |
+| 4 | Type `/workspace/note.txt` into Name | Path entered (`obs-0005.png`) |
+| 5 | Click native Save `(1047,692)` | Saved editor (`obs-0006.png`) |
+| 6 | Wait 500 ms | Settled (`obs-0007.png`) |
+| Final | Drain action lock, final capture, freeze writers | Final (`obs-0008.png`) |
 
 Pixel changes after literal type, the save shortcut and native Save click were
 asserted and saved in `visible-changes.json`. No screenshot substitutes for grading.
@@ -149,15 +153,15 @@ Quoted: "hello" and 'world'.
 Unicode: café — 日本語
 ```
 
-It includes the final LF. [Independent grade](desktop-evidence/verified/acceptance/aef74c94fcb04913991db1724162b1b9/grade.json)
+It includes the final LF. Independent grade (`grade.json`)
 is **pass**, not an inference from the editor title. Some CJK glyphs render as
 fallback boxes in this minimal image; the Japanese UTF-8 bytes are correct.
 
 ## Negative controls and paired worlds
 
-[Acceptance receipt](desktop-evidence/verified/acceptance/acceptance.json).
+Acceptance receipt (`verified/acceptance/acceptance.json`).
 Full container/network/reader identities are in each `attempt.json` and the
-[all-attempt resource audit](desktop-evidence/resource-audit.json).
+all-attempt resource audit (`resource-audit.json`).
 
 | World/control | Attempt | Result |
 | --- | --- | --- |
@@ -198,7 +202,7 @@ not a comprehensive hostile-code penetration test. See A `isolation.json` and
 
 ## Failure handling
 
-[Final matrix](desktop-evidence/verified/failures/failure-matrix.json).
+Final matrix (`verified/failures/failure-matrix.json`).
 
 | Case | Input outcome | Final image | Writers frozen / grading | Removal |
 | --- | --- | --- | --- | --- |
@@ -277,7 +281,7 @@ cleanup, not guaranteed startup under arbitrary host load.
 
 ## Final resource audit and limits
 
-[Audit](desktop-evidence/resource-audit.json) inventories 70 desktop lifecycle
+Audit (`resource-audit.json`) inventories 70 desktop lifecycle
 receipts across development and checks. It finds **zero** remaining owned
 containers, networks or volumes for `harness.desktop`, `desktop.probe` and
 `desktop.harbor-probe`. Per-attempt tmpfs disappears with container removal.

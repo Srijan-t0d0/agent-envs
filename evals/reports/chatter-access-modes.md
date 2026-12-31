@@ -1,6 +1,6 @@
 # Chatter access modes: visual, browser code and MCP
 
-Date: 2026-12-14. Base commit `1fb308b` with uncommitted working-tree changes.
+Date: 2026-12-14. Base commit `7fe5d2d` with uncommitted working-tree changes.
 
 All 27 paid trials passed the independent SQL grade and completed cleanup.
 That is 3 tasks × 3 modes × 3 trials, each with a fresh owned world, acting as

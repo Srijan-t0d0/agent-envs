@@ -3,6 +3,10 @@
 A Slack-compatible workspace for reinforcement-learning tasks: a FastAPI app over
 a seeded Postgres database. [SPEC.md](SPEC.md) describes the wire contract.
 
+<img alt="The Chatter web app, open on the general channel" src="../../docs/media/chatter.png" width="100%">
+
+This is its [web app](../../apps/chatter-web/README.md), signed in as Ana.
+
 - `chatter.api.create_app(url)` serves Slack's Web API at `/api/{method}`. Its
   `METHODS` table lists every method: conversations, chat, reactions, users,
   files, search, stars, pins, reminders and more.
@@ -28,10 +32,10 @@ Some rules are not the same everywhere. They stay as they are because recorded
 evaluations ran against them, and changing what agents see would make new runs
 hard to compare.
 
-- **Names in the web app:** most views follow the display-name preference, but
+- In the web app, most views follow the display-name preference, but
   Search, Files, Sent and message editing always prefer the display name, while
   Drafts and Scheduled show the real name.
-- **Named group DMs:** Files, Later and Activity ignore the group's name.
-- **Times:** the Sent list always uses the 12-hour clock.
-- **API arguments:** some methods accept numbers sent as text and others refuse
+- Files, Later and Activity ignore the name of a named group DM.
+- The Sent list always uses the 12-hour clock.
+- Some API methods accept numbers sent as text and others refuse
   them, and an empty `user` means "me" in some methods and an error in others.

@@ -1,16 +1,20 @@
-"""Draw the two animated README pictures: one trial in Harbor, one attempt in the engine.
+"""Draw the animated README pictures: a trial in Harbor, and attempts in the engine.
 
     uv run python docs/diagrams/lifecycles.py
 
-Each picture has six steps. An element names the steps in which it shows. Readers who
-turn motion off see the elements marked `still`, with all six captions.
+Each picture has six steps. An element names the steps in which it shows. The elements
+marked `still` make up an overview. It opens the loop, so the picture is never empty,
+and it is all that readers who turn motion off see.
 """
 
 from html import escape
 from pathlib import Path
+from textwrap import wrap
 
 STEP_SECONDS = 4
 STEPS = 6
+PHASES = STEPS + 1  # the overview comes first
+TEXT_SCALE = 1.17
 FONT = "-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif"
 MONO = "ui-monospace,SFMono-Regular,Menlo,Consolas,monospace"
 LIGHT = {
@@ -43,13 +47,26 @@ class Picture:
 
     def show(self, steps: range, content: str, *, still: bool = False) -> None:
         """Show content during these steps (1 to 6), fading in and out."""
-        name = f"s{steps.start}_{steps.stop}"
-        start = 100 * (steps.start - 1) / STEPS
-        end = 100 * (steps.stop - 1) / STEPS
+        name = f"s{steps.start}_{steps.stop}" + ("_still" if still else "")
+        start = 100 * steps.start / PHASES
+        end = 100 * steps.stop / PHASES
+        opening = 100 / PHASES
+        if not still:
+            frames = f"0%,{start:.1f}%{{opacity:0}}{start + 1.2:.1f}%"
+        elif steps.start == 1:
+            frames = "0%"
+        else:
+            frames = (
+                f"0%,{opening - 1:.1f}%{{opacity:1}}{opening:.1f}%,{start:.1f}%"
+                f"{{opacity:0}}{start + 1.2:.1f}%"
+            )
+        if steps.stop > STEPS and still:
+            frames += ",100%{opacity:1}"
+        else:
+            frames += f",{end - 0.8:.1f}%{{opacity:1}}{end:.1f}%,100%{{opacity:0}}"
         self.styles[name] = (
-            f"@keyframes {name}{{0%,{start:.1f}%{{opacity:0}}"
-            f"{start + 1.5:.1f}%,{end - 1:.1f}%{{opacity:1}}{end:.1f}%,100%{{opacity:0}}}}"
-            f".{name}{{animation:{name} {STEP_SECONDS * STEPS}s linear infinite}}"
+            f"@keyframes {name}{{{frames}}}"
+            f".{name}{{animation:{name} {STEP_SECONDS * PHASES}s linear infinite}}"
         )
         hidden = "" if still else " moving"
         self.parts.append(f'<g class="{name}{hidden}">{content}</g>')
@@ -64,7 +81,7 @@ class Picture:
         weight: int = 400, middle: bool = False, mono: bool = False,
     ) -> str:  # fmt: skip
         return (
-            f'<text x="{x}" y="{y}" font-size="{size}" font-weight="{weight}"'
+            f'<text x="{x}" y="{y}" font-size="{size * TEXT_SCALE:.1f}" font-weight="{weight}"'
             f' fill="{self.colors[color]}"'
             + (' text-anchor="middle"' if middle else "")
             + (' class="mono"' if mono else "")
@@ -121,25 +138,26 @@ class Picture:
         )
 
     def svg(self) -> str:
-        width, top = 1120, 412
-        column = (width - 40) / STEPS
+        width, top, columns = 1120, 400, 3
+        column, row = (width - 34) / columns, 82
+        height = top + 2 * row + 8
         strip = []
         for index, caption in enumerate(self.captions):
-            x = 20 + index * column
-            lines = caption.split("\n")
-            words = "".join(
-                self.text(x + 12, top + 46 + 17 * i, line, size=12.5)
-                for i, line in enumerate(lines)
-            )
-            number = self.text(x + 12, top + 24, str(index + 1), size=14, weight=700)
+            x = 20 + index % columns * column
+            y = top + index // columns * row
+            frame = f'x="{x}" y="{y}" width="{column - 6}" height="{row - 6}" rx="8"'
             strip.append(
-                self.box(x + 3, top, column - 6, 98, fill="group") + number + words
+                f'<rect {frame} fill="{self.colors["group"]}"'
+                f' stroke="{self.colors["line"]}" stroke-width="1.3"/>'
+                + self.text(x + 14, y + 32, str(index + 1), size=16, weight=700)
+                + "".join(
+                    self.text(x + 36, y + 31 + 22 * i, line, size=13.7)
+                    for i, line in enumerate(wrap(caption.replace("\n", " "), 39))
+                )
             )
-        for index in range(STEPS):
             self.show(
                 range(index + 1, index + 2),
-                f'<rect x="{23 + index * column}" y="{top}" width="{column - 6}"'
-                f' height="98" rx="8" fill="none" stroke="{self.colors["blue"]}"'
+                f'<rect {frame} fill="none" stroke="{self.colors["blue"]}"'
                 ' stroke-width="2.5"/>',
             )
         heads = "".join(
@@ -157,8 +175,8 @@ class Picture:
             "{*{animation:none!important}.moving{opacity:0}}"
         )
         return (
-            f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} 530"'
-            f' width="{width}" height="530" role="img" aria-label="{escape(self.title)}">'
+            f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}"'
+            f' width="{width}" height="{height}" role="img" aria-label="{escape(self.title)}">'
             f"<title>{escape(self.title)}</title><style>{css}</style><defs>{heads}</defs>"
             + self.text(20, 34, self.title, size=18, weight=700)
             + "".join(strip)
@@ -307,7 +325,7 @@ def engine(colors: dict[str, str]) -> str:
     for index, note in enumerate(notes):
         p.show(
             range(2, 7),
-            f'<text x="596" y="{152 + 22 * index}" font-size="11.5" xml:space="preserve"'
+            f'<text x="596" y="{152 + 22 * index}" font-size="12" xml:space="preserve"'
             f' class="mono" fill="{colors["text"]}">{note}</text>',
             still=True,
         )
@@ -343,14 +361,108 @@ def engine(colors: dict[str, str]) -> str:
     p.show(range(6, 7), p.container(*agent, "agent", "", state="removed"))
     p.show(range(6, 7), p.container(*world, "app, db", "", state="removed"))
     p.always(
-        p.text(576, 350, "If nothing goes wrong it ends like Harbor: stop the agent, save, grade, remove.",
-               size=12, color="soft")
+        p.text(576, 342, "If nothing goes wrong, it ends like Harbor:", size=12, color="soft")
+        + p.text(576, 361, "stop the agent, save, grade, remove.", size=12, color="soft")
     )  # fmt: skip
+    return p.svg()
+
+
+def cluster(colors: dict[str, str]) -> str:
+    p = Picture(
+        "One attempt in my rollout engine, on Kubernetes",
+        [
+            "The engine takes an\nattempt from its queue\nand makes a namespace.",
+            "Network rules come\nfirst, so no pod is ever\nwithout them.",
+            "Each service gets a pod,\nafter the ones it needs\nare ready.",
+            "The agent works. It can\nreach its tools, but not\nthe app or the database.",
+            "The agent's pod is\ndeleted. Only then is the\nfinal state saved.",
+            "A grader with no network\ngives the reward. Then the\nnamespace is deleted.",
+        ],
+        colors,
+    )
+    p.always(p.box(20, 60, 220, 150))
+    p.always(p.text(36, 88, "Rollout engine", weight=600, size=14))
+    for index, line in enumerate(
+        ("Python, asyncio", "Kubernetes SDK", "SQLite queue, retries", "crash recovery")
+    ):
+        p.always(p.text(36, 114 + 20 * index, line, color="soft", size=12.5))
+    p.always(p.group(300, 60, 500, 320, "Namespace rollout-3f9c…"))
+    p.always(p.group(840, 60, 260, 320, "The attempt's folder"))
+    p.show(range(1, 4), p.arrow("M240 135H294"), still=True)
+
+    for index, (name, note) in enumerate(
+        (
+            ("closed", "nothing may talk to anything"),
+            ("network-default", "main and mcp-server, internet"),
+            ("network-world", "mcp-server, app and db"),
+        )
+    ):
+        p.show(range(2, 3), p.file(437, 110 + 54 * index, name, note))
+
+    main, tools, db, app = (320, 104), (570, 104), (320, 206), (570, 206)
+    pods = (
+        (db, "db", "started 1st", "Postgres, seeded"),
+        (app, "app", "started 2nd", "Chatter's API"),
+        (tools, "mcp-server", "started 3rd", "the agent's tools"),
+        (main, "main", "started 4th", "the agent"),
+    )
+    for place, name, order, role in pods:
+        last = 5 if name == "main" else 7
+        p.show(range(3, 4), p.container(*place, name, order))
+        p.show(range(4, last), p.container(*place, name, role), still=True)
+    p.show(range(5, 7), p.container(*main, "main", "", state="removed"))
+    p.show(
+        range(4, 5),
+        p.arrow("M530 133H564") + p.arrow("M675 162V200") + p.arrow("M570 235H536"),
+        still=True,
+    )
+    p.show(
+        range(4, 5),
+        f'<path d="M425 162V206" stroke="{colors["red"]}" stroke-width="2"'
+        ' stroke-dasharray="4 4"/>'
+        + p.text(425, 190, "✕", size=17, color="red", weight=700, middle=True)
+        + p.text(438, 189, "no rule, no way in", size=12, color="red"),
+        still=True,
+    )
+
+    p.show(
+        range(4, 7), p.file(857, 100, "episode.jsonl", "what the agent did"), still=True
+    )
+    p.show(
+        range(5, 7), p.file(857, 148, "baseline.json", "the world before"), still=True
+    )
+    p.show(
+        range(5, 7), p.file(857, 196, "final-state.json", "the world after"), still=True
+    )
+    p.show(range(5, 6), p.arrow("M780 235H820V216H851", color="green"))
+    p.show(
+        range(6, 7),
+        p.box(570, 296, 210, 58, line="green", thick=2)
+        + p.text(675, 321, "grader", weight=600, middle=True, size=14)
+        + p.text(675, 340, "a pod in no network", size=12, color="soft", middle=True)
+        + p.arrow("M857 222H820V312H786", color="green")
+        + p.arrow("M780 336H851", color="green"),
+    )
+    p.show(
+        range(6, 7),
+        p.box(857, 306, 226, 50, line="green", thick=2)
+        + p.text(
+            970, 337, "reward: 1", weight=700, color="green", size=16, middle=True
+        ),
+        still=True,
+    )
+    p.always(p.text(316, 318, "No pod gets a login for", size=12, color="soft"))
+    p.always(p.text(316, 335, "the cluster, and each one", size=12, color="soft"))
+    p.always(p.text(316, 352, "ends at a deadline.", size=12, color="soft"))
     return p.svg()
 
 
 if __name__ == "__main__":
     folder = Path(__file__).parent
-    for name, draw in (("harbor-trial", harbor), ("engine-attempt", engine)):
+    for name, draw in (
+        ("harbor-trial", harbor),
+        ("engine-attempt", engine),
+        ("engine-cluster", cluster),
+    ):
         for mode, colors in (("light", LIGHT), ("dark", DARK)):
             (folder / f"{name}-{mode}.svg").write_text(draw(colors))
