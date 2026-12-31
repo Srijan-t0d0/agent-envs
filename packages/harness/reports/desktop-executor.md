@@ -2,6 +2,8 @@
 
 **Result: scripted executor/lifecycle proof passed. No model ability is claimed.**
 
+The links into `desktop-evidence/` work only where the checks ran: git does not keep that folder.
+
 Date: 2026-11-12. Worktree:
 a separate git worktree, branch `desktop-executor`,
 base `fdc893c`.
@@ -91,7 +93,7 @@ that revision, including X11/scrot plumbing and its scaling path. This fixture
 uses neither its shell interface/scaling nor passwordless sudo/provider policy.
 Harbor upstream docs/source were inspected at
 `feea734de84bf2479b329dc6315a6d98d1596f4f`; runtime code came from installed 0.25.0.
-See [network research](desktop-network-research.md) for source links.
+See [network research](../../../docs/history/desktop-network-research.md) for source links.
 
 ## Exact proof command and result
 

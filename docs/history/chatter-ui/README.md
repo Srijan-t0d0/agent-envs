@@ -454,7 +454,7 @@ advanced, and no commit was made.
 - [`verticals/02-message-lifecycle.md`](verticals/02-message-lifecycle.md): message lifecycle implementation evidence and remaining gaps.
 - [`comparison/report.md`](comparison/report.md): implementation results, measured visual matches/gaps, 12 browser tests, 550 backend tests and exact final verification commands.
 - [`comparison/states/`](comparison/states/): reviewed local screenshots and measurements for all five workflow states, plus a narrow supplemental check.
-- [`../../apps/chatter-web/README.md`](../../apps/chatter-web/README.md): frontend install/start/stop/reset instructions and bootstrap contract.
+- [`../../apps/chatter-web/README.md`](../../../apps/chatter-web/README.md): frontend install/start/stop/reset instructions and bootstrap contract.
 - `reference/`: reserved for source material cleared for redistribution; no source pack is published here yet.
 - `../../.local/chatter-ui/`: ignored scratch space for source captures, source/local difference images, raw test logs and sensitive diagnostics. Never stage its contents.
 

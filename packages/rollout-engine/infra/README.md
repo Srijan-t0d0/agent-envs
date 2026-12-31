@@ -1,8 +1,9 @@
 # One session on EKS
 
 Terraform for a cluster that lives for a few hours: 10, 50 and then 100 attempts, for less
-than $10. **None of this has been applied yet.** It is validated, and what only a real run
-can show is [listed at the end](#not-proven-until-the-first-session).
+than $10. The cluster has been used once, for
+[20 attempts, 6 at a time](../reports/aws-run.md). The larger runs, and the parts
+[listed at the end](#not-proven-yet), have not been tried.
 
 | Folder | What it makes | Lifetime |
 | --- | --- | --- |
@@ -15,7 +16,7 @@ needs it.
 
 ## Before the day
 
-**Ask for more machines.** A new AWS account may run
+Ask for more machines. A new AWS account may run
 [5 vCPUs](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-on-demand-instances.html#ec2-on-demand-instances-limits),
 and one of these machines has 8. The engine's own machine has 8 as well. Without a higher
 limit, not even the first one starts. Limits are per region:
@@ -27,7 +28,7 @@ aws service-quotas request-service-quota-increase --region ap-south-1 --service-
   --quota-code L-1216C47A --desired-value 64             # may take days
 ```
 
-**Use a named login.** The engine starts its agents without your environment, except for
+Use a named login. The engine starts its agents without your environment, except for
 `AWS_PROFILE`.
 
 | Login | Works |
@@ -221,7 +222,8 @@ echo "my_address = \"$(curl -4 -s https://checkip.amazonaws.com)/32\"" >$infra/c
 terraform -chdir=$infra/cluster apply -target=aws_eks_cluster.rollout
 ```
 
-**Then ask AWS, not Terraform, whether anything is left.** All of these must be empty:
+Then ask AWS whether anything is left, because Terraform only knows what it made itself.
+All of these must be empty:
 
 ```sh
 tag=Name=tag:Project,Values=rollout-engine
@@ -272,36 +274,36 @@ how long creating and destroying take. The cluster is billed during both.
 
 ## Why it is built this way
 
-- **Isolation is switched on before the first machine exists.** The network plugin enforces
+- Isolation is switched on before the first machine exists. The network plugin enforces
   NetworkPolicy only with `enableNetworkPolicy`, so it is fixed in `cluster.tf`, has no
   variable, and the machines wait for it.
-- **Strict mode closes a gap at the start of a pod.** By default a new pod
+- Strict mode closes a gap at the start of a pod. By default a new pod
   [may talk to everything until its rules arrive](https://docs.aws.amazon.com/eks/latest/userguide/cni-network-policy-configure.html#cni-network-policy-configure-policy).
   In strict mode it may talk to nothing. The cluster's name server is then closed too, so
   Terraform opens it with a rule of its own.
-- **Service names must differ before their last hyphen.** The plugin gives pods of one
+- Service names must differ before their last hyphen. The plugin gives pods of one
   namespace on one machine
   [the same rules](https://docs.aws.amazon.com/eks/latest/userguide/cni-network-policy.html#cni-network-policy-considerations)
   if their names match up to there: `app-db` and `app-web` would share. No task has such
   names today, and the engine does not check it.
-- **110 pods on a machine need prefix delegation.** With single addresses an `m7g.2xlarge`
+- 110 pods on a machine need prefix delegation. With single addresses an `m7g.2xlarge`
   holds 58. 110 is
   [the cap](https://docs.aws.amazon.com/eks/latest/userguide/choosing-instance-type.html#max-pods-precedence)
   for managed machines with fewer than 30 vCPUs.
-- **8 vCPUs, because of the health checks.** Two of an attempt's services start a Python
+- The machines have 8 vCPUs because of the health checks. Two of an attempt's services start a Python
   program every second. That took 0.036 CPU seconds on an M-series Mac, without the cost of
   entering the container. 5 machines give an attempt 0.4 vCPU and 1.6 GB; what it really
   needs is not measured.
-- **No NAT gateway**, because it is billed by the hour. The machines have public addresses, and their security group lets
+- There is no NAT gateway, because it is billed by the hour. The machines have public addresses, and their security group lets
   nothing in from outside.
-- **Pods cannot take the machine's credentials.** The metadata service answers only one hop
+- Pods cannot take the machine's credentials. The metadata service answers only one hop
   away, which a pod is not. The engine's own rules block its address as well.
 
-## Not proven until the first session
+## Not proven yet
 
-- The deadline: whether AWS accepts the names in all three calls. Let it end the first session,
+- The deadline: whether AWS accepts the names in all three calls. Let it end a session,
   with `-var hours_to_live=1` or by waiting, before relying on it.
-- Isolation with the EKS network plugin, pushing images to ECR, and uploading to S3.
-- node-exporter on EKS, and whether that kernel counts how long things waited.
+- Isolation with the EKS network plugin: no result of the check was saved.
+- Uploading to S3.
 - The engine's machine: its setup, its way to the pods, and how many agents it holds.
-- More than 3 attempts at once, on the cluster or on your own machine.
+- More than 6 attempts at once on EKS, or more than one machine.

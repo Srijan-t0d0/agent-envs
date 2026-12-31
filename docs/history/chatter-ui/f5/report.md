@@ -73,4 +73,4 @@ emulation usability, not real-mobile or pixel-identical source fidelity.
 
 Search, DMs, files, settings, editing/deletion, realtime delivery, rich text,
 production login and generated frontend wire types remain deferred. Start/reset
-instructions are in the [frontend README](../../../apps/chatter-web/README.md).
+instructions are in the [frontend README](../../../../apps/chatter-web/README.md).

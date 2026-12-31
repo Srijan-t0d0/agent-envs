@@ -6,6 +6,8 @@ issues through seven MCP tools, and the grader reads Gitea's own database.
 
 All people and issues are made up. The world's date is fixed at 15 October 2026.
 
+<img alt="The issue list of the weekly-review world in Gitea" src="../../docs/media/gitea.png" width="100%">
+
 ## Tasks
 
 | Task | What makes it hard |
@@ -48,13 +50,13 @@ agent container ──MCP──> tools container ──API──> Gitea containe
                          holds the token          no route to the agent or internet
 ```
 
-- **Reset.** The world is seeded once, while the image is built, and each trial
+- The world is seeded once, while the image is built, and each trial
   starts from a fresh container.
-- **Seeding** uses Gitea's API, so every row is one Gitea made itself. The API stamps
+- Seeding uses Gitea's API, so every row is one Gitea made itself. The API stamps
   rows with the current time, so the dates are corrected afterwards in SQL.
-- **Access.** The token belongs to one maintainer and allows only writing issues and
+- The token belongs to one maintainer and allows only writing issues and
   reading the repository.
-- **Each world is two images with the same database.** The verifier compares against the
+- Each world is two images with the same database. The verifier compares against the
   copy in the tools image, so build them together with the bake file.
 
 | Module | Job |

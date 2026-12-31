@@ -1,4 +1,6 @@
-# Chatter web
+# Chatter web: the first plan
+
+Written in November 2026. Much of what it leaves out, such as DMs and search, was built later.
 
 ## Register
 
@@ -10,14 +12,14 @@ web
 
 ## Users and purpose
 
-Local operators and agents use a disposable, seeded Chatter workspace. The browser and HTTP interfaces must act on the same PostgreSQL world. Implemented workflows include channels and direct/group conversations, people and read-only profiles, conversation creation/membership/details/archive management, older-history scrolling, plain-text posting, durable threads, reactions and reload persistence. The [vertical-1 capability checklist](../../docs/chatter-ui/verticals/01-acceptance.md#current-closeout) records current acceptance; implementation alone is not completion. Text-only message edit/delete is preserved vertical-2 work, not acceptance of that vertical.
+Local operators and agents use a disposable, seeded Chatter workspace. The browser and HTTP interfaces must act on the same PostgreSQL world. Implemented workflows include channels and direct/group conversations, people and read-only profiles, conversation creation/membership/details/archive management, older-history scrolling, plain-text posting, durable threads, reactions and reload persistence. The [vertical-1 capability checklist](verticals/01-acceptance.md#current-closeout) records current acceptance; implementation alone is not completion. Text-only message edit/delete is preserved vertical-2 work, not acceptance of that vertical.
 
 ## Reference and design principles
 
 - Reconstruct the observed Slack dark workspace shell; avoid a generic chat redesign.
 - Use measured geometry, colors, typography and selected/focus states. Preserve independently licensed asset substitutions and disclose their visual impact.
 - Preserve the existing six-method backend contracts while implementing required vertical API behavior. No browser-only message persistence, duplicated writes, timestamp generation or speculative optimistic success.
-- Keep the shipped interface small and working while completing each vertical under the [completion policy](../../docs/chatter-ui/README.md#vertical-completion-policy). Unimplemented controls stay disabled until connected; only the user can approve scope exclusions.
+- Keep the shipped interface small and working while completing each vertical under the [completion policy](README.md#vertical-completion-policy). Unimplemented controls stay disabled until connected; only the user can approve scope exclusions.
 - Handle loading, empty, inaccessible, failed and uncertain-outcome states without losing drafts or revealing hidden data. Use keyboard-accessible controls, semantic labels, readable contrast and no decorative motion.
 
 ## Architecture
@@ -41,7 +43,7 @@ The original refinement proceeded in this order, with independent verification f
 5. **Integration:** combined workflows, keyboard/narrow states, full regressions
    and honest original-versus-implementation evidence.
 
-The [feature reports](../../docs/chatter-ui/README.md#evidence-layout) record the historical acceptance and its limits. Existing architecture and the server-side credential proxy remain the baseline; new modules must earn their interface through real complexity/locality needs.
+The [feature reports](README.md#evidence-layout) record the historical acceptance and its limits. Existing architecture and the server-side credential proxy remain the baseline; new modules must earn their interface through real complexity/locality needs.
 
 ## Outside the historical increment
 

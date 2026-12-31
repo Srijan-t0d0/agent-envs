@@ -1,7 +1,7 @@
 # Disposable desktop milestone: stopped at runtime topology gate
 
 **Historical checkpoint, superseded:** the user approved the Harbor sidecar route.
-See [completed milestone report](desktop-executor.md) for the final implementation and checks.
+See [completed milestone report](../../packages/harness/reports/desktop-executor.md) for the final implementation and checks.
 
 Date: 2026-11-12. Base commit: `fdc893c`.
 Worktree: a separate git worktree.

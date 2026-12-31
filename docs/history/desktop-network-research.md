@@ -1,7 +1,7 @@
 # Follow-up: Harbor network policy and Docker internal publication
 
 Historical research checkpoint. The user subsequently approved this route;
-see [completed milestone report](desktop-executor.md) for enforcement and runtime evidence.
+see [completed milestone report](../../packages/harness/reports/desktop-executor.md) for enforcement and runtime evidence.
 
 Research date: 2026-11-12. Read-only investigation; no runtime changes.
 

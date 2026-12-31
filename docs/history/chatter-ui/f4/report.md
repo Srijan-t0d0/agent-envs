@@ -29,7 +29,7 @@ archived channels: an explicit clone policy, not measured live-Slack behavior.
 Authenticated bootstrap adds sorted public `emoji_names`; user display fields
 and HTTP-401 auth behavior remain intact. No schema, dependency, port, world clock
 or browser-persistence changes were made. The original six methods remain the
-compatibility baseline; full details are in [SPEC](../../../packages/chatter/SPEC.md#implemented-refinement-extensions).
+compatibility baseline; full details are in [SPEC](../../../../packages/chatter/SPEC.md#implemented-refinement-extensions).
 
 ## Real Slack performed first
 

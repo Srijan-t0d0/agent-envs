@@ -1,0 +1,58 @@
+# Screenshot agent
+
+Run from the repository root:
+
+```sh
+uv sync --all-packages --all-extras
+uv run --no-sync playwright install chromium
+# Linux hosts may need: uv run --no-sync playwright install --with-deps chromium
+uv run --no-sync python packages/harness/examples/visual_demo.py /tmp/visual-demo-NEW
+```
+
+Python Playwright **1.58.0** is an optional `harness[browser]` dependency. Install its matching bundled Chromium, not npm Playwright or a personal browser. This pin uses Chromium 145.0.7632.6 (revision 1208); each summary records the actual versions. Browser binaries are a separate installation. No existing tabs or profiles are used.
+
+The demo starts its own ephemeral loopback HTTP fixture, uses a scripted provider, and checks the server's submitted state independently. It writes `fixture-state.json` alongside the attempt evidence. `examples/visual-attempt/` contains a synthetic example with no credentials or restricted reference captures. This demonstrates plumbing, **not model ability**.
+
+## Explicit paid CLI
+
+Do not run this until the selected OpenRouter model and routed provider have been checked for **image input + function tools**, current image/token pricing, and a cost estimate accepted by the user. Estimate for up to 30 decisions with growing text/image history, not just 30 single images. No model capability/price check or paid run is claimed here. `--cost-approved` is the operator's acknowledgement, not an automated pricing check.
+
+```sh
+uv run --no-sync --env-file .env python -m harness.visual_cli TASK_FILE \
+  --approved-url http://127.0.0.1:APPROVED_PORT/ \
+  --artifacts /tmp/visual-attempt-NEW --model VERIFIED_MODEL --cost-approved
+# Optional: --only PROVIDER --action-limit 30 --timeout 120
+#           --provider-timeout 30 --operation-timeout 5
+```
+
+For direct OpenAI, add `--provider openai --model gpt-6-luna` and set
+`OPENAI_API_KEY` on the trusted runner host. The browser-code CLI accepts the same
+provider option. OpenRouter remains the default; `--only` is OpenRouter-only.
+Direct Luna uses `reasoning_effort=none` because Chat Completions function tools
+require it, with a 4096-token completion cap. Both providers keep missing dollar
+cost telemetry unknown rather than reporting zero. See the
+[matched Chatter smoke report](../../evals/reports/chatter-luna-comparison.md).
+
+`OPENROUTER_API_KEY` remains in the trusted HTTP provider. There is no URL/model default in this CLI. Ctrl-C/SIGTERM cancels the attempt and runs bounded finalization; SIGKILL, machine failure and unavailable storage cannot guarantee evidence writes.
+
+## Runtime contract
+
+`harness.visual.run_visual(provider, instruction, url, artifacts, ...)` reuses `Provider.complete(messages, tools)` and the existing OpenRouter Chat Completions provider. The directory must not exist. Default bounds are 30 decisions / 120 seconds; configurable provider and operation caps are additionally limited by the remaining deadline. Final evidence gets at most 5 extra seconds and owned-resource cleanup at most 6 extra seconds. Limits can be reduced or explicitly changed by trusted callers.
+
+The runner owns **only its fresh browser/context**. It never resets, drops, stops or owns the supplied app/server/database. Explicitly approve the disposable synthetic URL and exact intended writes before a real Chatter smoke run. Do not use the background development world. No default development ports are duplicated. The [Harbor tasks](../../evals/README.md) own disposable worlds, services and grading outside this loop.
+
+Only one `computer_action` tool is exposed: bounded integer-coordinate click/scroll, literal text, allowlisted keys, wait or done. It cannot read DOM/locators, run code, choose navigation URLs, inspect network responses or invoke MCP/host tools. Browser operations run sequentially without mutation retries. Typing uses input events, not evaluated code or keyboard syntax. Multiple calls execute none and receive matching rejection results. Missing/duplicate IDs or unrepresentable messages terminate as protocol errors; malformed decisions count toward the limit. `done` means stop, not success.
+
+Viewport: **1280×720**, device scale 1, CSS-scale viewport-only PNG. The exact saved PNG bytes are sent without resizing. Locale `en-US`, timezone `UTC`, light theme and reduced motion are explicit. Trusted callers may supply an app-ready coroutine, bounded before the initial observation. During the loop there are no hidden selector fixes or network-idle readiness claims: a 100ms settle is followed by actual capture; longer waiting requires a bounded model action. A returned wheel/mouse call proves neither movement nor application success.
+
+## Evidence
+
+- `trajectory.jsonl`: flushed attempt/configuration, observation references, every decision/action/result, terminal evidence before cleanup, then a terminal summary with cleanup outcomes.
+- `obs-NNNN.png`: initial, per-decision and final images, each with an observation ID. A broken/dead browser may prevent capture; missing evidence is recorded explicitly, never fabricated.
+- `summary.json`: `agent_mode: visual`, versions/configuration, limits, separate `stop_reason` and `grade` (null without trusted external grading), provider/model telemetry, available usage/cost, and separate cleanup errors. Missing cost stays null, not zero. Unknown partial mutations stay unknown.
+
+Errors record exception types, not HTTP response bodies/headers. Text records redact known environment secrets, recognized token formats, sensitive keys and URL strings. This is **not general DLP**: trusted setup must supply secret-free instructions and synthetic pages; arbitrary passwords in prose cannot be reliably discovered. Screenshots are never scrubbed and must not contain credentials. Provider input is not modified by log redaction. `harness.evidence.reconstruct_input(path, decision_number)` reconstructs input using referenced PNGs and persisted history (redacted text cannot be recovered).
+
+## Safety
+
+**Not safe for arbitrary hostile internet applications.** Requests outside the approved origin are blocked where Playwright routing applies, service workers and WebSockets are blocked, and attempted main-frame origin changes stop further actions. This is not an OS firewall or full sandbox. Same-origin app endpoints remain reachable by the application. Screen text is untrusted task data, never permission to expand tools.

@@ -1,4 +1,14 @@
-# Disposable native desktop fixture
+# Desktop
+
+A Linux desktop in a container. The agent sees the screen and uses the mouse and keyboard.
+Each attempt gets a new one, which is removed afterwards.
+
+<img alt="A model reads a request in Chatter, opens the scans, renames and moves the right invoice, and posts its total; the grader passes it" src="../../docs/media/desktop-agent-run.gif" width="100%">
+
+*A real run with waiting time removed: the model reads Dia's request, files the invoice and
+posts its total, in 27 steps for $0.01. This task is hard for it: 2 of 9 graded runs passed.*
+
+The rest of this page is the detail.
 
 Two desktops share one runtime. This page describes the Openbox one, a bare
 screen with a text editor, unless a section says otherwise. The
@@ -385,7 +395,7 @@ in #general; the agent finds it in the files, files it, and posts its total.
 Files are graded from the frozen desktop and Chatter from SQL snapshots, and the
 attempt passes only if both do.
 
-It runs as a Harbor task; see [the adapter guide](../../evals/README.md#desktop-tasks).
+It runs as a Harbor task; see [the adapter guide](../../evals/DETAILS.md#desktop-tasks).
 There the desktop has no firewall sidecar: Docker's internal networks connect it to the
 app and nothing else.
 
