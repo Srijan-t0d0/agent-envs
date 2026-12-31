@@ -100,10 +100,6 @@ class ClusterSettings:
     def read(cls, value: Any) -> "ClusterSettings | None":
         return None if value is None else cls(**value)
 
-    def check_agent(self, agent: AgentSettings) -> None:
-        if agent.kind not in {"solution", "nothing", "python", "tools", "desktop"}:
-            raise ValueError(f"{agent.kind} runs only with Docker, not in a cluster")
-
 
 @dataclass(frozen=True, kw_only=True)
 class Prices:

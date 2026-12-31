@@ -8,6 +8,7 @@ import json
 import re
 from abc import ABC, abstractmethod
 from collections.abc import Callable
+from contextlib import AbstractAsyncContextManager
 from pathlib import Path
 
 from rollout_engine.processes import Processes
@@ -87,9 +88,11 @@ class TaskWorld(ABC):
     async def save_logs(self) -> None:
         """Save what the services printed, to help find out what went wrong."""
 
-    async def published_url(self, service: str, port: int) -> str:
-        """Where this machine reaches a service."""
-        raise RuntimeError("this world's services are not reachable from here")
+    @abstractmethod
+    def service_opened(
+        self, service: str, port: int
+    ) -> AbstractAsyncContextManager[str]:
+        """Give a URL on 127.0.0.1 where this machine reaches a service."""
 
     async def save_final_state(self) -> list[str]:
         """Run the task's hooks and copy its artifacts; return what went wrong.

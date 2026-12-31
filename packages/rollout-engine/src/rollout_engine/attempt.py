@@ -49,8 +49,6 @@ class AttemptOptions:
             r"[0-9a-f]{32}", self.attempt_id
         ):
             raise ValueError("Invalid attempt ID")
-        if self.cluster is not None:
-            self.cluster.check_agent(self.agent)
 
 
 class Attempt:

@@ -21,7 +21,7 @@ TRANSLATED = {
     *("healthcheck", "depends_on", "networks", "tmpfs"),
     *("mem_limit", "cpus"),
     "pids_limit",  # a machine's setting, which kubernetes_world.py checks
-    "ports",  # only for screen agents on this machine, which a cluster does not run
+    "ports",  # for browsers on this machine, which reach a pod through a tunnel
 }
 # What a pod does for these values, and only for these.
 FIXED = {
@@ -30,6 +30,9 @@ FIXED = {
     "cap_drop": ["ALL"],
     "security_opt": ["no-new-privileges:true"],
 }
+# What a pod with a CPU limit is sure to get. It may use more, up to its limit, while the
+# machine has it to spare. An estimate from single desktops, not yet from a full machine.
+RESERVED_CPUS = 0.4
 # Without a stop signal's grace, a sleeping container would take 30 seconds to end.
 STOP_SECONDS = 2
 
@@ -166,6 +169,11 @@ def pod(
     container["resources"] = {
         "limits": {name: str(limit) for name, limit in limits.items() if limit}
     }
+    if limits["cpu"]:
+        # Without this, Kubernetes keeps the whole limit free for each pod. Its memory it
+        # does keep: a machine that runs out of that kills pods, and a busy one is slow.
+        reserved = min(float(limits["cpu"]), RESERVED_CPUS)
+        container["resources"]["requests"] = {"cpu": str(reserved)}
     # Docker filters system calls unless told otherwise, and Kubernetes does not.
     security: Manifest = {"seccompProfile": {"type": "RuntimeDefault"}}
     if service.get("cap_drop"):

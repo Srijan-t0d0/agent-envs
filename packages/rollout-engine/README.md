@@ -76,9 +76,11 @@ because that may be somebody's production cluster.
 
 - **Each service is a pod of its own.** Containers in one pod share a network, so the
   agent could open the database and change what is graded.
-- **A setting that is not translated is refused.** Agents that use a browser on
-  this machine (`visual`, `browser_code`) still need Docker. The `desktop` agent does not:
-  it reaches its pod as `kubectl exec` does, with a new connection through the cluster's
+- **A setting that is not translated is refused.**
+- **The browser stays on this machine** for `visual` and `browser_code`. It reaches the
+  app through one `kubectl port-forward` for each attempt, so its pages pass through the
+  cluster's API. The microVM of `browser_code` needs `sbx` here, as with Docker.
+- **The `desktop` agent** reaches its pod as `kubectl exec` does, with a new connection through the cluster's
   API for every action and every screenshot. For many desktops, `--desktop-access` uses
   a small server in the pod instead. `forward` keeps one connection through the API for
   each attempt. An address range such as `10.0.1.5/32` connects directly and leaves the
@@ -107,8 +109,8 @@ engine status
 | `gitea-near-misses.json` | all fail |
 
 None of them calls a model. `--max-running` goes up to 16 with Docker and 200 in a
-cluster. The engine does not count memory: run desktops one at a time, because each may
-take 1.5 GB.
+cluster. With Docker, run desktops one at a time: each may take 1.5 GB, and the engine
+does not count memory. A cluster does, and starts a desktop only where that much is free.
 
 A job is one JSON file. Its paths are relative to where you run `submit`:
 

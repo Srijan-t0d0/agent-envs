@@ -60,11 +60,17 @@ def test_a_pod_keeps_the_limits_of_its_service() -> None:
     made = manifests.pod("a" * 32, "main", service, "image", 60.0)
     (container,) = made["spec"]["containers"]
     assert container["resources"]["limits"] == {"memory": "1024", "cpu": "2"}
+    assert container["resources"]["requests"] == {"cpu": "0.4"}
     assert container["securityContext"] == {
         "seccompProfile": {"type": "RuntimeDefault"},
         "capabilities": {"drop": ["ALL"]},
         "allowPrivilegeEscalation": False,
     }
+
+
+def test_a_pod_never_reserves_more_than_its_limit() -> None:
+    made = manifests.pod("a" * 32, "main", {"cpus": 0.25}, "image", 60.0)
+    assert made["spec"]["containers"][0]["resources"]["requests"] == {"cpu": "0.25"}
 
 
 def test_a_service_starts_after_what_it_depends_on() -> None:

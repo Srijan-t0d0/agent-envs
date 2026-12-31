@@ -299,14 +299,6 @@ class Queue:
             )
             return {row["id"] for row in rows}
 
-    def queued_agents(self) -> list[dict[str, Any]]:
-        """The settings of every agent that still has work, each one once."""
-        with closing(self._connect()) as db:
-            rows = db.execute(
-                "SELECT DISTINCT agent_json FROM attempts WHERE status='queued'"
-            )
-            return [json.loads(row["agent_json"]) for row in rows]
-
     def retry(self, ident: str) -> str:
         """Queue a finished attempt again because a person asked for it."""
         with self._transaction() as db:

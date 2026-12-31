@@ -9,7 +9,8 @@ import io
 import os
 import re
 import tarfile
-from collections.abc import Callable
+from collections.abc import AsyncGenerator, Callable
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from harness.desktop import command as docker
@@ -59,13 +60,14 @@ class DockerWorld(TaskWorld):
         )
         return output.decode().split()
 
-    async def published_url(self, service: str, port: int) -> str:
-        """Where this machine reaches a service; Docker picked the port."""
+    @asynccontextmanager
+    async def service_opened(self, service: str, port: int) -> AsyncGenerator[str]:
+        """The task publishes the service itself; Docker picked the port."""
         output = await docker(*self.compose, "port", service, str(port))
         address = output.decode().strip()
         if not re.fullmatch(r"127\.0\.0\.1:[1-9]\d*", address):
             raise RuntimeError(f"{service} must be published on 127.0.0.1")
-        return f"http://{address}/"
+        yield f"http://{address}/"
 
     async def run_inside(
         self, service: str, *command: str, output: Path, env: dict[str, str]

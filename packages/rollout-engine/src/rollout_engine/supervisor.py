@@ -136,7 +136,6 @@ class Controller:
 
     async def run(self) -> None:
         await self.recover_lost_attempts()
-        self.check_queued_agents()
         try:
             while True:
                 self.record_finished()
@@ -169,12 +168,6 @@ class Controller:
             raise RuntimeError(
                 "Recovery needs operator attention; no replacement work started"
             )
-
-    def check_queued_agents(self) -> None:
-        if self.cluster is None:
-            return
-        for agent in self.queue.queued_agents():
-            self.cluster.check_agent(AgentSettings.read(agent))
 
     def record_finished(self) -> None:
         finished = [item for item in self.running if item.execution.done()]

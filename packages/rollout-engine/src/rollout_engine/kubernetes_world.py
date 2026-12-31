@@ -10,7 +10,11 @@ import shutil
 import tarfile
 import tempfile
 from collections.abc import AsyncGenerator, Callable, Iterable
-from contextlib import asynccontextmanager, nullcontext
+from contextlib import (
+    AbstractAsyncContextManager,
+    asynccontextmanager,
+    nullcontext,
+)
 from dataclasses import asdict
 from pathlib import Path
 
@@ -204,6 +208,11 @@ class KubernetesWorld(TaskWorld):
             message = errors.getvalue().decode(errors="replace")[:300]
             raise RuntimeError(f"{command[0]} failed in {service}: {message}")
         return output.getvalue()
+
+    def service_opened(
+        self, service: str, port: int
+    ) -> AbstractAsyncContextManager[str]:
+        return self.cluster.port_forwarded(service, port)
 
     @asynccontextmanager
     async def desktop_opened(self) -> AsyncGenerator[RunInside]:

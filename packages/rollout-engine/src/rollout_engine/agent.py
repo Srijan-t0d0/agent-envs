@@ -184,11 +184,14 @@ async def visual(world: World) -> Message:
     """Screenshots, mouse and keyboard in a browser on this machine."""
     from harness.visual import run_visual
 
-    async with world.provider() as provider:
+    async with (
+        world.provider() as provider,
+        world.services.service_opened("app", 8080) as url,
+    ):
         return await run_visual(
             provider,
             world.task.instruction,
-            await world.services.published_url("app", 8080),
+            url,
             world.logs / "browser",
             action_limit=world.agent.action_limit,
             timeout=world.agent.timeout,
@@ -202,13 +205,16 @@ async def browser_code(world: World) -> Message:
     from harness.loopback_runtime import LoopbackContainer
 
     assert world.agent.image is not None
-    runtime = LoopbackContainer(
-        world.agent.image,
-        await world.services.published_url("app", 8080),
-        f"rollout-{world.ident}-code",
-        journal=world.folder / "code-resources.json",
-    )
-    async with world.provider() as provider:
+    async with (
+        world.provider() as provider,
+        world.services.service_opened("app", 8080) as url,
+    ):
+        runtime = LoopbackContainer(
+            world.agent.image,
+            url,
+            f"rollout-{world.ident}-code",
+            journal=world.folder / "code-resources.json",
+        )
         return await run_browser_code(
             provider,
             world.task.instruction,
