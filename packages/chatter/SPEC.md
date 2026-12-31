@@ -8,7 +8,7 @@ extension, channel-management methods, bounded scheduled-message methods, and
 `users.list` and `users.info` projections below. No live
 Slack credentials or network access are needed by the world.
 
-This document records the current bounded implementation, not proof of a completed vertical. Apply the [vertical completion policy](../../docs/history/chatter-ui/README.md#vertical-completion-policy) to required public API fields and behavior as well as UI and persistence; documented omissions are gaps where required by the vertical.
+This document records what is implemented today. An omission listed here is a known gap.
 
 ## Forwarding backend (bounded, not a completed vertical)
 
@@ -306,7 +306,7 @@ text, edited metadata, reactions, or public Slack `subtype` is exposed. Public
 history still omits the root; public replies still rejects the deleted-root thread.
 This is a Chatter UI contract, not a documented Slack Web API projection.
 
-Frontend integration uses these routes to display the placeholder and retain thread navigation; see the [message lifecycle evidence and gaps](../../docs/history/chatter-ui/verticals/02-message-lifecycle.md). Do not send the placeholder to normal message/reaction controls. A new thread reply may target the retained root timestamp, subject to the usual membership and archive checks.
+Frontend integration uses these routes to display the placeholder and retain thread navigation. Do not send the placeholder to normal message/reaction controls. A new thread reply may target the retained root timestamp, subject to the usual membership and archive checks.
 
 ### `chat.postMessage`
 
@@ -607,7 +607,7 @@ actions create no events. A failed event insertion rolls back the metadata write
 
 The original six-method contract above remains the compatibility baseline.
 The approved refinement adds the bounded seventh method and display metadata
-below; see the [historical refinement reports](../../docs/history/chatter-ui/README.md#evidence-layout).
+below.
 Older-history and thread UI reuse existing methods; deleted-thread display uses the internal routes documented above.
 
 ### `reactions.remove`

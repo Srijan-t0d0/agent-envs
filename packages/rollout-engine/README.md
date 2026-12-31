@@ -29,7 +29,14 @@ engine attempt tasks/refund-over-limit --agent nothing     # must earn 0
 ```
 
 Each attempt keeps its files in `runs/engine/ID/`. The [dashboard](../dashboard/README.md)
-shows them with `--engine runs/engine`.
+lists only attempts from the queue, so it does not show these two. To see the same pair
+there, queue them as a job:
+
+```sh
+engine submit packages/rollout-engine/jobs/refund.json
+engine run
+uv run --no-sync dashboard runs/engine --engine runs/engine   # open "Queue"
+```
 
 ## What rebuilding it took
 

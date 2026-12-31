@@ -1,5 +1,10 @@
 # Direct OpenAI Luna: custom vs Harbor Chatter smoke comparison
 
+> **Outdated advice.** This report is from November 2026. Its results still stand, but its
+> recommendation not to build a second scheduler does not: I later built
+> [my own rollout engine](../../packages/rollout-engine/README.md) to learn what that takes.
+> Evaluations still run in Harbor.
+
 ## Result
 
 Four matched success trials passed independent SQL grading and completed cleanup.
@@ -70,7 +75,7 @@ The fresh visual retry passed. The failure and its evidence were retained.
 | Reward | Independent SQL grade in receipt | SQL grade plus complete cleanup, mapped to Harbor reward |
 | World teardown | Owned identity-checked cleanup | Harbor environment teardown awaits owned cleanup |
 
-**Recommendation:** use Harbor for evaluation orchestration and results, and keep
+**Recommendation at the time (outdated, see the top):** use Harbor for evaluation orchestration and results, and keep
 Chatter-specific world lifecycle, identity, isolation, independent SQL grading
 and recovery as owned integration. Do not build a second production scheduler as
 a prerequisite. This specialized environment is deliberately not a general host

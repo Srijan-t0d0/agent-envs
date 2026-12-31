@@ -38,7 +38,7 @@ These display fields are read from the same world's user table, sorted emoji-nam
 
 ## Current implementation limits
 
-These are implementation descriptions, not approved vertical scope exclusions; see the [completion policy](../../docs/history/chatter-ui/README.md#vertical-completion-policy).
+This is what the web app does today, and what it leaves out.
 
 - Fetch all visible channel-list pages, including empty intermediate pages; show public and caller-visible private channels. Archived channels are loaded too: the sidebar leaves them out, and Browse channels lists them under the Archived filter. Public channels without membership remain listed but cannot be read/posted into.
 - Initially display the newest history page chronologically; load older cursor pages on upward scroll while preserving the visible message. Underfilled pages load automatically until the timeline can scroll or history ends. Read failures offer explicit retry; thread replies remain outside the channel timeline.
@@ -51,5 +51,3 @@ These are implementation descriptions, not approved vertical scope exclusions; s
 - Unsupported controls are visibly disabled and labeled unavailable; source account onboarding, proprietary art, Slackbot prompts, admin sections, avatars and some source sidebar entries are missing or substituted rather than faked.
 - Source SVG geometry was inspectable, but extracted Slack assets/CSS are not shipped. Independently authored line icons and Fontsource Lato (OFL-1.1) are used. Runtime MIT notices are in `public/THIRD-PARTY-NOTICES.txt`; the full font license is in `public/lato-LICENSE.txt`. Both ship in the build.
 - Frontend response shapes currently have explicit TypeScript/runtime checks; automatic OpenAPI/schema-to-TypeScript generation was discussed but is not implemented in this slice. Chatter's dynamic method route requires an explicit wire-schema source before safe generation; database table types are not a substitute for wire types.
-
-See [comparison report](../../docs/history/chatter-ui/comparison/report.md) for actual captures, test results, source rights/review limits and remaining visual differences.

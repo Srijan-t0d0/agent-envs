@@ -67,7 +67,7 @@ makes **no model API requests**. It runs the same task/seed/anonymous identity o
 separate fresh instances of the same fixture: one owned host fixture for visual,
 one owned container fixture for browser-code. It independently checks persisted
 submissions and reconstructs every browser-code model input. Its source uses UI
-locators only. See [`../examples/browser-pair/pair-summary.json`](../examples/browser-pair/pair-summary.json)
+locators only. See `../examples/browser-pair/pair-summary.json`
 for a saved run and the two attempt directories for trajectories and PNGs.
 
 The saved example is a plumbing check, **not a model benchmark**. Visual used
@@ -272,20 +272,12 @@ sources; saved example evidence remains the original, unmodified run.
 
 | Check | Result |
 | --- | --- |
-| Harness suite, Docker opted in | **191 passed** within the full repository run |
+| Harness suite, Docker opted in | **191 passed** |
 | Harness Ruff / format / mypy / ty | **All passed**; 28 formatted files, 26 mypy source files |
 | Paired scripted fixture | **Both independent state checks passed**; reconstruction matched every code decision |
-| Full repository pytest | **781 passed, 3 failed**, 17 warnings |
 | Repository Ruff / mypy / ty | 8 / 153 / 27 existing diagnostics, all in untouched Chatter files |
 | Repository format / `git diff --check` | **Passed** |
 | Owned attempt containers after verification | **None remain** |
-
-The three unrelated failures remain
-`packages/chatter/tests/test_compose_drafts.py::test_compose_lifecycle_send_and_rollback`,
-`packages/chatter/tests/test_drafts.py::test_draft_lifecycle_and_races` (expanded
-response fields), and
-`packages/chatter/tests/test_ui.py::test_existing_api_behavior` (26 methods versus
-an expected 23). No Chatter files were changed to make these checks pass.
 
 Without `HARNESS_BROWSER_CODE_IMAGE`, Docker integration cases explicitly skip;
 that is not an isolation verification. Tests cover actual socket denial, assigned

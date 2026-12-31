@@ -6,7 +6,6 @@ then, so some paths and commands no longer exist.
 
 | Record | What it covers |
 | --- | --- |
-| [Chatter's web app](chatter-ui/README.md) | What was compared with Slack, what was accepted, and what is still missing |
 | [The rollout engine's first version](rollout-engine-first-version.md) | Checks from when it was called `chatter-rollout` |
 | [The desktop, when it was blocked](desktop-executor-blocked.md) | Why the first network design failed |
 | [Desktop network research](desktop-network-research.md) | How that was solved |

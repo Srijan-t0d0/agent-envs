@@ -69,7 +69,8 @@ the window forward, had hit a hidden button.
 
 ## My own rollout engine
 
-I wrote [my own engine](packages/rollout-engine/README.md) in Python. It runs Harbor-compatible
+Everything above runs in Harbor. To learn what that takes, I wrote
+[my own engine](packages/rollout-engine/README.md) in Python. It runs this repository's
 tasks in Docker or Kubernetes.
 
 <picture>
@@ -77,18 +78,21 @@ tasks in Docker or Kubernetes.
   <img alt="Six steps of one attempt in the engine on Kubernetes: it makes a namespace, adds network rules, starts one pod for each service, the agent works through its tools, the agent's pod is deleted and the final state saved, and a grader pod without a network gives the reward" src="docs/diagrams/engine-cluster-light.svg" width="100%">
 </picture>
 
-- On AWS (EKS), it ran [20 attempts in 251 seconds](packages/rollout-engine/reports/aws-run.md),
-  at most six at a time. All 20 passed.
-- If the engine is killed, the next start finds what it left running and removes it.
-- A trainer can call it from Python and gets back rewards and the exact tokens.
+- I ran [20 attempts on AWS](packages/rollout-engine/reports/aws-run.md) (EKS), six at a
+  time, in 251 seconds. Added up over all the attempts, the agent was working for only 7%
+  of the time. Deleting environments took 28%.
+- If the engine is killed during a queued job, the next run removes what it left, or flags
+  what it can't safely identify.
+- Training code can call it from Python and get back rewards and exact token IDs. I've
+  tested this with a stand-in model server, not a real training run.
 
 ## What I found
 
-- On the same Chatter tasks, tools were 3–4× cheaper than screenshots or browser code.
-- Adding rules to the Gitea review task did not make it harder. It got harder when the
-  rules depended on each other.
-- I caused some of the failures myself. In one, Chatter's reply box was disabled and
-  nothing on the screen said so. That is fixed.
+- Across six Chatter tasks, tools cost 2 to 13 times less than screenshots or browser code.
+- With more rules, the model passed the Gitea review 5 out of 5 times. When the rules
+  depended on each other, it passed 7 out of 10. The samples are small.
+- Some failures were partly my fault. Chatter's reply box was disabled but looked enabled.
+  That is fixed.
 
 [All results and reports](evals/reports/README.md)
 

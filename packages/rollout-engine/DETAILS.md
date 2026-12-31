@@ -104,6 +104,7 @@ engine status
 
 | Job in `jobs/` | Expected result |
 | --- | --- |
+| `refund.json` | `solution` passes and `nothing` fails, on one small task |
 | `every-task.json` | `solution` passes and `nothing` fails, on all tasks |
 | `chatter-tools.json`, `chatter-screen.json`, `desktop.json` | the first script of each agent passes, the second fails |
 | `gitea-near-misses.json` | all fail |

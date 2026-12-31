@@ -14,10 +14,9 @@ Two desktops share one runtime. This page describes the Openbox one, a bare
 screen with a text editor, unless a section says otherwise. The
 [XFCE desktop](#xfce-desktop) is the one to use for new tasks.
 
-This is a sibling of the browser visual executor, not a replacement or a Harbor
-adapter. A fixed scripted driver uses native X11 input to write and save a note
-in Mousepad. No provider/model calls occur. Chatter and rollout queues are not
-involved. Engineering evidence stays in this repository.
+A desktop can be driven in two ways. A fixed script checks that the desktop itself works:
+it uses native X11 input to write and save a note in Mousepad, and calls no model. A
+[model](#model-driven-attempt) can also drive it, as in the run above.
 
 ## Modules
 
