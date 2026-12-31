@@ -7,9 +7,9 @@ import pytest
 from mcp import Client
 from mcp.server.mcpserver import MCPServer
 
-from harness.loop import run_episode, tool_specs
 from harness.provider import Message, ScriptedProvider
 from harness.tools import run_tool_calls
+from harness.tools_agent import run_episode, tool_specs
 
 
 # Build synthetic assistant tool calls with stable IDs for matching result assertions.

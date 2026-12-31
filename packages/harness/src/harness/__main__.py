@@ -11,11 +11,11 @@ from pathlib import Path
 from mcp import Client
 
 from harness.evidence import sanitize
-from harness.loop import run_episode
 from harness.model_client import open_provider, pinned
 from harness.model_server import ModelServer, open_model_server
 from harness.openrouter import OpenRouterProvider, ProviderError
 from harness.provider import ScriptedProvider, load_script
+from harness.tools_agent import run_episode
 
 
 async def main() -> int:

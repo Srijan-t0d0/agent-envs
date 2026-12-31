@@ -10,7 +10,7 @@ import httpx
 import mcp
 import pytest
 
-import harness.loop
+import harness.tools_agent
 from harness.openrouter import OpenRouterProvider, ProviderError
 
 
@@ -80,7 +80,7 @@ def test_cli_totals(
         partial(httpx.AsyncClient, transport=httpx.MockTransport(respond)),
     )
     monkeypatch.setattr(mcp, "Client", lambda url: nullcontext(object()))
-    monkeypatch.setattr(harness.loop, "run_episode", run_episode)
+    monkeypatch.setattr(harness.tools_agent, "run_episode", run_episode)
     task = tmp_path / "task.txt"
     task.write_text("test task")
     summary = tmp_path / "nested" / "reports" / "summary.json"
