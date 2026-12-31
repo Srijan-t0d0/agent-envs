@@ -19,13 +19,19 @@ variable "node_count" {
   default     = 1
 
   validation {
-    condition     = contains([1, 2, 3, 4, 5], var.node_count)
-    error_message = "node_count must be from 1 to 5."
+    condition     = contains([1, 2, 3, 4, 5, 6, 7], var.node_count)
+    error_message = "node_count must be from 1 to 7."
   }
 }
 
 variable "instance_type" {
   description = "An arm64 (Graviton) type, because the images are built on Apple Silicon."
+  type        = string
+  default     = "m7g.2xlarge"
+}
+
+variable "engine_type" {
+  description = "The engine's own machine, also arm64: it builds the images."
   type        = string
   default     = "m7g.2xlarge"
 }

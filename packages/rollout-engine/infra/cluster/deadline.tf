@@ -1,5 +1,5 @@
-# Deletes the cluster by itself if nobody destroyed it in time. AWS runs this, so it
-# works with the engine's computer switched off.
+# Deletes the cluster and the engine's machine by itself if nobody destroyed it in time. AWS runs this, so it
+# works with your computer switched off.
 
 locals {
   # The provider does not promise a format for created_at, only the order of its parts.
@@ -14,6 +14,10 @@ locals {
     cluster = {
       action = "deleteCluster"
       input  = { Name = local.name }
+    }
+    engine = {
+      action = "terminateInstances"
+      input  = { InstanceIds = [aws_instance.engine.id] }
     }
   }
 }
@@ -35,18 +39,25 @@ resource "aws_iam_role_policy" "deadline" {
   role = aws_iam_role.deadline.id
   policy = jsonencode({
     Version = "2012-10-17"
-    Statement = [{
-      Effect = "Allow"
-      Action = ["eks:DeleteNodegroup", "eks:DeleteCluster"]
-      Resource = [
-        aws_eks_cluster.rollout.arn,
-        "${replace(aws_eks_cluster.rollout.arn, ":cluster/", ":nodegroup/")}/*",
-      ]
-    }]
+    Statement = [
+      {
+        Effect = "Allow"
+        Action = ["eks:DeleteNodegroup", "eks:DeleteCluster"]
+        Resource = [
+          aws_eks_cluster.rollout.arn,
+          "${replace(aws_eks_cluster.rollout.arn, ":cluster/", ":nodegroup/")}/*",
+        ]
+      },
+      {
+        Effect   = "Allow"
+        Action   = "ec2:TerminateInstances"
+        Resource = aws_instance.engine.arn
+      },
+    ]
   })
 }
 
-# AWS refuses to delete a cluster that still has machines. Both calls are repeated, so
+# AWS refuses to delete a cluster that still has machines. The calls are repeated, so
 # the cluster goes at the first try after its machines are gone.
 resource "aws_scheduler_schedule" "deadline" {
   for_each            = local.deletions
@@ -59,7 +70,7 @@ resource "aws_scheduler_schedule" "deadline" {
   }
 
   target {
-    arn      = "arn:aws:scheduler:::aws-sdk:eks:${each.value.action}"
+    arn      = "arn:aws:scheduler:::aws-sdk:${each.key == "engine" ? "ec2" : "eks"}:${each.value.action}"
     role_arn = aws_iam_role.deadline.arn
     input    = jsonencode(each.value.input)
   }

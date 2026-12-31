@@ -7,7 +7,7 @@ can show is [listed at the end](#not-proven-until-the-first-session).
 | Folder | What it makes | Lifetime |
 | --- | --- | --- |
 | `evidence/` | a private, encrypted S3 bucket; Terraform refuses to delete it | kept |
-| `cluster/` | network, EKS, machines and the image repository `rollout` | one day |
+| `cluster/` | network, EKS, machines, one more machine for the engine, and the image repository `rollout` | one day |
 
 Each has a state file of its own on this machine, so destroying the cluster cannot touch
 the evidence. Do not delete `cluster/terraform.tfstate` while the cluster exists: `destroy`
@@ -17,14 +17,14 @@ needs it.
 
 **Ask for more machines.** A new AWS account may run
 [5 vCPUs](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-on-demand-instances.html#ec2-on-demand-instances-limits),
-and one of these machines has 8. Without a higher limit, not even the first one starts, but a run of 10 fits on one smaller
-machine, with `-var instance_type=m7g.xlarge`. Limits are per region:
+and one of these machines has 8. The engine's own machine has 8 as well. Without a higher
+limit, not even the first one starts. Limits are per region:
 
 ```sh
 aws service-quotas get-service-quota --region ap-south-1 --service-code ec2 --quota-code L-1216C47A \
-  --query Quota.Value                                    # 40 is enough for 5 machines
+  --query Quota.Value                                    # 64 is enough for 7 machines and the engine's
 aws service-quotas request-service-quota-increase --region ap-south-1 --service-code ec2 \
-  --quota-code L-1216C47A --desired-value 40             # may take days
+  --quota-code L-1216C47A --desired-value 64             # may take days
 ```
 
 **Use a named login.** The engine starts its agents without your environment, except for
@@ -64,6 +64,53 @@ aws eks update-kubeconfig --name rollout --region "$region" --alias rollout-eks
 aws ecr get-login-password --region "$region" |
   docker login --username AWS --password-stdin "$registry"     # lasts 12 hours
 ```
+
+## Use the engine's machine
+
+For desktops, run the engine on the machine that Terraform made for it. From your own
+machine, every click and screenshot would go through the cluster's API. The machine is not
+part of the cluster: it builds images, and it may do anything in the cluster, which nothing
+beside the agents' pods should. Its disk goes with it, so keep results with
+`--evidence-bucket`.
+
+Logging in needs the
+[Session Manager plugin](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-install-plugin.html)
+on your machine. The machine has no open port and no SSH key. Send it the committed code,
+then log in:
+
+```sh
+bucket=$(terraform -chdir=$infra/evidence output -raw bucket)
+git archive --format tar.gz HEAD | aws s3 cp - "s3://$bucket/engine/code.tar.gz"
+terraform -chdir=$infra/cluster output         # the values for the next block
+aws ssm start-session --region "$region" --target "$(terraform -chdir=$infra/cluster output -raw engine)" \
+  --document-name AWS-StartInteractiveCommand --parameters command="sudo -iu ec2-user"
+```
+
+There, with the values filled in:
+
+```sh
+ls /var/lib/engine-ready           # missing: wait, or read /var/log/cloud-init-output.log
+region=REGION registry=REGISTRY address=ENGINE_ADDRESS bucket=BUCKET
+mkdir code && cd code && aws s3 cp "s3://$bucket/engine/code.tar.gz" - | tar xz
+uv sync --all-packages --all-extras
+export KUBECONFIG=$PWD/runs/eks/config
+aws eks update-kubeconfig --name rollout --region "$region" --alias rollout-eks
+aws ecr get-login-password --region "$region" |
+  docker login --username AWS --password-stdin "$registry"
+docker build -f packages/harness/desktop_image/Dockerfile.xfce \
+  -t agent-desktop-xfce:local packages/harness/desktop_image
+docker build -f packages/harness/desktop_image/Dockerfile.task -t desktop-world:dev .
+
+echo '{"tasks": ["tasks/desktop-file-invoice"], "agents": [{"kind": "desktop",
+  "script": "evals/good/desktop/file-invoice.json"}], "repeats": 1}' >runs/eks/desktop.json
+engine() { uv run --no-sync python -m rollout_engine --root runs/eks/desktop "$@"; }
+engine submit runs/eks/desktop.json
+engine run --max-running 1 --cluster rollout-eks --kubeconfig "$KUBECONFIG" \
+  --registry "$registry" --desktop-access "$address" --evidence-bucket "$bucket"
+```
+
+Then 10, 50 and 100. A machine should hold about 18 desktops, by the memory and CPU that
+each one reserves, so 100 need `node_count=6`. That is not tried yet.
 
 ## Check it before any attempt
 
@@ -105,9 +152,9 @@ about 5 belong to the cluster itself.
 | --- | --- | --- |
 | 10 | 50 | 1 |
 | 50 | 250 | 3 |
-| 100 | 500 | 5, the most that Terraform accepts |
+| 100 | 500 | 5 |
 
-Every agent is a process on your own machine, and a hundred at once has not been tried.
+Here every agent is a process on your own machine, and a hundred at once has not been tried.
 Watch the machine's memory during the run of 50 before starting the run of 100.
 
 ```sh
@@ -144,9 +191,9 @@ leave the option out and upload what `export` made, because it refuses files wit
 
 ## The deadline
 
-AWS deletes the machines and then the cluster by itself, `hours_to_live` hours (4 unless
+AWS deletes the machines, the engine's too, and then the cluster by itself, `hours_to_live` hours (4 unless
 you say otherwise) after the cluster was created. It works with your computer switched
-off. Two schedules in `deadline.tf` repeat both deletions every 10 minutes from then on,
+off. The schedules in `deadline.tf` repeat these deletions every 10 minutes from then on,
 so a failed one is tried again. An AWS budget cannot do this: its numbers are hours old,
 and it only sends a message or stops machines that the cluster then replaces.
 
@@ -210,12 +257,14 @@ numbers with a script, so the value was read from the price file that the page i
 
 | Machines | An hour | 4 hours | Never destroyed: the deadline ends it after about 4.5 hours |
 | --- | --- | --- | --- |
-| 1 `m7g.xlarge` | $0.23 | $0.91 | $1.03 |
-| 1 `m7g.2xlarge` | $0.34 | $1.38 | $1.55 |
-| 3 `m7g.2xlarge` | $0.83 | $3.33 | $3.75 |
-| 5 `m7g.2xlarge` | $1.32 | $5.29 | $5.95 |
+| 1 `m7g.2xlarge` | $0.59 | $2.36 | $2.65 |
+| 3 `m7g.2xlarge` | $1.08 | $4.31 | $4.85 |
+| 5 `m7g.2xlarge` | $1.57 | $6.27 | $7.05 |
+| 6 `m7g.2xlarge` | $1.81 | $7.25 | $8.15 |
+| 7 `m7g.2xlarge` | $2.06 | $8.22 | $9.25 |
 
-Nothing in the cluster adds machines by itself, so 5 machines are the most it can cost.
+This counts the engine's machine, another `m7g.2xlarge`, which is $0.24 of every hour.
+Nothing in the cluster adds machines by itself, so 7 machines are the most it can cost.
 Only `destroy` or the deadline removes them.
 
 Not confirmed: the price of traffic out of AWS, which here is only logs and small files; and
@@ -250,8 +299,9 @@ how long creating and destroying take. The cluster is billed during both.
 
 ## Not proven until the first session
 
-- The deadline: whether AWS accepts the names in both calls. Let it end the first session,
+- The deadline: whether AWS accepts the names in all three calls. Let it end the first session,
   with `-var hours_to_live=1` or by waiting, before relying on it.
 - Isolation with the EKS network plugin, pushing images to ECR, and uploading to S3.
 - node-exporter on EKS, and whether that kernel counts how long things waited.
+- The engine's machine: its setup, its way to the pods, and how many agents it holds.
 - More than 3 attempts at once, on the cluster or on your own machine.
