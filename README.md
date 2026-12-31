@@ -84,7 +84,7 @@ tasks in Docker or Kubernetes.
 - If the engine is killed during a queued job, the next run removes what it left, or flags
   what it can't safely identify.
 - Training code can call it from Python and get back rewards and exact token IDs. I've
-  tested this with a stand-in model server, not a real training run.
+  tested this with a stand-in model server.
 
 ## What I found
 

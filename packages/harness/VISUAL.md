@@ -49,7 +49,7 @@ Viewport: **1280×720**, device scale 1, CSS-scale viewport-only PNG. The exact 
 
 - `trajectory.jsonl`: flushed attempt/configuration, observation references, every decision/action/result, terminal evidence before cleanup, then a terminal summary with cleanup outcomes.
 - `obs-NNNN.png`: initial, per-decision and final images, each with an observation ID. A broken/dead browser may prevent capture; missing evidence is recorded explicitly, never fabricated.
-- `summary.json`: `agent_mode: visual`, versions/configuration, limits, separate `stop_reason` and `grade` (null without trusted external grading), provider/model telemetry, available usage/cost, and separate cleanup errors. Missing cost stays null, not zero. Unknown partial mutations stay unknown.
+- `summary.json`: `agent_mode: visual`, versions/configuration, limits, separate `stop_reason` and `grade` (null without trusted external grading), provider/model telemetry, available usage/cost, and separate cleanup errors. Missing cost stays null. Unknown partial mutations stay unknown.
 
 Errors record exception types, not HTTP response bodies/headers. Text records redact known environment secrets, recognized token formats, sensitive keys and URL strings. This is **not general DLP**: trusted setup must supply secret-free instructions and synthetic pages; arbitrary passwords in prose cannot be reliably discovered. Screenshots are never scrubbed and must not contain credentials. Provider input is not modified by log redaction. `harness.evidence.reconstruct_input(path, decision_number)` reconstructs input using referenced PNGs and persisted history (redacted text cannot be recovered).
 

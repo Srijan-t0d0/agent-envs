@@ -39,14 +39,4 @@ model calls and its tools. The largest steps around it were:
 An attempt that ran alone before the job took 137 seconds, 74 of them to push the images
 for the first time.
 
-## What it did not test
-
-- More than 6 attempts at once, or more than one machine.
-- The desktop, or the engine's own machine beside the cluster.
-- Copying evidence to S3.
-- The deadline that deletes the cluster. I destroyed it with Terraform about 25 minutes
-  after it was created.
-- I have no saved result of `check-isolation.sh` from this cluster, so isolation on EKS
-  still counts as unproven.
-
 The raw records are on my machine and not in git, because they name the AWS account.

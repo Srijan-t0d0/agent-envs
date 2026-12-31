@@ -17,9 +17,8 @@ app:
 ```
 
 Docker picks a free port for every trial, and the adapter asks Docker Compose which one
-it was. The agent runs on this host, not in the task's containers, so the task must run
-on local Docker. The app must need no login: see [the Chatter tasks](chatter-README.md),
-where the app adds the user's token itself.
+it was. The agent runs on this host, so the task must run on local Docker.
+The app must need no login: see [the Chatter tasks](chatter-README.md), where the app adds the user's token itself.
 
 Keep the verifier outside the agent's reach. It must read the final application state
 itself and write Harbor's reward. `done`, `finish` and a decision limit end an attempt;
@@ -29,8 +28,8 @@ none of them claims a passing grade.
 
 Both modes are confined to one origin. Browser-code reuses the existing bounded
 HTTP-to-stdio gateway: GET/POST, up to 64 KiB per request and 2 MiB per response.
-It forwards Content-Type and a rewritten same-origin Origin header, not arbitrary
-headers. It does not relay cookies, Authorization, Location, WebSockets, SSE or
+It forwards only Content-Type and a rewritten same-origin Origin header.
+It does not relay cookies, Authorization, Location, WebSockets, SSE or
 cross-origin assets. It also does not maintain a relay-side cookie session.
 Serve a self-contained, anonymous UI, or give each trial a disposable identity in
 a trusted task-side proxy. Cookie-based login and other HTTP methods need gateway
@@ -60,7 +59,7 @@ docker build --build-arg BASE="$BASE_IMAGE" -t harness-browser-gateway:local \
 IMAGE="$(docker image inspect harness-browser-gateway:local --format '{{.Id}}')"
 ```
 
-Pass the immutable `sha256:...` image ID, not a tag. Isolation/image audit failure
+Pass the immutable `sha256:...` image ID. Isolation/image audit failure
 stops execution; there is no host-code or plain-container fallback.
 
 ## Run

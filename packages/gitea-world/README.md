@@ -74,5 +74,5 @@ agent container ──MCP──> tools container ──API──> Gitea containe
 
 ## Limits
 
-- The policy answers were written and checked by one person, not by a panel.
+- The policy answers were written and checked by one person.
 - The agent has no browser access to Gitea yet, only the tools.

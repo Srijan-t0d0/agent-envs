@@ -2,7 +2,7 @@
 
 `harness.browser_code.run_browser_code` is separate from the screenshot-only
 `harness.visual.run_visual`. It uses the same `Provider.complete(messages, tools)`
-seam and OpenRouter **Chat Completions**, not Responses or computer-use tools.
+seam and OpenRouter **Chat Completions**.
 MCP behavior and the visual action allowlist are unchanged.
 
 The default runtime and CLI support only the owned, anonymous `synthetic-form`
@@ -48,9 +48,9 @@ IMAGE="$(docker image inspect harness-browser-code:c4b --format '{{.Id}}')"
 
 The Dockerfile pins Python's base digest and Playwright 1.58.0/its Chromium build.
 Its build context excludes everything except the Dockerfile and two worker
-sources. Build-time package downloads occur during trusted setup, not during
-model execution. No key, `.env`, workspace or credential is supplied to the build.
-The runner requires the immutable `sha256:…` ID, never the mutable tag.
+sources. Build-time package downloads occur during trusted setup.
+No key, `.env`, workspace or credential is supplied to the build.
+The runner requires the immutable `sha256:…` ID.
 
 For the offline paired smoke test, install the declared browser extra and its
 matching host Chromium if not already installed:
@@ -127,7 +127,7 @@ The trusted runner checks Docker configuration, Linux engine identity and actual
 kernel state before exposing code execution: effective capabilities zero,
 seccomp filtering, no-new-privileges, loopback as the only UP interface, no IPv4
 routes, AF_VSOCK unavailable/denied, and actual cgroup-v2 memory/swap/PID/CPU
-settings (not merely Docker configuration fields). Some kernels list DOWN tunnel devices;
+settings. Some kernels list DOWN tunnel devices;
 these provide no route and cannot be enabled without network-administration
 capabilities. If Docker, the image, kernel checks or confinement fail, the attempt
 ends `isolation_error` with code execution disabled. There is **no host-process,

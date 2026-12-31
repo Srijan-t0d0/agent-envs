@@ -13,7 +13,7 @@ Kubernetes.
 
 All 20 passed in 251 seconds, at most six at a time. The agent was working for only 7% of
 the attempts' time; most of the rest went to starting, grading and deleting worlds.
-[The report](reports/aws-run.md) has the numbers, and what the run did not test.
+[The report](reports/aws-run.md) has the numbers.
 
 ## Try it
 

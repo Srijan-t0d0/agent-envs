@@ -83,13 +83,13 @@ desktop starts**. Its output hook precedes Harbor's destination-NAT hook:
 Only sidecar port 6080 is published, on a random **127.0.0.1** port. Private VNC
 binds to loopback inside that namespace. noVNC's static assets need no login;
 the framebuffer websocket requires a per-attempt VNC password. The server always
-uses `-viewonly`. Setup itself (not only acceptance) checks required, wrong and
+uses `-viewonly`. Setup itself checks required, wrong and
 correct credentials through the published websocket, checks RFB display
 dimensions and attempts a key event which must not alter the note; a static
 noVNC HTTP 200 alone never counts as ready. No human intervention occurred in
 acceptance.
 
-Setup readiness is a contract, not just parsed JSON: display `1280 720`, depth
+Setup is ready only with display `1280 720`, depth
 24, Openbox, one untitled Mousepad window at x=42, y=80, 1000×600 (the layout
 the scripted coordinates assume). A mismatch is retried until the setup
 deadline and the last reason is kept as `readiness_rejected`. A started desktop
@@ -99,7 +99,7 @@ A model-driven attempt must take its executor from `Desktop.verified_executor()`
 which refuses unless all three hold.
 
 Legacy VNC authentication has an eight-byte DES limit. This is suitable only for
-this short-lived loopback fixture, not remote or production access. Passwords
+this short-lived loopback fixture. Passwords
 are sent to the guest through stdin and stored in a private `.observer-password`
 file; do not put them in URLs, shell arguments, reports or version control.
 

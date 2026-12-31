@@ -8,7 +8,7 @@ The data that the web app reads at startup, and how each part behaves.
 
 ```ts
 {
-  world_time: number; // Frozen world-clock Unix seconds, not the host clock.
+  world_time: number; // Frozen world-clock Unix seconds.
   current_user_id: string;
   emoji_names: string[];
   users: Array<{
