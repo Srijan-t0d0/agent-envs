@@ -69,9 +69,8 @@ the window forward, had hit a hidden button.
 
 ## My own rollout engine
 
-To learn how hard it is to rebuild what Harbor does, I wrote [my own engine](packages/rollout-engine/README.md)
-in Python. It runs the same task folders in Docker, or in Kubernetes through the official
-Python SDK. It turns each task's Compose file into pods and network rules.
+I wrote [my own engine](packages/rollout-engine/README.md) in Python. It runs Harbor-compatible
+tasks in Docker or Kubernetes.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/engine-cluster-dark.svg">
