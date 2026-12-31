@@ -67,6 +67,22 @@ the right invoice and posted the right message, but still failed. The dashboard 
 it had also added a to-do, which no passing run did. The click at step 25, meant to bring
 the window forward, had hit a hidden button.
 
+## My own rollout engine
+
+To learn how hard it is to rebuild what Harbor does, I wrote [my own engine](packages/rollout-engine/README.md)
+in Python. It runs the same task folders in Docker, or in Kubernetes through the official
+Python SDK. It turns each task's Compose file into pods and network rules.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/engine-cluster-dark.svg">
+  <img alt="Six steps of one attempt in the engine on Kubernetes: it makes a namespace, adds network rules, starts one pod for each service, the agent works through its tools, the agent's pod is deleted and the final state saved, and a grader pod without a network gives the reward" src="docs/diagrams/engine-cluster-light.svg" width="100%">
+</picture>
+
+- On AWS (EKS), it ran [20 attempts in 251 seconds](packages/rollout-engine/reports/aws-run.md),
+  at most six at a time. All 20 passed.
+- If the engine is killed, the next start finds what it left running and removes it.
+- A trainer can call it from Python and gets back rewards and the exact tokens.
+
 ## What I found
 
 - On the same Chatter tasks, tools were 3–4× cheaper than screenshots or browser code.
@@ -86,12 +102,9 @@ the window forward, had hit a hidden button.
 | [`packages/chatter-tasks`](packages/chatter-tasks) | Starts and grades the Chatter tasks |
 | [`packages/harness`](packages/harness/README.md) | The agents: the loops between a model and a world |
 | [`evals/`](evals/README.md) | Connects the agents to Harbor; job files, scripted runs and reports |
+| [`packages/rollout-engine`](packages/rollout-engine/README.md) | My own engine for Docker and Kubernetes, with Terraform for AWS |
 | [`packages/dashboard`](packages/dashboard/README.md) | A web page that shows why a run failed |
 | [`apps/`](apps) | The web apps of Chatter and the dashboard |
-
-I also built [`rollout-engine`](packages/rollout-engine/README.md), my own small version of
-what Harbor does. It runs the same tasks in Docker or Kubernetes, and has run
-[20 attempts on AWS](packages/rollout-engine/reports/aws-run.md).
 
 [`shop-corpus`](packages/shop-corpus/README.md) is invented shop data with privacy checks,
 and [`docs/history`](docs/history/README.md) keeps old build records.

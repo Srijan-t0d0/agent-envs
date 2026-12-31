@@ -1,4 +1,4 @@
-"""Draw the two animated README pictures: one trial in Harbor, one attempt in the engine.
+"""Draw the animated README pictures: a trial in Harbor, and attempts in the engine.
 
     uv run python docs/diagrams/lifecycles.py
 
@@ -349,8 +349,102 @@ def engine(colors: dict[str, str]) -> str:
     return p.svg()
 
 
+def cluster(colors: dict[str, str]) -> str:
+    p = Picture(
+        "One attempt in my rollout engine, on Kubernetes",
+        [
+            "The engine takes an\nattempt from its queue\nand makes a namespace.",
+            "Network rules come\nfirst, so no pod is ever\nwithout them.",
+            "Each service gets a pod,\nafter the ones it needs\nare ready.",
+            "The agent works. It can\nreach its tools, but not\nthe app or the database.",
+            "The agent's pod is\ndeleted. Only then is the\nfinal state saved.",
+            "A grader with no network\ngives the reward. Then the\nnamespace is deleted.",
+        ],
+        colors,
+    )
+    p.always(p.box(20, 60, 220, 150))
+    p.always(p.text(36, 88, "Rollout engine", weight=600, size=14))
+    for index, line in enumerate(
+        ("Python, asyncio", "Kubernetes SDK", "SQLite queue, retries", "crash recovery")
+    ):
+        p.always(p.text(36, 114 + 20 * index, line, color="soft", size=12.5))
+    p.always(p.group(300, 60, 500, 320, "Namespace rollout-3f9c…"))
+    p.always(p.group(840, 60, 260, 320, "The attempt's folder"))
+    p.show(range(1, 4), p.arrow("M240 135H294"), still=True)
+
+    for index, (name, note) in enumerate(
+        (
+            ("closed", "nothing may talk to anything"),
+            ("network-default", "main and mcp-server, internet"),
+            ("network-world", "mcp-server, app and db"),
+        )
+    ):
+        p.show(range(2, 3), p.file(437, 110 + 54 * index, name, note))
+
+    main, tools, db, app = (320, 104), (570, 104), (320, 206), (570, 206)
+    pods = (
+        (db, "db", "started 1st", "Postgres, seeded"),
+        (app, "app", "started 2nd", "Chatter's API"),
+        (tools, "mcp-server", "started 3rd", "the agent's tools"),
+        (main, "main", "started 4th", "the agent"),
+    )
+    for place, name, order, role in pods:
+        last = 5 if name == "main" else 7
+        p.show(range(3, 4), p.container(*place, name, order))
+        p.show(range(4, last), p.container(*place, name, role), still=True)
+    p.show(range(5, 7), p.container(*main, "main", "", state="removed"))
+    p.show(
+        range(4, 5),
+        p.arrow("M530 133H564") + p.arrow("M675 162V200") + p.arrow("M570 235H536"),
+        still=True,
+    )
+    p.show(
+        range(4, 5),
+        f'<path d="M425 162V206" stroke="{colors["red"]}" stroke-width="2"'
+        ' stroke-dasharray="4 4"/>'
+        + p.text(425, 190, "✕", size=17, color="red", weight=700, middle=True)
+        + p.text(438, 189, "no rule, no way in", size=12, color="red"),
+        still=True,
+    )
+
+    p.show(
+        range(4, 7), p.file(857, 100, "episode.jsonl", "what the agent did"), still=True
+    )
+    p.show(
+        range(5, 7), p.file(857, 148, "baseline.json", "the world before"), still=True
+    )
+    p.show(
+        range(5, 7), p.file(857, 196, "final-state.json", "the world after"), still=True
+    )
+    p.show(range(5, 6), p.arrow("M780 235H820V216H851", color="green"))
+    p.show(
+        range(6, 7),
+        p.box(570, 296, 210, 58, line="green", thick=2)
+        + p.text(675, 321, "grader", weight=600, middle=True, size=14)
+        + p.text(675, 340, "a pod in no network", size=12, color="soft", middle=True)
+        + p.arrow("M857 222H820V312H786", color="green")
+        + p.arrow("M780 336H851", color="green"),
+    )
+    p.show(
+        range(6, 7),
+        p.box(857, 306, 226, 50, line="green", thick=2)
+        + p.text(
+            970, 337, "reward: 1", weight=700, color="green", size=16, middle=True
+        ),
+        still=True,
+    )
+    p.always(p.text(316, 318, "No pod gets a login for", size=12, color="soft"))
+    p.always(p.text(316, 335, "the cluster, and each one", size=12, color="soft"))
+    p.always(p.text(316, 352, "ends at a deadline.", size=12, color="soft"))
+    return p.svg()
+
+
 if __name__ == "__main__":
     folder = Path(__file__).parent
-    for name, draw in (("harbor-trial", harbor), ("engine-attempt", engine)):
+    for name, draw in (
+        ("harbor-trial", harbor),
+        ("engine-attempt", engine),
+        ("engine-cluster", cluster),
+    ):
         for mode, colors in (("light", LIGHT), ("dark", DARK)):
             (folder / f"{name}-{mode}.svg").write_text(draw(colors))

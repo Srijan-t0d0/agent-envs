@@ -44,6 +44,11 @@ no approval: `--model NAME --model-url http://HOST:8000/v1`.
 
 ## Run in Kubernetes
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../../docs/diagrams/engine-cluster-dark.svg">
+  <img alt="Six steps of one attempt in the engine on Kubernetes: it makes a namespace, adds network rules, starts one pod for each service, the agent works through its tools, the agent's pod is deleted and the final state saved, and a grader pod without a network gives the reward" src="../../docs/diagrams/engine-cluster-light.svg" width="100%">
+</picture>
+
 The same task folders run in a cluster. Name the cluster and the registry it gets its
 images from; without them, everything runs in Docker as above.
 
