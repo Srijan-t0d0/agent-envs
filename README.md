@@ -4,7 +4,7 @@ Environments for training and evaluating AI agents that use tools and computers.
 Each one is a small working world, such as a helpdesk or a chat app. An agent gets a
 task in it, and a grader reads the world afterwards to see what the agent changed.
 
-<a href="https://media.bysrijan.com/agent-envs-intro.mp4"><img alt="Play the 76-second video about agent-envs" src="docs/media/intro-video.jpg" width="100%"></a>
+<a href="https://media.bysrijan.com/agent-envs-intro.mp4"><img alt="Play the 76-second video. The picture shows the click that made an agent fail a desktop task" src="docs/media/intro-video.jpg" width="100%"></a>
 
 *A 76-second video about the project.*
 
