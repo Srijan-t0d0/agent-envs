@@ -1,9 +1,9 @@
 # One session on EKS
 
 Terraform for a cluster that lives for a few hours: 10, 50 and then 100 attempts, for less
-than $10. The cluster has been used once, for
-[20 attempts, 6 at a time](../reports/aws-run.md). The larger runs, and the parts
-[listed at the end](#not-proven-yet), have not been tried.
+than $10. I have used it twice: for 20 attempts, 6 at a time, and for
+[165 attempts, 80 at a time](../reports/aws-run.md) on four machines. The parts
+[listed at the end](#not-proven-yet) have not been tried.
 
 | Folder | What it makes | Lifetime |
 | --- | --- | --- |
@@ -155,8 +155,9 @@ about 5 belong to the cluster itself.
 | 50 | 250 | 3 |
 | 100 | 500 | 5 |
 
-Here every agent is a process on your own machine, and a hundred at once has not been tried.
-Watch the machine's memory during the run of 50 before starting the run of 100.
+Here every agent is a process on your own machine. 80 at once used all 12 cores of my
+laptop for about two minutes at a time. I have not tried 100. Watch the machine's CPU and
+memory during the run of 50 before starting the run of 100.
 
 ```sh
 bucket=$(terraform -chdir=$infra/evidence output -raw bucket)
@@ -306,4 +307,4 @@ how long creating and destroying take. The cluster is billed during both.
 - Isolation with the EKS network plugin: no result of the check was saved.
 - Uploading to S3.
 - The engine's machine: its setup, its way to the pods, and how many agents it holds.
-- More than 6 attempts at once on EKS, or more than one machine.
+- More than 80 attempts at once on EKS, or more than four machines.

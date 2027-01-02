@@ -15,8 +15,8 @@ but the pass rates are rough.
 | Rollout lifecycle (scripted) | Concurrency, cancellation and crash recovery leave no containers or sandboxes behind. | [Harbor check](chatter-operational-check.md), [custom queue](custom-rollout-operational-check.md) |
 | Gitea issue tracker, three single jobs | 26/27 passed for about $0.0009 each. The runs exposed an unclear instruction and misleading tool replies, both fixed. | [Gitea tasks](gitea-tasks.md) |
 | Gitea weekly review, where rules depend on each other | Qwen 7/10, DeepSeek Flash 3/5. Adding more rules had not made it harder (5/5); making them depend on each other did. | [weekly review](gitea-tasks.md#making-a-task-that-is-hard-for-the-right-reason) |
-| My own engine on AWS, five Chatter tasks with tools | 20/20 passed, 6 at a time, in 251 seconds. The agent was working for only 7% of the time. | [AWS run](../../packages/rollout-engine/reports/aws-run.md) |
+| My own engine on AWS, all 15 tasks, 11 times each | 142 passed, 9 failed and 14 broke, 80 at a time, in 16 minutes. 11 of the 14 broke when my laptop lost its connection. | [AWS run](../../packages/rollout-engine/reports/aws-run.md) |
 | Gitea crash check (scripted) | Killing Gitea during a trial gives no reward instead of a 0. | [Gitea world](../../packages/gitea-world/README.md) |
 | Synthetic shop data | Blurring postcode and birth year takes unique people from 96.5% to 0%, but 99.1% of orders still stand out by date and amount. | [shop corpus](../../packages/shop-corpus/README.md) |
 
-The paid runs in this table cost about $0.64 in total.
+The paid runs in this table cost about $0.86 in total.

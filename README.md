@@ -4,10 +4,9 @@ Environments for training and evaluating AI agents that use tools and computers.
 Each one is a small working world, such as a helpdesk or a chat app. An agent gets a
 task in it, and a grader reads the world afterwards to see what the agent changed.
 
-<img alt="Screenshot agent run in Chatter: opens Cho's DM, opens the reaction picker, searches check mark, picks it; the grader passes it" src="docs/media/chatter-agent-run.gif" width="100%">
+<a href="https://media.bysrijan.com/agent-envs-intro.mp4"><img alt="Play the 76-second video about agent-envs" src="docs/media/intro-video.jpg" width="100%"></a>
 
-*A model that sees only screenshots adds a reaction to the right message, in 6 actions for
-$0.0007. Red rings mark its clicks.*
+*A 76-second video about the project.*
 
 ## The environments
 
@@ -78,9 +77,9 @@ tasks in Docker or Kubernetes.
   <img alt="Six steps of one attempt in the engine on Kubernetes: it makes a namespace, adds network rules, starts one pod for each service, the agent works through its tools, the agent's pod is deleted and the final state saved, and a grader pod without a network gives the reward" src="docs/diagrams/engine-cluster-light.svg" width="100%">
 </picture>
 
-- I ran [20 attempts on AWS](packages/rollout-engine/reports/aws-run.md) (EKS), six at a
-  time, in 251 seconds. Added up over all the attempts, the agent was working for only 7%
-  of the time. Deleting environments took 28%.
+- I ran [165 attempts on AWS](packages/rollout-engine/reports/aws-run.md) (EKS), 80 at a
+  time, in 16 minutes. 142 passed, 9 failed and 14 broke, 11 of them when my laptop lost
+  its connection.
 - If the engine is killed during a queued job, the next run removes what it left, or flags
   what it can't safely identify.
 - Training code can call it from Python and get back rewards and exact token IDs. I've

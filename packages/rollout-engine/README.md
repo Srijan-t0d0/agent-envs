@@ -7,13 +7,13 @@ run in Harbor.
 It takes the same folder that Harbor takes, without changes, and runs it in Docker or
 Kubernetes.
 
-## 20 attempts on AWS
+## 165 attempts on AWS, 80 at a time
 
-<a href="reports/aws-run.md"><img alt="The dashboard's page for the job: 20 of 20 passed, how many ran at once, and one row for each attempt divided into its stages" src="../../docs/media/aws-job.png" width="100%"></a>
+<a href="reports/aws-run.md"><img alt="The dashboard's page for the job: 142 of 151 graded attempts passed, 80 ran at once, and one row for each attempt divided into its stages" src="../../docs/media/aws-job.png" width="100%"></a>
 
-All 20 passed in 251 seconds, at most six at a time. The agent was working for only 7% of
-the attempts' time; most of the rest went to starting, grading and deleting worlds.
-[The report](reports/aws-run.md) has the numbers.
+I ran all 15 tasks 11 times each with `qwen/qwen4-35b-a3b`. It took 16 minutes. 142 passed,
+9 failed and 14 broke. The agents ran on my laptop, and 11 of the 14 broke when it lost its
+connection. [The report](reports/aws-run.md) has the numbers.
 
 ## Try it
 
