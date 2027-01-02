@@ -1,0 +1,23 @@
+# Run from the repository root, with OPENROUTER_API_KEY set:
+#   PYTHONPATH=evals .venv/bin/harbor run -c evals/jobs/desktop-expense-claim-qwen.yaml \
+#     --plugin run_recorder:RunRecorder
+# Paid. Build the images first: see "Desktop tasks" in evals/DETAILS.md.
+# 100 steps, because a careful attempt opens 11 pictures and needs about 40.
+jobs_dir: runs/desktop-harbor/jobs
+n_attempts: 10
+n_concurrent_trials: 2
+retry:
+  max_retries: 2
+  include_exceptions: [InfrastructureError]
+tasks:
+  - path: tasks/desktop-expense-claim
+agents:
+  - import_path: desktop_agent:DesktopAgent
+    model_name: qwen/qwen4-35b-a3b
+    kwargs:
+      provider: openrouter
+      cost_approved: true
+      frame: pixels
+      action_limit: 100
+      timeout: 1800
+      provider_timeout: 60

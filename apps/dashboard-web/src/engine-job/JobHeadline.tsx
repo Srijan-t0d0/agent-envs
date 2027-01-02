@@ -137,7 +137,8 @@ function describeCost({ cost, machines, window }: EngineJobReport): string {
   const parts = [
     cost.is_shared ? "shared with another job" : "for machines and cluster",
   ];
-  if (measuredShare < MOSTLY_MEASURED)
+  // While a job runs, the measurements are always a few seconds behind.
+  if (!window?.is_running && measuredShare < MOSTLY_MEASURED)
     parts.push(`${formatShare(measuredShare)} of the time measured`);
   return parts.join(", ");
 }

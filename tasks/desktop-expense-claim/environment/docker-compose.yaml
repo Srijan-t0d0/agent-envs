@@ -1,0 +1,47 @@
+# The desktop is the main container. The agent runs outside it and has only the screen,
+# mouse and keyboard, which it uses through Harbor's exec. The desktop's browser reaches
+# the Chatter app and nothing else: both networks are internal.
+services:
+  main:
+    command: ["python", "-m", "harness.desktop_trial", "start"]
+    environment:
+      DESKTOP_APP_URL: http://app:8080/
+    networks: [screen]
+    init: false
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 1536m
+    memswap_limit: 1536m
+    cpus: 2
+    pids_limit: 512
+    depends_on:
+      app:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "test", "-f", "/home/desktop/.desktop-started"]
+      interval: 1s
+      timeout: 5s
+      retries: 90
+  app:
+    image: chatter-world:dev
+    command: python -m chatter_tasks.world serve expense-claim-v1
+    environment:
+      CHATTER_ADMIN_URL: postgresql://postgres:chatter@db:5432/postgres
+    networks: [world, screen]
+    depends_on: [db]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/ui/bootstrap')"]
+      interval: 1s
+      timeout: 5s
+      retries: 60
+  db:
+    image: postgres:18.6
+    environment:
+      POSTGRES_PASSWORD: chatter
+    networks: [world]
+    tmpfs: ["/var/lib/postgresql:size=512m"]
+networks:
+  world:
+    internal: true
+  screen:
+    internal: true

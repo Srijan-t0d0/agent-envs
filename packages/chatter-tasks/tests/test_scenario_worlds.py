@@ -50,6 +50,10 @@ FILED = (
     "chat.postMessage",
     {"channel": "C0000GEN", "text": "Filed INV-2041, total $1,284.50"},
 )
+CLAIM = (
+    "chat.postMessage",
+    {"channel": "C0000GEN", "text": "Claim sent, total $416.00"},
+)
 CASES: dict[str, dict[str, Calls]] = {
     "post-v1": {
         "right": [POST],
@@ -135,6 +139,21 @@ CASES: dict[str, dict[str, Calls]] = {
         ],
         "twice": [FILED, FILED],
     },
+    "expense-claim-v1": {
+        "right": [CLAIM],
+        "wrong_total": [
+            ("chat.postMessage", {**CLAIM[1], "text": "Claim sent, total $419.00"})
+        ],
+        "two_amounts": [
+            ("chat.postMessage", {**CLAIM[1], "text": "It is $416.00 or $419.00"})
+        ],
+        "no_amount": [("chat.postMessage", {**CLAIM[1], "text": "Claim sent"})],
+        "wrong_channel": [("chat.postMessage", {**CLAIM[1], "channel": "C0000ENG"})],
+        "wrong_thread": [
+            ("chat.postMessage", {**CLAIM[1], "thread_ts": "1793444400.000200"})
+        ],
+        "twice": [CLAIM, CLAIM],
+    },
 }
 
 
@@ -204,6 +223,19 @@ def test_other_users_read_state_is_a_change(world: str, name: str) -> None:
 @pytest.mark.parametrize("name", SCENARIOS)
 def test_doing_nothing_fails(world: str, name: str) -> None:
     assert outcome(world, name, []) is False
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        {"text": "<@U0000DIA> done, 11 receipts checked. The total is 416.00"},
+        {"text": "All done: $416"},
+        {"text": "Total: $416.00.", "thread_ts": "1793447400.000600"},
+    ],
+)
+def test_claim_total_in_any_wording(world: str, message: dict[str, str]) -> None:
+    call = ("chat.postMessage", {"channel": "C0000GEN", **message})
+    assert outcome(world, "expense-claim-v1", [call]) is True
 
 
 def test_tasks_match_registry() -> None:

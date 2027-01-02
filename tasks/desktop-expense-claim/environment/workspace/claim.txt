@@ -1,0 +1,5 @@
+EXPENSE CLAIM: Ana, Leeds, 12-14 October 2026
+Below, write one line for each receipt you claim, then the total, like this:
+photo-99 12.30
+Total 12.30
+----------

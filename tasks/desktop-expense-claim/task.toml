@@ -1,0 +1,29 @@
+schema_version = "1.4"
+artifacts = ["/desktop-evidence", { source = "/evidence", service = "app" }]
+
+[task]
+name = "desktop/expense-claim"
+version = "0.1.0"
+description = "Work out an expense claim from receipts, a policy and a chat request, then post its total."
+
+[agent]
+# The agent is limited by steps; this only catches a hung attempt.
+timeout_sec = 2400.0
+
+[verifier]
+environment_mode = "separate"
+timeout_sec = 120.0
+network_mode = "no-network"
+
+[[verifier.collect]]
+service = "main"
+command = "python -m harness.desktop_trial finish"
+
+[[verifier.collect]]
+service = "app"
+command = "python -m chatter_tasks.world finish --no-tools"
+
+[environment]
+# The Compose file sets the networks, and none of them reaches the internet.
+network_mode = "public"
+build_timeout_sec = 240.0

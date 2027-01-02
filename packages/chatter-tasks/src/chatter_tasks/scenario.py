@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import re
 from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -397,9 +398,36 @@ HANDOFF_REQUEST: Row = (
     "Ana, invoice INV-2041 is approved. Please file it and post the total here.",
     None,
 )
+# Desktop expense claim: Dia asks for it, then adds a fact that changes the sum.
+CLAIM_SETUP = "expense-request-v1"
+CLAIM_TOTAL = "416.00"
+MONEY = re.compile(r"\$\s?[\d,]+(?:\.\d+)?|\b\d[\d,]*\.\d\d\b|\b416\b")
+CLAIM_REQUEST: list[Row] = [
+    (
+        CHANNEL,
+        "1793447400.000600",
+        "U0000DIA",
+        (
+            "Ana, please finish your expense claim for the Leeds trip today and post the "
+            "total here."
+        ),
+        None,
+    ),
+    (
+        CHANNEL,
+        "1793447520.000700",
+        "U0000DIA",
+        (
+            "Ana, one more thing: I paid you back in cash for your lunch on the 13th, so "
+            "leave that receipt out. Everything else goes by the travel policy."
+        ),
+        None,
+    ),
+]
 SETUPS: dict[str, list[Row]] = {
     BUSY_SETUP: _engineering_filler(),
     HANDOFF_SETUP: [HANDOFF_REQUEST],
+    CLAIM_SETUP: CLAIM_REQUEST,
 }
 
 
@@ -436,6 +464,38 @@ def grade_handoff(
     if baseline.get("setup") != HANDOFF_SETUP:
         return None
     return _check(baseline, final, message=(CHANNEL, HANDOFF_TEXT, None))
+
+
+def _states_total(text: str) -> bool:
+    """The right total in any wording, and no other amount beside it."""
+    amounts = {found.strip("$ ").replace(",", "") for found in MONEY.findall(text)}
+    return bool(amounts) and amounts <= {CLAIM_TOTAL, "416", "416.0"}
+
+
+def grade_claim(baseline: dict[str, Any], final: dict[str, Any] | None) -> bool | None:
+    """The chat half only; the task's own grader reads the claim.
+
+    Dia asks for the total "here", so a reply in the thread of either message counts.
+    """
+    if baseline.get("setup") != CLAIM_SETUP:
+        return None
+    if final is None:
+        return None
+    before = {_hash(row) for row in baseline["messages"]}
+    new = [row for row in final["messages"] if _hash(row) not in before]
+    places = {None, *(_ts_value(row[1]) for row in CLAIM_REQUEST)}
+    if (
+        len(new) != 1
+        or new[0]["thread_ts"] not in places
+        or not _states_total(new[0]["text"])
+    ):
+        return False
+    # Any wording also means any formatting, such as a mention of Dia.
+    plain = [
+        {**row, "blocks": None} if row is new[0] else row for row in final["messages"]
+    ]
+    message = (CHANNEL, new[0]["text"], new[0]["thread_ts"])
+    return _check(baseline, {**final, "messages": plain}, message=message)
 
 
 @dataclass(frozen=True)
@@ -516,6 +576,16 @@ SCENARIOS = {
             {"channel": CHANNEL, "text": HANDOFF_TEXT},
             grade_handoff,
             HANDOFF_SETUP,
+        ),
+        Scenario(
+            "expense-claim-v1",
+            "desktop-expense-claim",
+            "Dia messaged me on Chatter about my expense claim for the Leeds trip. Can "
+            "you take care of it? The receipts, the travel policy and the claim form are "
+            "in my Work folder.",
+            {"channel": CHANNEL, "total": CLAIM_TOTAL},
+            grade_claim,
+            CLAIM_SETUP,
         ),
     )
 }

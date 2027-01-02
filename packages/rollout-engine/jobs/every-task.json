@@ -6,6 +6,7 @@
     "tasks/chatter-post",
     "tasks/chatter-react",
     "tasks/chatter-thread-reply",
+    "tasks/desktop-expense-claim",
     "tasks/desktop-file-invoice",
     "tasks/desktop-invoice-handoff",
     "tasks/gitea-assign-owners",

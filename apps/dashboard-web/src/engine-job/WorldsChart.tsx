@@ -29,7 +29,7 @@ export function WorldsChart({ worlds, lastSecond }: WorldsChartProps) {
       className="aspect-auto h-64 w-full tabular-nums"
     >
       <AreaChart
-        data={dropInvisibleCounts(worlds, lastSecond)}
+        data={hideShortDips(worlds, lastSecond)}
         margin={{ top: 8, right: RIGHT_MARGIN_PX, bottom: 0, left: 0 }}
       >
         <CartesianGrid vertical={false} />
@@ -82,15 +82,17 @@ export function WorldsChart({ worlds, lastSecond }: WorldsChartProps) {
 }
 
 /** A place stays empty for a moment between two attempts. As a line of notches, that
- * would look like something went wrong. */
-function dropInvisibleCounts(
-  worlds: WorldCount[],
-  lastSecond: number,
-): WorldCount[] {
-  return worlds.filter(
-    ({ seconds }, index) =>
-      index === 0 ||
-      index === worlds.length - 1 ||
-      worlds[index + 1].seconds - seconds >= lastSecond * NARROWEST_COUNT,
-  );
+ * would look like something went wrong. A dip is hidden only if more worlds ran just
+ * before it and just after it, so a quick rise or fall stays. */
+function hideShortDips(worlds: WorldCount[], lastSecond: number): WorldCount[] {
+  const narrowest = lastSecond * NARROWEST_COUNT;
+  return worlds.filter(({ seconds, running }, index) => {
+    const isHigher = (other: WorldCount) =>
+      other.running > running && Math.abs(other.seconds - seconds) < narrowest;
+    return !(
+      (worlds[index - 1]?.running > running ||
+        worlds.slice(0, index).some(isHigher)) &&
+      worlds.slice(index + 1).some(isHigher)
+    );
+  });
 }
